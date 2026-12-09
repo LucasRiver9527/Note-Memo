@@ -144,28 +144,35 @@ function preserveCorruptFile(filePath, fsx, pathx) {
 // 读取数据文件。
 // 返回 { data, status, corruptPath }，status ∈ 'ok' | 'first-run' | 'recovered' | 'corrupt'
 //   ok         正常解析
-//   first-run  文件不存在（ENOENT），data=null，允许正常写入
-//   recovered  主文件损坏但 .bak 可用，data 为 .bak 内容，损坏件已留证
-//   corrupt    主文件损坏且 .bak 不可用，data=null，调用方必须锁定写入
+//   first-run  主文件与 .bak 均不存在（ENOENT），data=null，允许正常写入
+//   recovered  主文件缺失或损坏但 .bak 可用，data 为 .bak 内容
+//   corrupt    主文件或备份异常且无法恢复，data=null，调用方必须锁定写入
 function safeRead(filePath, fsx, pathx) {
   const fs = fsOf(fsx);
   const p = pathOf(pathx);
   let raw;
+  let mainMissing = false;
   try {
     raw = fs.readFileSync(filePath, 'utf-8');
   } catch (e) {
-    if (e && e.code === 'ENOENT') return { data: null, status: 'first-run', corruptPath: null };
-    // 权限错误等非 ENOENT：不能当成首次运行，否则会清空用户数据
-    console.error('[data-io] 读取数据文件失败：', e.message);
-    return { data: null, status: 'corrupt', corruptPath: null };
+    if (e && e.code === 'ENOENT') {
+      mainMissing = true;
+    } else {
+      // 权限错误等非 ENOENT：不能当成首次运行，否则会清空用户数据
+      console.error('[data-io] 读取数据文件失败：', e.message);
+      return { data: null, status: 'corrupt', corruptPath: null };
+    }
   }
 
   const data = parseStoredData(raw);
   if (data) return { data, status: 'ok', corruptPath: null };
 
-  // 主文件损坏：先留证，再尝试 .bak
-  console.error('[data-io] 数据文件无法解析或结构错误');
-  const corruptPath = preserveCorruptFile(filePath, fs, p);
+  // 主文件损坏才留证；主文件缺失时也必须检查 .bak。
+  let corruptPath = null;
+  if (!mainMissing) {
+    console.error('[data-io] 数据文件无法解析或结构错误');
+    corruptPath = preserveCorruptFile(filePath, fs, p);
+  }
   const bakPath = filePath + '.bak';
   try {
     const bakRaw = fs.readFileSync(bakPath, 'utf-8');
@@ -176,7 +183,11 @@ function safeRead(filePath, fsx, pathx) {
     }
     console.error('[data-io] .bak 同样无法解析或结构错误，保留原样以备人工恢复');
   } catch (e) {
-    if (!e || e.code !== 'ENOENT') console.error('[data-io] 读取 .bak 失败：', e.message);
+    if (e && e.code === 'ENOENT') {
+      if (mainMissing) return { data: null, status: 'first-run', corruptPath: null };
+    } else {
+      console.error('[data-io] 读取 .bak 失败：', e?.message);
+    }
   }
   return { data: null, status: 'corrupt', corruptPath };
 }

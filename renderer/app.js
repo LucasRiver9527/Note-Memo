@@ -412,6 +412,7 @@ async function init() {
   applyCustomFonts();
   applyTheme();
   applyLanguage();
+  if (loadStatus === 'recovered') toast(t('toast_data_recovered'));
 
   if (!state.settings.lastSeenVersion || state.settings.lastSeenVersion !== APP_VERSION) {
     state.settings.lastSeenVersion = APP_VERSION;
