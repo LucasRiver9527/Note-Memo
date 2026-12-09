@@ -95,9 +95,84 @@ test('safeRead 首次运行（文件不存在）返回 first-run 且不锁定', 
   });
 });
 
+test('主存档缺失时从唯一有效 .bak 恢复，正常连续保存后仍包含原便签', () => {
+  withTmp((file, dir) => {
+    const { createNoteStore } = require('../note-store.js');
+    const raw = JSON.stringify(GOOD);
+    fs.writeFileSync(file + '.bak', raw, 'utf-8');
+    const store = createNoteStore(() => dir);
+    const data = store.readData();
+    assert.deepStrictEqual(data, GOOD);
+    assert.deepStrictEqual(store.dataHealth(), { status: 'recovered', corruptPath: null });
+    assert.strictEqual(store.isDataLocked(), false);
+    assert.strictEqual(fs.existsSync(file), false);
+    assert.strictEqual(fs.readFileSync(file + '.bak', 'utf-8'), raw);
+
+    data.notes.push({ id: 'n2' });
+    assert.strictEqual(store.writeData(data), true);
+    assert.strictEqual(fs.readFileSync(file + '.bak', 'utf-8'), raw);
+    data.notes.push({ id: 'n3' });
+    assert.strictEqual(store.writeData(data), true);
+    assert.deepStrictEqual(createNoteStore(() => dir).readData(), data);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(file + '.bak', 'utf-8')).notes, [{ id: 'n1' }, { id: 'n2' }]);
+  });
+});
+
+test('主存档缺失恢复后，异步保存保留原便签和有效备份', async () => {
+  const { createNoteStore } = require('../note-store.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'note-memo-io-'));
+  try {
+    const store = createNoteStore(() => dir);
+    const file = store.dataPath();
+    const raw = JSON.stringify(GOOD);
+    fs.writeFileSync(file + '.bak', raw, 'utf-8');
+    const data = store.readData();
+    assert.deepStrictEqual(data, GOOD);
+    data.notes.push({ id: 'n2' });
+    assert.strictEqual(await store.queueDataWrite(() => store.writeDataAsync(data)), true);
+    assert.strictEqual(fs.readFileSync(file + '.bak', 'utf-8'), raw);
+    data.notes.push({ id: 'n3' });
+    assert.strictEqual(await store.queueDataWrite(() => store.writeDataAsync(data)), true);
+    assert.deepStrictEqual(createNoteStore(() => dir).readData(), data);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(file + '.bak', 'utf-8')).notes, [{ id: 'n1' }, { id: 'n2' }]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('主存档缺失且备份损坏时锁定普通写入，保留唯一备份', () => {
+  withTmp((file, dir) => {
+    const { createNoteStore } = require('../note-store.js');
+    for (const raw of ['truncated {', JSON.stringify({ notes: 'bad' })]) {
+      fs.writeFileSync(file + '.bak', raw, 'utf-8');
+      const store = createNoteStore(() => dir);
+      assert.strictEqual(store.readData(), null);
+      assert.strictEqual(store.dataHealth().status, 'corrupt');
+      assert.strictEqual(store.isDataLocked(), true);
+      assert.strictEqual(store.writeData(GOOD), false);
+      assert.strictEqual(fs.existsSync(file), false);
+      assert.strictEqual(fs.readFileSync(file + '.bak', 'utf-8'), raw);
+    }
+  });
+});
+
+test('主存档缺失且备份无法读取时不允许按首次运行处理', () => {
+  withTmp((file) => {
+    const fakeFs = {
+      readFileSync(filePath) {
+        const error = new Error('read failed');
+        error.code = filePath === file ? 'ENOENT' : 'EACCES';
+        throw error;
+      }
+    };
+    assert.deepStrictEqual(safeRead(file, fakeFs, path), { data: null, status: 'corrupt', corruptPath: null });
+  });
+});
+
 test('safeRead 正常文件返回 ok', () => {
   withTmp((file) => {
     fs.writeFileSync(file, JSON.stringify(GOOD), 'utf-8');
+    fs.writeFileSync(file + '.bak', JSON.stringify({ notes: [{ id: 'old' }] }), 'utf-8');
     const r = safeRead(file);
     assert.strictEqual(r.status, 'ok');
     assert.strictEqual(r.data.notes[0].id, 'n1');

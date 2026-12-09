@@ -117,7 +117,7 @@ function createNoteStore(getUserDataPath) {
     _dataStatus = r.status;
     _corruptPath = r.corruptPath || null;
     if (r.status === 'recovered') {
-      console.warn('[data] 数据文件曾损坏，已从 .bak 自动恢复；损坏件留证于：', r.corruptPath);
+      console.warn('[data] 数据文件缺失或损坏，已从 .bak 自动恢复', r.corruptPath || '');
     }
     return r.data;
   }
