@@ -481,9 +481,10 @@ test('I18N 主表不应含钉窗专属键（分层边界，防止被"好心补�
 });
 
 test('T 按语言取值并回退 zh/key', () => {
-  assert.strictEqual(T('app_name', 'zh'), '便签');
-  assert.strictEqual(T('app_name', 'en'), 'Notes');
-  assert.strictEqual(T('app_name', 'fr'), '便签');      // 未知语言回退 zh
+  assert.strictEqual(T('app_name', 'zh'), 'Note-Memo');
+  assert.strictEqual(T('app_name', 'en'), 'Note-Memo');
+  assert.notStrictEqual(T('settings_title', 'en'), T('settings_title', 'zh'));
+  assert.strictEqual(T('settings_title', 'fr'), T('settings_title', 'zh'));
   assert.strictEqual(T('unknown_key', 'zh'), 'unknown_key'); // 缺失回退 key
   assert.strictEqual(T('color', 'zh', I18N_MERGED), '改变颜色'); // 钉窗表覆盖
 });

@@ -103,27 +103,31 @@ function focusNewNote(id) {
   }
 }
 
+function noteInWorkspaceScope(note) {
+  if (note.desktopPin && !note.gadget) return false;
+  if (note.gadget && (state.settings.viewMode !== 'board' || docPickerReturn)) return false;
+  if (!!note.archived !== !!filter.archive || isGroupCollapsed(note.groupId)) return false;
+  if (filter.archive || filter.group === 'all') return true;
+  return filter.group === 'ungrouped' ? !note.groupId : note.groupId === filter.group;
+}
+
+function matchesWorkspaceSearch(note, query) {
+  if (!query) return true;
+  const group = state.groups.find((item) => item.id === note.groupId);
+  return (note.title || '').toLowerCase().includes(query) ||
+    !!group?.name.toLowerCase().includes(query) ||
+    (note.gadget?.kind === 'timer' && !!note.gadget.text?.toLowerCase().includes(query)) ||
+    noteSearchContentMatches(note, query);
+}
+
 function visibleNotes() {
   const query = filter.query.trim().toLowerCase();
-  return state.notes.filter((n) => {
-    if (n.desktopPin && !n.gadget) return false;
-    if (n.gadget && (state.settings.viewMode !== 'board' || docPickerReturn)) return false;
-    if (!!n.archived !== !!filter.archive) return false;
-    if (isGroupCollapsed(n.groupId)) return false;
-    if (!filter.archive) {
-      if (filter.group === 'ungrouped' && n.groupId) return false;
-      if (filter.group !== 'all' && filter.group !== 'ungrouped' && n.groupId !== filter.group) return false;
-    }
-    if (query) {
-      const g = state.groups.find((x) => x.id === n.groupId);
-      // V128-01E1/E2：title/group 各自独立匹配；正文用可见渲染文本助手（按单元匹配，避免隐藏/跨单元假命中）。
-      const titleMatch = (n.title || '').toLowerCase().includes(query);
-      const groupMatch = g ? g.name.toLowerCase().includes(query) : false;
-      const focusMatch = n.gadget?.kind === 'timer' && n.gadget.text?.toLowerCase().includes(query);
-      if (!titleMatch && !groupMatch && !focusMatch && !noteSearchContentMatches(n, query)) return false;
-    }
-    return true;
-  });
+  return state.notes.filter(note => noteInWorkspaceScope(note) && matchesWorkspaceSearch(note, query));
+}
+
+function isHiddenByWorkspaceSearch(note) {
+  return !docPickerReturn && state.settings.viewMode !== 'todo' &&
+    noteInWorkspaceScope(note) && !matchesWorkspaceSearch(note, filter.query.trim().toLowerCase());
 }
 
 // 在指定位置新建一条带初始内容的便签（右键「粘贴为新便签」用）
@@ -137,5 +141,5 @@ function createNoteWithContent(x, y, content) {
   return n;
 }
 
-  return { nextGridPosition, nextAllPosition, createNote, makeWorkspaceNote, focusNewNote, createNoteWithContent, visibleNotes };
+  return { nextGridPosition, nextAllPosition, createNote, makeWorkspaceNote, focusNewNote, createNoteWithContent, visibleNotes, isHiddenByWorkspaceSearch };
 }));

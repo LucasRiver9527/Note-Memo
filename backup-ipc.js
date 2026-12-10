@@ -2,12 +2,12 @@ const { app, dialog } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { atomicWrite } = require('./data-io.js');
-const { exportBundle, prepareBundle, commitBundle, discardBundle } = require('./backup-bundle.js');
 
 function createBackupIpc({ readData, queueDataWrite, getMainWindow, flushDetachedNotes }) {
   let staged = null;
   let busy = false;
   let quitting = false;
+  let exportingRecovery = false;
   const userDir = () => app.getPath('userData');
   const metadataPath = () => path.join(userDir(), 'full-backup-meta.json');
   let lastExportAt = null;
@@ -21,7 +21,7 @@ function createBackupIpc({ readData, queueDataWrite, getMainWindow, flushDetache
     if (!staged) return;
     const { bundle } = staged;
     staged = null;
-    discardBundle(bundle);
+    require('./backup-bundle.js').discardBundle(bundle);
   }
 
   function registerIpc(guardedHandle) {
@@ -32,6 +32,46 @@ function createBackupIpc({ readData, queueDataWrite, getMainWindow, flushDetache
         return Number.isSafeInteger(value) && value > 0 && value <= 8640000000000000 ? value : null;
       } catch {
         return null;
+      }
+    }, { role: 'main' });
+
+
+    guardedHandle('backup:export-recovery', async () => {
+      if (exportingRecovery) return { ok: false, canceled: true };
+      exportingRecovery = true;
+      try {
+        const { text } = backupDialogLabels();
+        const selection = await dialog.showOpenDialog(getMainWindow(), {
+          title: text('选择原始存档副本的保存位置', 'Choose where to save recovery files'),
+          properties: ['openDirectory', 'createDirectory']
+        });
+        if (selection.canceled || !selection.filePaths.length) return { ok: false, canceled: true };
+
+        const output = await fs.promises.mkdtemp(path.join(selection.filePaths[0], 'Note-Memo-recovery-'));
+        let copied = 0;
+        let failed = 0;
+        for (const name of ['notes-data.json', 'notes-data.json.bak', 'notes-recovery.json']) {
+          const source = path.join(userDir(), name);
+          try {
+            if (!(await fs.promises.lstat(source)).isFile()) {
+              failed++;
+              continue;
+            }
+            await fs.promises.copyFile(source, path.join(output, name), fs.constants.COPYFILE_EXCL);
+            copied++;
+          } catch (error) {
+            if (error.code !== 'ENOENT') failed++;
+          }
+        }
+        if (!copied) {
+          await fs.promises.rmdir(output).catch(() => {});
+          throw new Error(text('未找到可复制的存档文件。', 'No readable data files were found.'));
+        }
+        return { ok: true, path: output, partial: failed > 0 };
+      } catch (error) {
+        return { ok: false, error: error.message };
+      } finally {
+        exportingRecovery = false;
       }
     }, { role: 'main' });
 
@@ -49,7 +89,7 @@ function createBackupIpc({ readData, queueDataWrite, getMainWindow, flushDetache
         if (!(await flushDetachedNotes())) throw new Error(text('请先保存桌面便签', 'Save desktop notes first'));
         const filePath = result.filePath;
         if (!/\.notememo$/i.test(filePath)) throw new Error(text('请选择 .notememo 文件名', 'Use a .notememo filename'));
-        await exportBundle(filePath, userDir(), await queueDataWrite(readData));
+        await require('./backup-bundle.js').exportBundle(filePath, userDir(), await queueDataWrite(readData));
         lastExportAt = Date.now();
         atomicWrite(metadataPath(), { lastExportAt });
         return { ok: true, path: filePath, exportedAt: lastExportAt };
@@ -72,9 +112,9 @@ function createBackupIpc({ readData, queueDataWrite, getMainWindow, flushDetache
           filters
         });
         if (result.canceled || !result.filePaths.length) return { ok: false, canceled: true };
-        const bundle = await prepareBundle(result.filePaths[0], userDir());
+        const bundle = await require('./backup-bundle.js').prepareBundle(result.filePaths[0], userDir());
         if (quitting || event.sender.isDestroyed()) {
-          discardBundle(bundle);
+          require('./backup-bundle.js').discardBundle(bundle);
           return { ok: false, canceled: true };
         }
         staged = { bundle, sender: event.sender };
@@ -95,7 +135,7 @@ function createBackupIpc({ readData, queueDataWrite, getMainWindow, flushDetache
     if (!staged || staged.sender !== sender || staged.bundle.id !== token) throw new Error('Backup no longer available');
     const { bundle } = staged;
     staged = null;
-    return commitBundle(bundle, userDir(), writeNotes);
+    return require('./backup-bundle.js').commitBundle(bundle, userDir(), writeNotes);
   }
 
   return {

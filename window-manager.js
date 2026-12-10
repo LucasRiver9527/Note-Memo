@@ -1,5 +1,7 @@
 const { app, BrowserWindow, screen } = require('electron');
 const path = require('path');
+const fs = require('node:fs');
+const { atomicReplace } = require('./data-io.js');
 const DesktopSnap = require('./desktop-snap.js');
 const { desktopWindowAppearance } = require('./desktop-window-appearance.js');
 const { resolveWindowBounds, MIN_WIDTH, MIN_HEIGHT } = require('./window-bounds.js');
@@ -17,6 +19,49 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
   let desktopSnapAppearance = {};
   // 被导入替换作废的旧 WebContents；同 ID 的新窗口不会解除旧来源的禁写。
   const supersededDetached = new WeakSet();
+
+
+  let detachedBoundsById;
+  let detachedBoundsTimer;
+  let detachedBoundsDirty = false;
+  const changedDetachedWindows = new Map();
+  const detachedBoundsPath = () => path.join(app.getPath('userData'), 'desktop-window-bounds.json');
+
+  function loadDetachedBounds() {
+    if (detachedBoundsById) return detachedBoundsById;
+    try {
+      const saved = JSON.parse(fs.readFileSync(detachedBoundsPath(), 'utf8'));
+      detachedBoundsById = new Map(Object.entries(saved));
+    } catch (error) {
+      if (error.code !== 'ENOENT') console.warn('[window] 读取桌面便签位置失败：', error.message);
+      detachedBoundsById = new Map();
+    }
+    return detachedBoundsById;
+  }
+
+  function persistDetachedBounds() {
+    clearTimeout(detachedBoundsTimer);
+    for (const [id, win] of changedDetachedWindows) {
+      if (win.isDestroyed() || win.isMinimized() || win.notePinPending || win.suppressUnpin) continue;
+      const bounds = win.getNormalBounds();
+      const saved = loadDetachedBounds();
+      const previous = saved.get(id);
+      if (previous && Object.keys(bounds).every(key => bounds[key] === previous[key])) continue;
+      saved.set(id, bounds);
+      detachedBoundsDirty = true;
+    }
+    changedDetachedWindows.clear();
+    if (detachedBoundsDirty) {
+      detachedBoundsDirty = !atomicReplace(detachedBoundsPath(), JSON.stringify(Object.fromEntries(loadDetachedBounds())));
+    }
+  }
+
+  function scheduleDetachedBounds(id, win) {
+    if (isQuitting || win.notePinPending || win.suppressUnpin) return;
+    changedDetachedWindows.set(id, win);
+    clearTimeout(detachedBoundsTimer);
+    detachedBoundsTimer = setTimeout(persistDetachedBounds, 300);
+  }
 
   // ---- 窗口状态持久化：把 bounds / maximized 记到数据文件的 settings.windowState ----
   // （放在 settings 里是因为 renderer 的 data:save 只写 {settings,groups,notes,trash}，顶层键会被覆盖）
@@ -94,6 +139,9 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
     mainWindow.on('resize', persistWindowState);
     mainWindow.on('move', persistWindowState);
     mainWindow.on('hide', persistWindowState);
+    const notifyShown = () => mainWindow.webContents.send('window:shown');
+    mainWindow.on('show', notifyShown);
+    mainWindow.on('restore', notifyShown);
 
     let initialShowPending = true;
     const showInitialWindow = () => {
@@ -162,11 +210,16 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
   function createDetachedWindow(note, settings = {}, { pendingPin = false } = {}) {
     const { id: noteId, gadget } = note;
     if (detachedWindows.has(noteId)) return detachedWindows.get(noteId);
+    const defaultHeight = gadget?.kind === 'calendar' ? 380 : 240;
+    const minWidth = 220;
+    const minHeight = 150;
+    const saved = loadDetachedBounds().get(noteId);
+    const bounds = saved ? resolveWindowBounds(screen, saved, { defaultWidth: 300, defaultHeight, minWidth, minHeight }) :
+      { width: 300, height: defaultHeight };
     const win = new BrowserWindow({
-      width: 300,
-      height: gadget?.kind === 'calendar' ? 380 : 240,
-      minWidth: 220,
-      minHeight: 150,
+      ...bounds,
+      minWidth,
+      minHeight,
       frame: false,
       transparent: true,
       backgroundColor: '#00000000',
@@ -183,7 +236,11 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
         additionalArguments: ['--app-version=' + app.getVersion()]
       }
     });
+    // 建窗与 setBounds 在混合缩放下的 DIP 换算略有差异，恢复沿用移动/缩放的路径。
+    if (saved) win.setBounds(bounds);
     win.notePinPending = pendingPin;
+    win.on('move', () => scheduleDetachedBounds(noteId, win));
+    win.on('resize', () => scheduleDetachedBounds(noteId, win));
     detachedWindows.set(noteId, win);
     win.on('closed', () => {
       detachedFlushes.get(win)?.finish(false);
@@ -254,6 +311,7 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
 
   function closeDetachedNote(win) {
     if (!win || win.isDestroyed()) return;
+    persistDetachedBounds();
     approvedDetachedCloses.add(win);
     try { win.close(); }
     finally { approvedDetachedCloses.delete(win); }
@@ -341,7 +399,10 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
     if (!quitPreparation) {
       quitPreparation = Promise.resolve(persistWindowState(true))
         .then(waitForDataWrites)
-        .then(() => { isQuitting = true; });
+        .then(() => {
+          persistDetachedBounds();
+          isQuitting = true;
+        });
     }
     return quitPreparation;
   }

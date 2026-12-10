@@ -56,7 +56,7 @@ function wireCommon(el, n) {
     titleInput.blur();
     firstTool.focus();
   });
-  titleInput?.addEventListener('input', () => { n.title = titleInput.value; n.updatedAt = Date.now(); save(); refreshFoot(el, n); });
+  titleInput?.addEventListener('input', () => { n.title = titleInput.value; n.updatedAt = Date.now(); save({ editedNote: n }); refreshFoot(el, n); });
   if (content) {
     content.addEventListener('click', (e) => {
       const link = e.target.closest('a.note-link');
@@ -80,7 +80,7 @@ function wireCommon(el, n) {
       }
     });
     if (!n.preview) {
-    content.addEventListener('input', () => { n.content = readRichContent(content); n.updatedAt = Date.now(); save(); });
+    content.addEventListener('input', () => { n.content = readRichContent(content); n.updatedAt = Date.now(); save({ editedNote: n }); });
     content.addEventListener('paste', async (e) => {
       const cd = e.clipboardData || window.clipboardData;
       const text = cd ? cd.getData('text/plain') : '';

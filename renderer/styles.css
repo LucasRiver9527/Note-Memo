@@ -1107,13 +1107,13 @@ body.maximized #changelogOverlay { border-radius: 0; }
   text-align: center; box-shadow: var(--shadow);
 }
 /* 只读态：置灰画布交互，但仍允许打开设置面板「导入备份」自救 */
-#btnDataRecovery {
+#dataAlert button {
   margin-left: 12px; padding: 3px 8px; border: 1px solid currentColor;
   border-radius: 5px; color: inherit; background: rgba(255, 255, 255, 0.12);
   font: inherit; cursor: pointer;
 }
-#btnDataRecovery:hover { background: rgba(255, 255, 255, 0.24); }
-#btnDataRecovery:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+#dataAlert button:not(:disabled):hover { background: rgba(255, 255, 255, 0.24); }
+#dataAlert button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 body.data-readonly #canvas,
 body.data-readonly #board { pointer-events: none; }
 

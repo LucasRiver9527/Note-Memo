@@ -416,7 +416,6 @@ function syncSettingsInputs() {
     }
   }
   const av = $('#aboutVersion'); if (av) av.textContent = APP_VERSION;
-  const cv = $('#clVersion'); if (cv) cv.textContent = 'v' + APP_VERSION;
   syncModeSeg();
 }
 
@@ -517,7 +516,7 @@ function deleteCustomFont(id) {
   toast(t('toast_font_deleted'));
 }
 
-function applyLanguage() {
+function applyLanguage({ refreshViews = true } = {}) {
   const lang = state.settings.language || 'zh';
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
   $$('[data-i18n]').forEach((el) => { const label = t(el.dataset.i18n); el.textContent = el.classList.contains('ui-icon-label') ? label.replace(/^[＋⚡💾☑🗑]\s*/u, '') : label; });
@@ -532,11 +531,13 @@ function applyLanguage() {
     const el = $('#autoStartToggle');
     if (el && r && r.ok) el.checked = !!r.enabled;
   }).catch(() => {});
-  renderFontSelect();
-  renderFontList();
-  renderGroupChips();
-  renderThemePanel();
-  renderAll();
+  if (refreshViews) {
+    renderFontSelect();
+    renderFontList();
+    renderGroupChips();
+    renderThemePanel();
+    renderAll();
+  }
 }
 function renderGroupChips() {
   const wrap = $('#groupChips');

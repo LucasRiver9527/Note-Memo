@@ -13,17 +13,19 @@ function overlaps(a, b) {
 }
 
 // BrowserWindow and Electron screen rectangles use DIP coordinates, including the work-area origin.
-function resolveWindowBounds(screen, saved) {
+function resolveWindowBounds(screen, saved, {
+  defaultWidth = DEFAULT_WIDTH, defaultHeight = DEFAULT_HEIGHT, minWidth = MIN_WIDTH, minHeight = MIN_HEIGHT
+} = {}) {
   const primary = screen.getPrimaryDisplay();
-  const width = isScreenInteger(saved?.width) && saved.width > 0 ? saved.width : DEFAULT_WIDTH;
-  const height = isScreenInteger(saved?.height) && saved.height > 0 ? saved.height : DEFAULT_HEIGHT;
+  const width = isScreenInteger(saved?.width) && saved.width > 0 ? saved.width : defaultWidth;
+  const height = isScreenInteger(saved?.height) && saved.height > 0 ? saved.height : defaultHeight;
   const hasPosition = isScreenInteger(saved?.x) && isScreenInteger(saved?.y);
   const requested = hasPosition ? { x: saved.x, y: saved.y, width, height } : null;
   const matching = requested ? screen.getDisplayMatching(requested) : null;
   const visible = matching && overlaps(requested, matching.bounds);
   const area = visible ? matching.workArea : primary.workArea;
-  const winWidth = Math.max(MIN_WIDTH, Math.min(width, area.width));
-  const winHeight = Math.max(MIN_HEIGHT, Math.min(height, area.height));
+  const winWidth = Math.max(minWidth, Math.min(width, area.width));
+  const winHeight = Math.max(minHeight, Math.min(height, area.height));
   const left = Math.max(0, area.width - winWidth);
   const top = Math.max(0, area.height - winHeight);
   return {

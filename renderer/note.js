@@ -91,7 +91,7 @@ async function saveNow(pendingToken) {
   saveTimer = null;
   if (!note) return true; // 尚未加载出便签时没有本窗口的待保存编辑
   if (note.gadget) return true;
-  cleanupRefs();
+  if (!pendingToken) cleanupRefs();
   const draftToken = pendingToken || window.api.captureNoteDraft(note);
   if (!draftToken) console.error('[note] 恢复草稿写入失败');
   const attempt = ++noteSaveAttempt;

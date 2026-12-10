@@ -111,6 +111,10 @@ function registerWindowIpc({ guardedHandle, guardedOn, windows, readData, writeD
       });
     }
   });
+  guardedHandle('window:is-visible', () => {
+    const win = windows.mainWindow;
+    return !!win && win.isVisible() && !win.isMinimized();
+  }, { role: 'main' });
   guardedHandle('window:toggle', () => {
     toggleWindow();
     return windows.mainWindow && windows.mainWindow.isVisible();

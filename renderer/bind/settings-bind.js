@@ -283,6 +283,7 @@ function bindSettings() {
     } finally {
       status.textContent = '';
       buttons.forEach((button) => { button.disabled = false; });
+      syncReadonlyExportControls();
       fullBackupBusy = false;
     }
   }

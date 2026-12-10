@@ -41,10 +41,10 @@ if (isDev || process.env.MYNOTES_CHECK_IPC === '1') {
   }
 }
 
-// e2e 测试用独立 userData 隔离数据（未设置则用默认目录）
-if (process.env.MYNOTES_USER_DATA) {
-  try { app.setPath('userData', process.env.MYNOTES_USER_DATA); } catch (e) { /* ignore */ }
-}
+// 保留 1.3.3 以内部包名解析出的目录，显示名不参与存档路径计算。
+app.setPath('userData', process.env.MYNOTES_USER_DATA || app.getPath('userData'));
+app.setPath('sessionData', app.getPath('sessionData'));
+app.setName('Note-Memo');
 
 let tray = null;
 let reminderTimer = null;

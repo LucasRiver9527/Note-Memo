@@ -1,5 +1,14 @@
 // 由主进程调用工作区当前状态。速记窗不持有整份存档，也不改变当前筛选或视图。
 function enableQuickCapture() {
+  const hiddenCaptures = new Set();
+  function showCaptureNotice() {
+    if (!hiddenCaptures.size) return;
+    const stillHidden = state.notes.some(note => hiddenCaptures.has(note.id) && isHiddenByWorkspaceSearch(note));
+    hiddenCaptures.clear();
+    if (stillHidden) toast(t('quick_capture_hidden_by_search'));
+  }
+  window.api.onWorkspaceShown(showCaptureNotice);
+
   window.quickCaptureWorkspace = {
     config() {
       const preset = getTheme();
@@ -49,6 +58,10 @@ function enableQuickCapture() {
           console.error('[quick-capture] 钉桌失败：', err);
           return 'unpinned';
         }
+      }
+      if (!pin && isHiddenByWorkspaceSearch(note)) {
+        hiddenCaptures.add(id);
+        if (await window.api.isWorkspaceVisible().catch(() => false)) showCaptureNotice();
       }
       return 'saved';
     }

@@ -48,13 +48,13 @@ function t(key) {
   return T(key, lang);
 }
 
-// v1.3.3 用户可见更新。
+// v1.3.4 用户可见更新。
 const CHANGELOG = [
-  { zh: "全局新建快捷键可打开速记窗，直接保存、选分组或钉到桌面。", en: "Open Quick Capture with the global shortcut to save a note, choose a group, or pin it to the desktop." },
-  { zh: "导出或恢复完整备份，包含便签、分组、外观、布局和应用内媒体。旧版 JSON 仍可导入。", en: "Export or restore a complete backup of notes, groups, appearance, layout, and in-app media. Legacy JSON imports are still supported." },
-  { zh: "分组列表可单独滚动，调整了分组右键菜单以及提醒和备份设置的布局。", en: "The group list scrolls independently. The group menu and reminder and backup settings have updated layouts." },
-  { zh: "改进多屏窗口位置恢复和桌面便签的保存、关闭及贴边体验。", en: "Improved window restoration across displays and how desktop notes save, close, and snap." },
-  { zh: "便签按顺序在后台保存，优化右键编辑操作及常用富文本操作的撤销。", en: "Notes save in order in the background. Editing menus and undo for common rich-text actions have been improved." }
+  { zh: "主存档缺失时可从有效备份恢复。备份也异常时会锁定普通写入，可导出原始存档供人工恢复。", en: "Recover from a valid backup when the primary data file is missing. If it cannot be read as notes, writes are locked and the original files can be exported for recovery." },
+  { zh: "速记保存后若被当前搜索过滤，会提示已保存并保留筛选。", en: "Quick Capture confirms a save when the current search hides the new note, without clearing the filter." },
+  { zh: "桌面便签记住窗口位置和大小，重开后恢复。", en: "Desktop notes reopen at their saved positions and sizes." },
+  { zh: "统一 Note-Memo 的窗口和快捷方式名称，更新说明跟随应用语言。", en: "Windows and shortcuts use the Note-Memo name, and release notes follow the app language." },
+  { zh: "减少输入保存时的重复处理，部分设置界面在首次打开时再加载。", en: "Reduced repeated work while saving edits and deferred some settings work until it is needed." }
 ];
 
 const APP_VERSION = (window.api && window.api.appVersion) || '';
@@ -62,6 +62,10 @@ const APP_VERSION = (window.api && window.api.appVersion) || '';
 function renderChangelog() {
   const lang = (state && state.settings && state.settings.language) || 'zh';
   const list = $('#changelogList');
+  const overlay = $('#changelogOverlay');
+  $('[data-i18n="changelog_title"]', overlay).textContent = t('changelog_title');
+  $('#btnChangelogClose').textContent = t('got_it');
+  $('#clVersion').textContent = APP_VERSION ? 'v' + APP_VERSION : '';
   list.innerHTML = CHANGELOG.map((c) => `<li>${c[lang] || c.zh}</li>`).join('');
 }
 
@@ -258,10 +262,35 @@ function reportSaveError(err) {
 // 数据损坏只读保护：拦截写入、禁用画布置交互，并常驻警告条引导「导入备份」自救。
 // 只读闸门不依赖 notes-view.js 内部逻辑，只从 app.js 顶层生效，避免改动 2774 行的大文件。
 // （dataReadonly 见 core/app-state.js）
+
+function syncReadonlyExportControls() {
+  ['btnExportFullBackup', 'btnExport', 'btnBackupNow', 'btnCleanupMedia'].forEach(id => {
+    $('#' + id).disabled = dataReadonly;
+  });
+}
+
+async function exportRecoveryFiles(event) {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const result = await window.api.exportRecoveryFiles();
+    if (result.ok) {
+      toast(t(result.partial ? 'recovery_export_partial' : 'recovery_export_done') + result.path);
+    } else if (!result.canceled) {
+      toast(t('toast_export_fail') + result.error);
+    }
+  } catch (error) {
+    toast(t('toast_export_fail') + error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function enterDataReadonly() {
   if (dataReadonly) return;
   dataReadonly = true;
   document.body.classList.add('data-readonly');
+  syncReadonlyExportControls();
   try {
     const bar = $('#dataAlert');
     if (bar) {
@@ -272,7 +301,13 @@ function enterDataReadonly() {
       recover.dataset.i18n = 'import';
       recover.textContent = t('import');
       recover.onclick = () => { $('#btnSettings').click(); switchTab('backup'); };
-      bar.appendChild(recover);
+      const exportFiles = document.createElement('button');
+      exportFiles.type = 'button';
+      exportFiles.id = 'btnExportRecoveryFiles';
+      exportFiles.dataset.i18n = 'recovery_export_files';
+      exportFiles.textContent = t('recovery_export_files');
+      exportFiles.onclick = exportRecoveryFiles;
+      bar.append(recover, exportFiles);
       bar.classList.remove('hidden');
     }
   } catch (_) {}
@@ -283,15 +318,17 @@ function exitDataReadonly() {
   if (!dataReadonly) return;
   dataReadonly = false;
   document.body.classList.remove('data-readonly');
+  syncReadonlyExportControls();
   try {
     const bar = $('#dataAlert');
     if (bar) bar.classList.add('hidden');
   } catch (_) {}
 }
 
-function save(opts) {
+function save({ editedNote, ...opts } = {}) {
   if (dataReadonly) return; // 损坏只读：不发起写入，避免覆盖唯一坏文件
-  state.notes.forEach(cleanupRefs);
+  if (editedNote) cleanupRefs(editedNote);
+  else state.notes.forEach(cleanupRefs);
   const draftToken = window.api.captureDraft({ settings: state.settings, groups: state.groups, notes: state.notes, trash: state.trash });
   if (!draftToken) reportSaveError(new Error('恢复草稿写入失败'));
   clearTimeout(saveTimer);
@@ -411,7 +448,7 @@ async function init() {
   purgeTrash();
   applyCustomFonts();
   applyTheme();
-  applyLanguage();
+  applyLanguage({ refreshViews: false });
   if (loadStatus === 'recovered') toast(t('toast_data_recovered'));
 
   if (!state.settings.lastSeenVersion || state.settings.lastSeenVersion !== APP_VERSION) {
@@ -421,7 +458,6 @@ async function init() {
   }
 
   syncSettingsInputs();
-  renderThemePanel();
   renderGroupChips();
   renderAll();
   syncViewToggles(state.settings.viewMode);

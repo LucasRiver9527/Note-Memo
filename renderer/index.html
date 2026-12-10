@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: note-bg: note-img:; font-src 'self' data: note-font:; media-src 'self' data: note-sound:;" />
-  <title>便签</title>
+  <title>Note-Memo</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="gadgets.css" />
 </head>
@@ -735,8 +735,8 @@
             <div class="sp-group">
               <div class="about-card">
                 <div class="about-logo"><svg width="52" height="52" aria-hidden="true" focusable="false"><use href="#ui-nm-brand"/></svg></div>
-                <div class="about-name" data-i18n="app_name">便签</div>
-                <div class="about-ver">v<span id="aboutVersion">1.3.0</span></div>
+                <div class="about-name" data-i18n="app_name">Note-Memo</div>
+                <div class="about-ver">v<span id="aboutVersion"></span></div>
                 <div class="about-desc" data-i18n="about_desc">美观可定制的 Windows 桌面便签。</div>
               </div>
             </div>
@@ -814,7 +814,7 @@
     <div id="closeModal" role="dialog" aria-modal="true" aria-labelledby="closeModalTitle" aria-describedby="closeModalPrompt">
       <header>
         <span class="close-head-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" stroke="currentColor" stroke-width="2"/><line x1="3" y1="9" x2="21" y2="9" stroke="currentColor" stroke-width="2"/></svg></span>
-        <span id="closeModalTitle" data-i18n="close_title">关闭便签</span>
+        <span id="closeModalTitle" data-i18n="close_title">关闭 Note-Memo</span>
       </header>
       <div class="close-body">
         <div id="closeModalPrompt" data-i18n="close_ask">彻底退出应用，还是最小化隐藏到任务栏（托盘）继续运行？</div>
@@ -832,7 +832,7 @@
     <div id="changelogModal">
       <header>
         <span data-i18n="changelog_title">更新说明</span>
-        <span class="cl-ver" id="clVersion">v1.3.0</span>
+        <span class="cl-ver" id="clVersion"></span>
       </header>
       <div class="cl-body">
         <ul id="changelogList"></ul>

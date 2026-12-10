@@ -332,7 +332,7 @@ function renderDocView(visible) {
 function wireDocView(n, isTodo) {
   const title = $('#docTitle');
   if (!title) return;
-  title.addEventListener('input', () => { n.title = title.value; n.updatedAt = Date.now(); save(); refreshDocSearch(n); });
+  title.addEventListener('input', () => { n.title = title.value; n.updatedAt = Date.now(); save({ editedNote: n }); refreshDocSearch(n); });
   // V128-01D3：打开文档时插入紧凑搜索解释（查询为空则不出现）。
   refreshDocSearch(n);
   const back = $('#btnDocBack');
@@ -456,7 +456,7 @@ function wireDocView(n, isTodo) {
       });
     }
   });
-  content.addEventListener('input', () => { n.content = readRichContent(content); n.updatedAt = Date.now(); save(); refreshDocSearch(n); });
+  content.addEventListener('input', () => { n.content = readRichContent(content); n.updatedAt = Date.now(); save({ editedNote: n }); });
   content.addEventListener('paste', async (e) => {
     const cd = e.clipboardData || window.clipboardData;
     const text = cd ? cd.getData('text/plain') : '';
