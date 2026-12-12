@@ -171,3 +171,15 @@ interface AppData {
   notes: Note[];
   trash: TrashItem[];
 }
+
+// 独立便签窗口的生命周期和外观属性。主窗口不持有这些字段。
+type DetachedNoteWindow = import('electron').BrowserWindow & {
+  notePinPending?: boolean;
+  notePinFailed?: boolean;
+  suppressUnpin?: boolean;
+  noteAcrylicActive?: boolean;
+  noteCornerRadius?: number;
+  updateNoteShape?: () => void;
+  finishNoteInit?: (ok: boolean) => void;
+  noteLoadPromise?: Promise<void>;
+};

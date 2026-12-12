@@ -101,3 +101,14 @@ test('setRef 支持整体替换引用', () => {
   assert.strictEqual(AppState.getRef('filter'), newFilter);
   assert.strictEqual(AppState.getRef('filter').group, 'work');
 });
+
+test('工作区替换保留 state 引用，只回滚持久化字段，不导入交互状态', () => {
+  const current = AppState.initState();
+  const old = AppState.workspaceData();
+  AppState.replaceWorkspace({ settings: { viewMode: 'doc' }, groups: [], notes: [{ id: 'n' }], trash: [], filter: 'private' });
+  assert.strictEqual(current, AppState.getRef('state'));
+  assert.strictEqual(current.notes[0].id, 'n');
+  assert.ok(!('filter' in current));
+  AppState.replaceWorkspace(old);
+  assert.deepStrictEqual(AppState.workspaceData(), old);
+});

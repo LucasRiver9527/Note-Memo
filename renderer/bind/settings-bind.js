@@ -227,7 +227,7 @@ function bindSettings() {
   });
 
   $('#btnExport').onclick = async () => {
-    const r = await window.api.exportData({ settings: state.settings, groups: state.groups, notes: state.notes, trash: state.trash });
+    const r = await window.api.exportData(AppState.workspaceData());
     if (r.ok) toast(t('toast_exported') + r.path);
     else if (!r.canceled) toast(t('toast_export_fail') + r.error);
   };
@@ -240,17 +240,24 @@ function bindSettings() {
   };
   async function applyBackup(data, fullBackupToken) {
     const migrated = migrateData(data, uid);
-    const previous = { settings: state.settings, groups: state.groups, notes: state.notes, trash: state.trash };
-    Object.assign(state, migrated);
+    const previous = AppState.workspaceData();
+    AppState.replaceWorkspace(migrated);
     let saved = false;
     try {
       ensureOrder();
       initAllLayout({ persist: false });
       saved = await saveNow({ replace: true, force: true, fullBackupToken });
     } finally {
-      if (!saved) Object.assign(state, previous);
+      if (!saved) AppState.replaceWorkspace(previous);
     }
     if (!saved) return;
+    workspaceMemory.reset();
+    filter.group = sortPanelGroupId = 'all';
+    filter.archive = false;
+    filter.query = $('#searchInput').value = '';
+    $('#searchClear').classList.add('hidden');
+    docNoteId = docPickerReturn = null;
+    syncViewToggles(state.settings.viewMode);
     if (fullBackupToken) {
       UndoHistory.cancelUndo();
       UndoHistory.clearStacks();
@@ -337,13 +344,14 @@ function bindSettings() {
     const ok = await confirmModal(t('confirm_clear_all_title'), t('confirm_clear_all_msg'));
     if (ok) {
       pushUndo();
+      const removed = state.notes;
       state.notes.forEach((n) => { if (n.desktopPin) window.api.unpinFromDesktop(n.id); n.desktopPin = false; });
       state.trash.push(...state.notes.map((n) => ({ note: n, deletedAt: Date.now() })));
       state.notes = [];
       save();
       renderAll();
       renderTrashPanel();
-      toast(t('toast_moved_trash'));
+      showRemovalToast(removed, t('toast_moved_trash'));
     }
   };
 

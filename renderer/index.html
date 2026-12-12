@@ -5,7 +5,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: note-bg: note-img:; font-src 'self' data: note-font:; media-src 'self' data: note-sound:;" />
   <title>Note-Memo</title>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="board/link-navigator.css" />
   <link rel="stylesheet" href="gadgets.css" />
+  <link rel="stylesheet" href="panels/workspace-controls.css" />
 </head>
 <body>
   <svg class="ui-icon-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -54,6 +56,7 @@
     <symbol id="ui-more" viewBox="0 0 24 24"><path d="M5 12h.1m6.9 0h.1m6.9 0h.1"/></symbol>
     <symbol id="ui-sun" viewBox="0 0 24 24"><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5m-3 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z"/></symbol>
     <symbol id="ui-moon" viewBox="0 0 24 24"><path d="M20.8 15.2A9 9 0 0 1 8.8 3.2a9 9 0 1 0 12 12Z"/></symbol>
+    <symbol id="ui-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></symbol>
     <symbol id="ui-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="ui-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
     <symbol id="ui-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></symbol>
@@ -66,6 +69,7 @@
     <symbol id="ui-redo" viewBox="0 0 24 24"><path d="m16 5 5 5-5 5m5-5H10a6 6 0 0 0-6 6v3"/></symbol>
     <symbol id="ui-save" viewBox="0 0 24 24"><path d="M5 3h12l4 4v14H3V3zm3 0v6h8V3M7 21v-7h10v7"/></symbol>
     <symbol id="ui-arrange" viewBox="0 0 24 24"><path d="M4 6h15M4 12h10M4 18h7m6-2 2 2-2 2m-2-2h4"/></symbol>
+    <symbol id="ui-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18M9 6.5a10 10 0 0 1 3-.5c6 0 10 6 10 6a18 18 0 0 1-3 3.5M6 8a18 18 0 0 0-4 4s4 6 10 6a11 11 0 0 0 4-.8M10 10a3 3 0 0 0 4 4"/></symbol>
     <symbol id="ui-eye" viewBox="0 0 24 24"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Zm13 0a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z"/></symbol>
     <symbol id="ui-color" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18h2a2 2 0 0 0 1-3.7 1.6 1.6 0 0 1 1-2.9H18a3 3 0 0 0 3-3c0-4.7-4-8.4-9-8.4ZM7 10h.1m3-3h.1m4 0h.1m3 3h.1"/></symbol>
     <symbol id="ui-calendar" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM8 3v6m8-6v6M4 11h16"/></symbol>
@@ -106,12 +110,13 @@
       <summary id="desktopNotesSummary" class="dn-summary">
         <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-desktop"/></svg>
         <span class="dn-title" data-i18n="desktop_notes">桌面便签</span>
+        <span id="desktopHiddenState" class="hidden" data-i18n="desktop_hidden">已隐藏</span>
         <span id="desktopNotesCount" class="dn-count">0</span>
+        <button type="button" id="btnDesktopVisibility" class="dn-visibility hidden"><svg class="ui-icon" aria-hidden="true"><use href="#ui-eye"/></svg></button>
       </summary>
       <div class="dn-body">
         <div id="desktopNotesList" class="dn-list" role="group" data-i18n-aria-label="desktop_notes" aria-label="桌面便签"></div>
         <div id="desktopNotesEmpty" class="dn-empty" data-i18n="desktop_notes_empty">没有钉在桌面的便签</div>
-        <button type="button" id="btnDesktopNotesClose" class="dn-close" data-i18n="desktop_notes_close">收起</button>
       </div>
     </details>
 
@@ -138,6 +143,7 @@
           <button type="button" class="icon-btn" id="btnWorkspaceNav" aria-expanded="false" aria-controls="filterbar" data-i18n-aria-label="filter_scope" aria-label="筛选范围"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-menu"/></svg></button>
           <div class="workspace-context"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-folder"/></svg>
           <h1 id="workspaceTitle" data-i18n="workspace_all">全部便签</h1>
+          <button type="button" id="btnLinkBack" class="hidden"></button>
           <span class="note-count" id="workspaceCount"><span id="noteCount">0</span></span>
           </div>
           <div class="workspace-welcome"><svg class="ui-icon" aria-hidden="true" focusable="false"><use id="workspaceGreetingIcon" href="#ui-sun"/></svg><span id="workspaceGreeting"></span></div>
@@ -191,14 +197,18 @@
 
     <div id="filterStatus" class="filter-status hidden"></div>
 
+    <details id="otherMatches" class="hidden">
+      <summary></summary>
+      <div class="match-list"></div>
+    </details>
     <div id="batchBar" class="hidden">
       <span id="batchCount" class="batch-count"></span>
       <button class="batch-btn" id="btnBatchSelectAll" data-i18n="batch_select_all">全选</button>
       <button class="batch-btn" id="btnBatchClear" data-i18n="batch_clear_sel">取消选择</button>
-      <button type="button" class="batch-btn" id="btnBatchArrange" data-i18n-title="batch_arrange_hint" title="按当前排序整理选中便签，其他便签保持原位" disabled><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-arrange"/></svg><span data-i18n="batch_arrange">整理选中</span></button>
-      <button class="batch-btn" id="btnBatchMove"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-folder"/></svg><span data-i18n="batch_move">移动到分组</span></button>
-      <button class="batch-btn danger" id="btnBatchDelete"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-trash"/></svg><span data-i18n="batch_delete">批量删除</span></button>
-      <button class="batch-btn" id="btnBatchExit"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-close"/></svg><span data-i18n="batch_exit">退出批量</span></button>
+      <button type="button" class="batch-btn" id="btnBatchArrange" data-i18n-aria-label="batch_arrange" data-i18n-title="batch_arrange_hint" title="按当前排序整理选中便签，其他便签保持原位" disabled><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-arrange"/></svg><span data-i18n="batch_arrange">整理选中</span></button>
+      <button class="batch-btn" id="btnBatchMove" data-i18n-aria-label="batch_move" data-i18n-title="batch_move"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-folder"/></svg><span data-i18n="batch_move">移动到分组</span></button>
+      <button class="batch-btn danger" id="btnBatchDelete" data-i18n-aria-label="batch_delete" data-i18n-title="batch_delete"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-trash"/></svg><span data-i18n="batch_delete">批量删除</span></button>
+      <button class="batch-btn" id="btnBatchExit" data-i18n-aria-label="batch_exit" data-i18n-title="batch_exit"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-close"/></svg><span data-i18n="batch_exit">退出批量</span></button>
     </div>
 
     <main id="canvas">
@@ -229,7 +239,7 @@
   <section id="settingsPanel" class="hidden" aria-labelledby="settingsTitle" tabindex="-1">
       <header class="sp-header">
         <h1 id="settingsTitle"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-settings"/></svg><span data-i18n="settings_title">全局设置</span></h1>
-        <button type="button" class="tb-btn secondary" id="btnCloseSettings" data-i18n="settings_back">← 返回工作区</button>
+        <button type="button" class="tb-btn secondary" id="btnCloseSettings"><svg class="ui-icon" aria-hidden="true"><use href="#ui-back"/></svg><span data-i18n="settings_back">返回工作区</span></button>
       </header>
       <div class="sp-layout">
         <nav class="sp-nav">
@@ -610,7 +620,7 @@
             <div class="sp-group">
               <h4><svg class="ui-icon" aria-hidden="true"><use href="#ui-shortcuts"/></svg><span data-i18n="shortcuts_title">快捷键</span></h4>
               <p class="sp-hint" data-i18n="shortcuts_hint">点击下方的快捷键即可重新按键更改。全局快捷键在应用最小化/隐藏时也生效；编辑快捷键仅在编辑器内生效。若被系统或其它应用占用将无法保存。</p>
-              <div class="row">
+              <div class="shortcut-action">
                 <label for="globalCreateMode" data-i18n="quick_capture_action">全局新建快捷键</label>
                 <select id="globalCreateMode">
                   <option value="quick" data-i18n="quick_capture_mode">打开速记窗</option>
@@ -620,7 +630,7 @@
               </div>
               <div id="shortcutList" class="shortcut-list"></div>
               <div class="stack" style="margin-top:16px">
-                <button class="sp-btn ghost" id="btnResetShortcuts" data-i18n="shortcuts_reset">♻ 恢复默认快捷键</button>
+                <button class="sp-btn ghost" id="btnResetShortcuts"><svg class="ui-icon" aria-hidden="true"><use href="#ui-reset"/></svg><span data-i18n="shortcuts_reset">恢复默认快捷键</span></button>
               </div>
             </div>
           </section>
@@ -712,8 +722,8 @@
             <div class="sp-group">
               <h4><svg class="ui-icon" aria-hidden="true"><use href="#ui-arrange"/></svg><span data-i18n="organize">整理与清空</span></h4>
               <div class="stack">
-                <button class="sp-btn ghost" id="btnArrange" data-i18n="arrange">▦ 整理排列便签</button>
-                <button class="sp-btn ghost" id="btnRestoreLayout" data-i18n="restore_layout">↩ 恢复保存布局</button>
+                <button class="sp-btn ghost" id="btnArrange"><svg class="ui-icon" aria-hidden="true"><use href="#ui-arrange"/></svg><span data-i18n="arrange">整理排列便签</span></button>
+                <button class="sp-btn ghost" id="btnRestoreLayout"><svg class="ui-icon" aria-hidden="true"><use href="#ui-undo"/></svg><span data-i18n="restore_layout">恢复保存布局</span></button>
                 <button class="sp-btn ghost danger with-icon" id="btnClearAll"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-trash"/></svg><span data-i18n="clear_all">清空全部便签</span></button>
               </div>
               <p class="sp-hint" id="arrangeHint" data-i18n="arrange_hint">一键整理按当前排序紧凑排布；恢复保存布局仅还原已保存位置，未保存/隐藏便签保持原位；若恢复后重叠或超出窗口，可用「一键整理」调整。</p>
@@ -844,9 +854,13 @@
   </div>
 
   <script src="core/i18n.js"></script>
+  <script src="../shared/note-merge.js"></script>
+  <script src="../shared/gadget-actions.js"></script>
+  <script src="../shared/media-references.js"></script>
+  <script src="../shared/search.js"></script>
   <script src="logic.js"></script>
   <script src="core/dom.js"></script>
-  <script src="shortcuts.js"></script>
+  <script src="../shared/shortcuts.js"></script>
   <script src="state.js"></script>
   <script src="core/app-state.js"></script>
   <script src="core/undo-history.js"></script>
@@ -867,6 +881,7 @@
   <script src="board/canvas-zoom.js"></script>
   <script src="board/group-collapse.js"></script>
   <script src="board/workspace-notes.js"></script>
+  <script src="board/link-routing.js"></script>
   <script src="board/canvas-links.js"></script>
   <script src="board/canvas-ink.js"></script>
   <script src="board/canvas-gadgets.js"></script>
@@ -891,6 +906,8 @@
   <script src="bind/appearance-bind.js"></script>
   <script src="notes-view.js"></script>
   <script src="system/quick-capture-bridge.js"></script>
+  <script src="core/persistence.js"></script>
   <script src="app.js"></script>
+  <script type="module" src="startup.mjs"></script>
 </body>
 </html>

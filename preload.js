@@ -16,6 +16,16 @@ contextBridge.exposeInMainWorld('api', {
   appVersion: APP_VERSION,
   loadData: () => ipcRenderer.invoke('data:load'),
   openQuickCapture: () => ipcRenderer.send('quick:show'),
+  captureDraftEdit: (token, note) => ipcRenderer.sendSync('data:draft-edit', token, note),
+  onWorkspaceRequest: (callback) => {
+    ipcRenderer.on('quick:request', async (_, id, method, payload) => {
+      let result = null;
+      try {
+        if (method === 'config' || method === 'save') result = await callback(method, payload);
+      } catch (err) { console.error('[quick-capture]', err); }
+      ipcRenderer.send('quick:response', id, result);
+    });
+  },
   captureDraft: (data) => ipcRenderer.sendSync('data:draft', data),
   resolveRecovery: (decision) => ipcRenderer.invoke('data:recovery:resolve', decision),
   // 只读：返回 { status, corruptPath }，渲染层据此决定是否锁定保存
@@ -93,6 +103,9 @@ contextBridge.exposeInMainWorld('api', {
   onReminderFired: (cb) => ipcRenderer.on('reminder:fired', (e, id) => cb(id)),
   onReminderOpen: (cb) => ipcRenderer.on('reminder:open', (e, id) => cb(id)),
   onReminderSound: (cb) => ipcRenderer.on('reminder:sound', (e, info) => cb(info)),
+  desktopNotesHidden: () => ipcRenderer.invoke('note:visibility:get'),
+  toggleDesktopNotes: () => ipcRenderer.invoke('note:visibility:toggle'),
+  onDesktopVisibility: (cb) => ipcRenderer.on('note:visibility', (_, hidden) => cb(hidden)),
   onNoteDeleted: (cb) => ipcRenderer.on('note:deleted', (e, id) => cb(id)),
 
   pinToDesktop: (id) => ipcRenderer.invoke('note:pin', id),

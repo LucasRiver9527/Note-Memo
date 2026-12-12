@@ -10,10 +10,11 @@ function openNoteDetail(id, trigger) {
     rowId: source?.dataset.item,
     more: !!trigger?.closest('.t-more'),
     fromRecent: !!trigger?.closest('#recentNotes'),
+    fromMatches: !!trigger?.closest('#otherMatches'),
   };
   docNoteId = id;
   renderAll();
-  canvas.scrollTo(0, 0);
+  if (filter.query.trim() || filter.archive) canvas.scrollTo(0, 0);
   $('#btnDocBack')?.focus({ preventScroll: true });
 }
 
@@ -25,6 +26,15 @@ function returnFromNoteDetail(restoreFocus = true) {
   if (!origin) return;
   $('#canvas').scrollTo(origin.left, origin.top);
   if (!restoreFocus) return;
+  if (origin.fromMatches) {
+    const panel = $('#otherMatches');
+    panel.open = true;
+    requestAnimationFrame(() => {
+      const target = $$('.match-row', panel).find(el => el.dataset.id === origin.id);
+      (target || $('#searchInput')).focus({ preventScroll: true });
+    });
+    return;
+  }
   if (origin.fromRecent) {
     $('#searchInput').focus({ preventScroll: true });
     return;
@@ -55,4 +65,64 @@ function setViewMode(mode) {
   syncViewToggles(mode);
   save();
   renderAll();
+}
+
+// 单次关联浏览沿用第一次跳转的来源。主动改筛选、换视图或换工作区会结束浏览。
+let linkOrigin = null;
+function syncLinkReturn(mode) {
+  const back = linkNavigator?.back;
+  if (!back) return false;
+  if (linkOrigin && (mode !== 'board' || filter.group !== linkOrigin.destination ||
+      filter.query || filter.archive !== linkOrigin.archive || !state.notes.includes(linkOrigin.note))) linkOrigin = null;
+  back.classList.toggle('hidden', !linkOrigin);
+  back.textContent = '← ' + t('link_back');
+  back.onclick = returnFromLink;
+  return !!linkOrigin;
+}
+
+function applyLinkFilter(scope) {
+  Object.assign(filter, scope);
+  if (!['all', 'ungrouped'].includes(filter.group) && !state.groups.some(g => g.id === filter.group)) filter.group = 'all';
+  sortPanelGroupId = filter.group;
+  $('#searchInput').value = filter.query;
+  $('#searchClear').classList.toggle('hidden', !filter.query);
+  renderGroupChips();
+  renderAll();
+}
+
+function highlightLinkedCard(id) {
+  const card = boardEls.get(id);
+  if (!card) return;
+  $('#board .link-destination')?.classList.remove('link-destination');
+  card.classList.add('link-destination');
+  setTimeout(() => card.classList.remove('link-destination'), 1700);
+}
+
+function navigateToLinkedNote(id, anchor) {
+  const note = state.notes.find(n => n.id === id);
+  if (!note) return;
+  if (note.desktopPin) return revealDesktopNote(id);
+  if (isGroupCollapsed(note.groupId)) return openNoteDetail(id, anchor);
+  const canvas = $('#canvas');
+  linkOrigin ||= {
+    note: state.notes.find(n => n.id === anchor.closest('.note').dataset.id),
+    scope: { ...filter }, left: canvas.scrollLeft, top: canvas.scrollTop, zoom: boardZoom()
+  };
+  linkOrigin.destination = boardEls.has(id) || filter.group === 'all' ? filter.group : note.groupId || 'ungrouped';
+  linkOrigin.archive = !!note.archived;
+  applyLinkFilter({ group: linkOrigin.destination, archive: linkOrigin.archive, query: '' });
+  boardEls.get(id)?.scrollIntoView({ block: 'center', inline: 'center' });
+  highlightLinkedCard(id);
+  linkNavigator.back.focus({ preventScroll: true });
+}
+
+function returnFromLink() {
+  const origin = linkOrigin;
+  if (!origin) return;
+  linkOrigin = null;
+  state.settings.boardZoom = origin.zoom;
+  applyLinkFilter(origin.scope);
+  $('#canvas').scrollTo(origin.left, origin.top);
+  highlightLinkedCard(origin.note.id);
+  boardEls.get(origin.note.id)?.querySelector('.link-count')?.focus({ preventScroll: true });
 }

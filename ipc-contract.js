@@ -31,6 +31,12 @@ function readFileSafe(filePath) {
 function checkIpcContract(rootDir) {
   const preloadFiles = ['preload.js', 'quick-capture-preload.js'];
   const mainFiles = ['main.js', 'file-ipc.js', 'window-manager.js', 'window-ipc.js', 'global-shortcuts.js', 'quick-capture.js', 'backup-ipc.js'];
+  const mainDir = path.join(rootDir, 'main');
+  if (fs.existsSync(mainDir)) {
+    for (const name of fs.readdirSync(mainDir, { recursive: true })) {
+      if (String(name).endsWith('.js')) mainFiles.push(path.join('main', String(name)));
+    }
+  }
   const pre = preloadFiles.map((name) => readFileSafe(path.join(rootDir, name))).join('\n');
   const main = mainFiles.map((name) => readFileSafe(path.join(rootDir, name))).join('\n');
 

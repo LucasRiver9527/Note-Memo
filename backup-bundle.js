@@ -3,7 +3,7 @@ const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { isValidDataShape } = require('./data-io.js');
 const { MEDIA_DIRS, SCHEMES, parseMediaName, resolveMediaFile } = require('./media-protocol.js');
-const { visitMediaReferences } = require('./renderer/logic.js');
+const { visitMediaReferences } = require('./shared/media-references.js');
 
 // Version byte, manifest length (uint32 BE), UTF-8 manifest and SHA-256,
 // then raw bytes and SHA-256 for each asset in manifest order.

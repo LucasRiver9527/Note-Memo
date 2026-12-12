@@ -34,7 +34,11 @@ function promptModal(title, placeholder, def) {
     const done = (val) => { overlay.remove(); if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus(); resolve(val); };
     $('#pmOk', modal).onclick = () => done(input.value);
     $('#pmCancel', modal).onclick = () => done(null);
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(input.value); });
+    input.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
+      if (e.key === 'Enter') done(input.value);
+      if (e.key === 'Escape') { e.stopPropagation(); done(null); }
+    });
     input.focus();
     input.select();
   });

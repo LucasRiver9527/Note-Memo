@@ -59,7 +59,6 @@
   function buildCanvasGadget(card, note, tools, groupName, groupColor) {
     const kind = note.gadget.kind;
     card.classList.add('canvas-gadget', 'gadget-' + kind);
-    card.__gadgetNote = note;
     card.innerHTML = '<div class="note-head"><span class="note-grip" aria-hidden="true">⠿</span>' +
       icon(kind === 'timer' ? 'clock' : 'calendar') + '<span class="gadget-title"></span>' +
       '<div class="note-tools compact-tools">' + tools + '</div></div><div class="gadget-body"></div>' +

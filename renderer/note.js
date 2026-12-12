@@ -74,6 +74,7 @@ function getSelectedImageSrc() {
 }
 
 let noteEditVersion = 0;
+let savedEditVersion = 0;
 
 function save() {
   noteEditVersion++;
@@ -94,11 +95,13 @@ async function saveNow(pendingToken) {
   if (!pendingToken) cleanupRefs();
   const draftToken = pendingToken || window.api.captureNoteDraft(note);
   if (!draftToken) console.error('[note] 恢复草稿写入失败');
+  const version = noteEditVersion;
   const attempt = ++noteSaveAttempt;
   let ok = false;
   try { ok = await window.api.noteUpdate(note, { draftToken }) === true; }
   catch (err) { console.error('[note] 保存失败：', err); }
   if (attempt !== noteSaveAttempt) return ok;
+  if (ok) savedEditVersion = version;
   const warning = $('#noteSaveWarning');
   warning.classList.toggle('hidden', ok);
   warning.querySelector('span').textContent = tr('save_pending');
@@ -115,11 +118,12 @@ async function saveNow(pendingToken) {
 }
 
 window.api.onNoteFlush(async () => {
-  let version;
-  do {
-    version = noteEditVersion;
+  if (!note || note.gadget) return true;
+  // 防抖计时器可能已经触发但写入仍在进行。只认已成功写入的版本，
+  // 失败时保留草稿并阻止关闭，写入期间有新编辑则再刷一次。
+  while (savedEditVersion !== noteEditVersion) {
     if (!(await saveNow())) return false;
-  } while (version !== noteEditVersion);
+  }
   return true;
 });
 
@@ -1025,7 +1029,7 @@ function showColorMenu() {
     s.onclick = () => {
       note.color = c;
       applyNoteStyle();
-      window.api.noteUpdate(note);
+      save();
       hideCtx();
     };
     row.appendChild(s);

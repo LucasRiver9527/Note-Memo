@@ -82,7 +82,7 @@
     const s = $('#searchInput'); if (s) s.focus();
   }
 
-  function renderFilterStatus(resultCount, viewMode, includesWidgets) {
+  function renderFilterStatus(resultCount, viewMode, includesWidgets, otherMatches = false) {
     const row = $('#filterStatus');
     if (!row) return;
     row.textContent = '';
@@ -126,7 +126,7 @@
     if (resultCount === 0) {
       const nm = document.createElement('span');
       nm.className = 'fs-nomatch';
-      nm.textContent = t('filter_cond_none_matches');
+      nm.textContent = t(otherMatches ? 'search_scope_empty' : 'filter_cond_none_matches');
       row.appendChild(nm);
     }
 

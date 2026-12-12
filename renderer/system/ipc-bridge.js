@@ -187,12 +187,13 @@ function registerIpc() {
     if (idx >= 0) {
       const n = state.notes[idx];
       state.notes.splice(idx, 1);
+      n.desktopPin = false;
       state.trash.push({ note: n, deletedAt: Date.now() });
       if (docNoteId === id) docNoteId = null;
       save();
       renderAll();
       renderTrashPanel();
-      toast(t('toast_removed'));
+      showRemovalToast([n]);
     }
   });
 
@@ -219,7 +220,8 @@ function registerIpc() {
   });
 
   window.addEventListener('beforeunload', () => {
-    window.api.saveData({ settings: state.settings, groups: state.groups, notes: state.notes, trash: state.trash });
+    if (dataReadonly) return;
+    window.api.saveData(AppState.workspaceData()).catch(reportSaveError);
   });
 }
 

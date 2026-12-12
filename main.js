@@ -1,11 +1,8 @@
-const { app, BrowserWindow, ipcMain, Notification, Tray, Menu, nativeImage, globalShortcut, protocol, net, shell, clipboard } = require('electron');
-const path = require('path');
-const fs = require('fs');
-const { pathToFileURL, fileURLToPath } = require('url');
-const logic = require('./renderer/logic.js');
-const DataIO = require('./data-io.js');
+const { app, BrowserWindow, globalShortcut, protocol, net } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const { pathToFileURL } = require('node:url');
 const { createNoteStore } = require('./note-store.js');
-const { mergeDetachedEdits, applyGadgetAction } = logic;
 const { registerFileIpc } = require('./file-ipc.js');
 const { createBackupIpc } = require('./backup-ipc.js');
 const MediaProtocol = require('./media-protocol.js');
@@ -13,7 +10,14 @@ const { createWindowManager } = require('./window-manager.js');
 const { registerWindowIpc } = require('./window-ipc.js');
 const { createGlobalShortcuts } = require('./global-shortcuts.js');
 const { createQuickCapture } = require('./quick-capture.js');
-const { autoUpdater } = require('electron-updater');
+const { createIpcGuard, isExpectedAppUrl } = require('./main/ipc/security.js');
+const { registerDataIpc } = require('./main/ipc/data-ipc.js');
+const { registerNoteIpc } = require('./main/ipc/note-ipc.js');
+const { registerSystemIpc } = require('./main/ipc/system-ipc.js');
+const { createUpdater } = require('./main/services/updater.js');
+const { createReminders } = require('./main/services/reminders.js');
+const { createDesktopVisibility } = require('./main/windows/desktop-visibility.js');
+const { createTrayController } = require('./main/app/tray.js');
 
 const isDev = !app.isPackaged;
 
@@ -43,119 +47,13 @@ if (isDev || process.env.MYNOTES_CHECK_IPC === '1') {
 
 // 保留 1.3.3 以内部包名解析出的目录，显示名不参与存档路径计算。
 app.setPath('userData', process.env.MYNOTES_USER_DATA || app.getPath('userData'));
-app.setPath('sessionData', app.getPath('sessionData'));
+app.setPath('sessionData', process.env.MYNOTES_USER_DATA || app.getPath('sessionData'));
 app.setName('Note-Memo');
 
-let tray = null;
-let reminderTimer = null;
-const recentlyFired = new Set();
-
-// ---- P0-04 IPC 来源（provenance）校验 ----
-// 每个渲染层 → 主进程的 ipcMain.handle/on 都必须先通过来源校验再进入正文：
-//   - sender 必须是当前主窗、当前注册的独立便签窗或速记窗，销毁/未注册/被导入作废的一律拒绝；
-//   - 必须是该 sender 的顶层 frame（拒绝子框架）；
-//   - frame URL 必须精确等于对应的应用页面文件路径，用 fileURLToPath + path 相等比较，
-//     而非前缀/子串匹配，因此 loadURL 到任意本地/远端/devtools 页面都会被拒绝；
-//   - 独立窗 URL 的 ?id= 必须等于其注册的便签 id；
-//   - 任一 getter 缺失/抛异常/已释放 → 失败关闭（拒绝）。
-// 速记窗只允许调用显式标记 role: 'quick' 的专用通道。
 const APP_MAIN_PAGE = path.join(__dirname, 'renderer', 'index.html');
 const APP_NOTE_PAGE = path.join(__dirname, 'renderer', 'note.html');
-
-function isExpectedAppUrl(rawUrl, expectedPath) {
-  if (typeof rawUrl !== 'string' || rawUrl === '') return false;
-  let u;
-  try { u = new URL(rawUrl); } catch (e) { return false; }
-  if (u.protocol !== 'file:') return false;
-  let file;
-  try { file = fileURLToPath(u); } catch (e) { return false; }
-  return path.normalize(file).toLowerCase() === path.normalize(expectedPath).toLowerCase();
-}
-
-function classifyRendererSource(event) {
-  let sender = null;
-  try { sender = event && event.sender; } catch (e) { return null; }
-  if (!sender) return null;
-  try { if (typeof sender.isDestroyed !== 'function' || sender.isDestroyed()) return null; } catch (e) { return null; }
-
-  let role = null, expectedPage = null, noteId = null;
-  try {
-    if (windows.mainWindow && !windows.mainWindow.isDestroyed() && sender === windows.mainWindow.webContents) { role = 'main'; expectedPage = APP_MAIN_PAGE; }
-  } catch (e) { /* fall through to detached */ }
-  if (!role) {
-    try {
-      for (const [id, win] of detachedWindows) {
-        if (win && !win.isDestroyed() && sender === win.webContents) { role = 'note'; expectedPage = APP_NOTE_PAGE; noteId = id; break; }
-      }
-    } catch (e) { return null; }
-  }
-  if (!role && quickCapture.owns(sender)) { role = 'quick'; expectedPage = quickCapture.page; }
-  if (!role) return null;
-  try { if (supersededDetached.has(sender)) return null; } catch (e) { return null; }
-
-  let frame = null;
-  try { frame = event.senderFrame; } catch (e) { return null; }
-  if (!frame) return null;
-  let topFrame = null;
-  try { topFrame = sender.mainFrame; } catch (e) { return null; }
-  if (!topFrame || frame !== topFrame) return null;
-
-  let frameUrl = null;
-  try { frameUrl = frame.url; } catch (e) { return null; }
-  if (!isExpectedAppUrl(frameUrl, expectedPage)) return null;
-  if (role === 'note') {
-    let qid = null;
-    try { qid = new URL(frameUrl).searchParams.get('id'); } catch (e) { return null; }
-    if (qid !== noteId) return null;
-  }
-  return { role, noteId, sender };
-}
-
-function unauthorizedError() {
-  return new Error('unauthorized ipc source');
-}
-
-const RAW_HANDLE = ipcMain.handle.bind(ipcMain);
-const RAW_ON = ipcMain.on.bind(ipcMain);
-
-// invoke 通道：默认拒绝时抛通用错误（不泄露路径/数据）；显式 denyValue 的旧行为（如 note:update 的 false）保持不变。
-// opts.noteScoped：来自独立窗时，首个参数对象的 id 必须等于该窗口注册的便签 id。
-function guardedHandle(channel, handler, opts) {
-  RAW_HANDLE(channel, async (event, ...args) => {
-    const src = classifyRendererSource(event);
-    if (!src || (opts?.role ? src.role !== opts.role : src.role === 'quick')) {
-      if (opts && Object.prototype.hasOwnProperty.call(opts, 'denyValue')) return opts.denyValue;
-      throw unauthorizedError();
-    }
-    if (opts && opts.noteScoped) {
-      const target = args[0];
-      const id = target && typeof target === 'object' ? target.id : null;
-      if (src.role === 'note' && id !== src.noteId) {
-        if (Object.prototype.hasOwnProperty.call(opts, 'denyValue')) return opts.denyValue;
-        throw unauthorizedError();
-      }
-    }
-    return handler(event, ...args);
-  });
-}
-
-// send / sendSync 通道：拒绝时一律 event.returnValue = false 并返回，绝不让同步调用方阻塞；异步 send 会忽略该值。
-function guardedOn(channel, handler, opts) {
-  RAW_ON(channel, (event, ...args) => {
-    const src = classifyRendererSource(event);
-    if (!src || (opts?.role ? src.role !== opts.role : src.role === 'quick')) { event.returnValue = false; return; }
-    if (opts && opts.noteScoped) {
-      const target = args[0];
-      const id = target && typeof target === 'object' ? target.id : null;
-      if (src.role === 'note' && id !== src.noteId) { event.returnValue = false; return; }
-    }
-    return handler(event, ...args);
-  });
-}
-
-const { dataPath, dataHealth, isDataLocked, readData, writeData, writeDataAsync, queueDataWrite, waitForDataWrites, captureRecovery, clearRecovery, writeRecovery, recoveryCandidate } =
-  createNoteStore(() => app.getPath('userData'));
-
+const store = createNoteStore(() => app.getPath('userData'));
+const { dataPath, readData, writeDataAsync, queueDataWrite, waitForDataWrites, writeRecovery, recoveryCandidate } = store;
 const windows = createWindowManager({
   mainPage: APP_MAIN_PAGE,
   notePage: APP_NOTE_PAGE,
@@ -166,105 +64,13 @@ const windows = createWindowManager({
   waitForDataWrites,
   clearRecoveryAfterReplace: () => writeRecovery({ version: 1, main: null, notes: {} })
 });
-const {
-  detachedWindows, supersededDetached, createWindow, createDetachedWindow,
-  requestCloseMainWindow, flushDetachedNote, flushDetachedNotes,
-  reconcileDetachedAfterReplace
-} = windows;
-
+const { createWindow, createDetachedWindow, flushDetachedNotes } = windows;
 const fullBackup = createBackupIpc({ readData, queueDataWrite, flushDetachedNotes, getMainWindow: () => windows.mainWindow });
 
 function openStartupPinned(data) {
   if (!data || !Array.isArray(data.notes)) return;
-  scheduleReminders(data.notes);
+  reminders.sync(data.notes);
   data.notes.forEach((note) => { if (note.desktopPin) createDetachedWindow(note, data.settings); });
-}
-
-function clipboardImageToDataUrl() {
-  const img = clipboard.readImage();
-  if (!img.isEmpty()) return img.toDataURL();
-
-  let filePath = null;
-  try {
-    const buf = clipboard.readBuffer('CF_HDROP');
-    if (buf && buf.length > 16) {
-      const pFiles = buf.readUInt32LE(0);
-      const fWide = buf.readUInt32LE(16) !== 0;
-      const list = buf.slice(pFiles);
-      const str = fWide ? list.toString('utf16le') : list.toString('latin1');
-      filePath = str.split('\0').find((p) => p && p.length > 1);
-    }
-  } catch (e) { /* ignore */ }
-  if (!filePath) {
-    try {
-      const buf = clipboard.readBuffer('FileNameW');
-      if (buf && buf.length) {
-        const str = buf.toString('utf16le');
-        filePath = str.split('\0').find((p) => p && p.length > 1);
-      }
-    } catch (e) { /* ignore */ }
-  }
-  if (!filePath) {
-    try {
-      const t = (clipboard.readText() || '').trim().replace(/^"(.*)"$/, '$1');
-      if (t && /^file:\/\/\//i.test(t)) {
-        try { filePath = decodeURIComponent(t.replace(/^file:\/\/\//i, '')); } catch (e) { filePath = t.replace(/^file:\/\/\//i, ''); }
-      } else if (t && /^[a-zA-Z]:[\\/]/.test(t) && fs.existsSync(t)) {
-        filePath = t;
-      }
-    } catch (e) { /* ignore */ }
-  }
-  if (!filePath) return null;
-  const lowerPath = filePath.toLowerCase();
-  const imageExts = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp'];
-  if (!imageExts.some((e) => lowerPath.endsWith(e))) return null;
-  try {
-    const mime = lowerPath.endsWith('.jpg') || lowerPath.endsWith('.jpeg') ? 'image/jpeg'
-      : lowerPath.endsWith('.gif') ? 'image/gif'
-      : lowerPath.endsWith('.webp') ? 'image/webp'
-      : lowerPath.endsWith('.bmp') ? 'image/bmp'
-      : 'image/png';
-    const data = fs.readFileSync(filePath);
-    return 'data:' + mime + ';base64,' + data.toString('base64');
-  } catch (e) {
-    return null;
-  }
-}
-
-function createTray() {
-  const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png'));
-  tray = new Tray(icon.resize({ width: 16, height: 16 }));
-  tray.setToolTip('便签');
-  const menu = Menu.buildFromTemplate([
-    {
-      label: '显示 / 隐藏便签',
-      click: () => toggleWindow()
-    },
-    {
-      label: '新建便签',
-      click: () => {
-        showWindow();
-        windows.mainWindow.webContents.send('note:create');
-      }
-    },
-    { type: 'separator' },
-    {
-      label: '置顶',
-      type: 'checkbox',
-      checked: false,
-      click: (item) => {
-        windows.mainWindow.setAlwaysOnTop(item.checked);
-        windows.mainWindow.webContents.send('window:always-on-top', item.checked);
-      }
-    },
-    { type: 'separator' },
-    {
-      label: '退出',
-      click: () => requestCloseMainWindow('quit')
-    }
-  ]);
-  tray.setContextMenu(menu);
-  tray.on('click', () => toggleWindow());
 }
 
 function showWindow() {
@@ -284,95 +90,14 @@ function toggleWindow() {
   }
 }
 
-// ---- Reminders ----
-function scheduleReminders(notes) {
-  if (reminderTimer) {
-    clearTimeout(reminderTimer);
-    reminderTimer = null;
-  }
-
-  const now = Date.now();
-  const upcoming = (notes || [])
-    .filter((n) => n.reminder && n.reminder.enabled && n.reminder.time && !n.reminder.fired && !recentlyFired.has(n.id))
-    .map((n) => ({ ...n, at: new Date(n.reminder.time).getTime() }))
-    .filter((n) => n.at > now)
-    .sort((a, b) => a.at - b.at);
-
-  if (upcoming.length === 0) return;
-
-  const next = upcoming[0];
-  const delay = Math.max(1000, next.at - now);
-
-  reminderTimer = setTimeout(() => {
-    fireReminder(next);
-  }, delay);
-}
-
-const reminderTextSegments = new Intl.Segmenter();
-
-function reminderPreview(text, limit) {
-  const plain = String(text ?? '')
-    .replace(/\[\[[^\]\r\n]*\]\]/g, ' ')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/\*\*|`/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const chars = [];
-  for (const { segment } of reminderTextSegments.segment(plain)) {
-    if (chars.length === limit) return chars.join('') + '…';
-    chars.push(segment);
-  }
-  return chars.join('');
-}
-
-function fireReminder(note) {
-  recentlyFired.add(note.id);
-  const { settings, notes } = readData() || {};
-  const currentSettings = settings || {};
-  const english = currentSettings.language === 'en';
-  const title = reminderPreview(note.title, 32) || (english ? 'Note reminder' : '便签提醒');
-  let body = reminderPreview(note.content, 64);
-  if (note.type === 'todo') {
-    const pending = (note.items || []).filter((item) => !item.done)
-      .map((item) => reminderPreview(item.text, 28)).filter(Boolean);
-    const lines = pending.slice(0, 2);
-    if (pending.length > lines.length) {
-      const remaining = pending.length - lines.length;
-      lines[1] += english ? ` · +${remaining} more` : ` · 另有 ${remaining} 项`;
-    }
-    body = lines.join('\n');
-  }
-
-  if (Notification.isSupported()) {
-    const notification = new Notification({
-      title,
-      body: body || (english ? 'It’s time for your reminder.' : '到时间了！'),
-      icon: path.join(__dirname, 'assets', 'icon.png'),
-      silent: false
-    });
-    notification.on('click', () => {
-      showWindow();
-      windows.mainWindow?.webContents.send('reminder:open', note.id);
-    });
-    notification.show();
-  }
-
-  if (windows.mainWindow) {
-    showWindow();
-    windows.mainWindow.flashFrame(true);
-    setTimeout(() => windows.mainWindow.flashFrame(false), 4000);
-    windows.mainWindow.webContents.send('reminder:fired', note.id);
-    // 播报闹铃声音：把声音设置传给渲染进程播放（preload 监听 reminder:sound）
-    windows.mainWindow.webContents.send('reminder:sound', {
-      enabled: !!currentSettings.reminderSound,
-      path: currentSettings.reminderSoundPath || null,
-      volume: currentSettings.reminderVolume ?? 70
-    });
-  }
-
-  scheduleReminders(notes);
-}
-
+const desktop = createDesktopVisibility(windows.detachedWindows, hidden => {
+  const win = windows.mainWindow;
+  if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('note:visibility', hidden);
+  tray.refresh();
+});
+const tray = createTrayController({ windows, showWindow, toggleWindow, desktop });
+const updater = createUpdater({ windows, tray });
+const reminders = createReminders({ readData, windows, showWindow });
 const quickCapture = createQuickCapture({
   getMainContents: () => {
     const win = windows.mainWindow;
@@ -383,7 +108,7 @@ const quickCapture = createQuickCapture({
 });
 
 const shortcuts = createGlobalShortcuts({
-  readData, writeData: writeDataAsync, queueDataWrite, toggleWindow,
+  readData, writeData: writeDataAsync, queueDataWrite, toggleWindow, toggleDesktopNotes: desktop.toggle,
   createNote: () => {
     if (readData()?.settings?.globalCreateMode !== 'workspace') {
       quickCapture.show();
@@ -394,469 +119,18 @@ const shortcuts = createGlobalShortcuts({
   }
 });
 
-// ---- IPC ----
 function setupIpc() {
-  // 返回 { data, status, corruptPath }：
-  //   data  —— 数据对象；首次运行或损坏不可读时为 null
-  //   status—— 'ok' | 'first-run' | 'recovered' | 'corrupt'
-  // 渲染层据此区分「首次运行」与「损坏」，损坏时进入只读并引导导入备份。
-  guardedHandle('data:load', () => queueDataWrite(() => {
-    const data = readData();
-    const health = dataHealth();
-    return { data: data || null, status: health.status, corruptPath: health.corruptPath,
-      recovery: recoveryCandidate(data) };
-  }));
-
-  guardedOn('data:draft', (event, data) => {
-    event.returnValue = isDataLocked() ? false : captureRecovery('main', data);
-  });
-  guardedOn('note:draft', (event, note) => {
-    event.returnValue = isDataLocked() || supersededDetached.has(event.sender) ? false : captureRecovery('note', note);
-  }, { noteScoped: true });
-  guardedHandle('data:recovery:resolve', (event, decision) => queueDataWrite(() => {
-    if (decision !== 'restore' && decision !== 'discard') throw new Error('invalid recovery decision');
-    const original = readData();
-    const candidate = recoveryCandidate(original);
-    if (!candidate) return { ok: false };
-    if (decision === 'restore' && !writeData(candidate, { force: true })) return { ok: false };
-    if (!writeRecovery({ version: 1, main: null, notes: {} })) return { ok: false };
-    openStartupPinned(decision === 'restore' ? candidate : original);
-    return { ok: true, data: decision === 'restore' ? candidate : null };
-  }));
-
-  // 只读通道：单独查询数据健康状态（供渲染层随时重查，无需重新读盘）。
-  guardedHandle('data:health', () => {
-    return dataHealth();
-  });
-
-  // opts.force 仅供「导入备份」等自救路径越过损坏锁使用。
-  // 校验失败 / 写入被锁时「抛错」而非返回 false：渲染层 save()/saveNow() 只挂了
-  // .catch(reportSaveError)，不检查 resolved 值，返回 false 会导致静默失败、用户以为已保存。
-  // 独立桌面便签可编辑的字段（note.js noteUpdate 的写入面）。主窗口整份快照里这些字段
-  // 可能仍是钉桌前的旧值（主窗防抖保存与独立窗编辑交错时），落盘前以磁盘上独立窗口的
-  // 最新版本为准；其余字段（如 reminder.fired、分组、位置、desktopPin）仍采用主窗快照，
-  // 避免把主窗侧的非编辑变更一起回退。
-
-  guardedHandle('data:save', async (e, data, opts) => {
-    if (!DataIO.isValidDataShape(data)) {
-      throw new Error('invalid data shape: 拒绝写入非法数据结构，以保护现有存档');
-    }
-    // opts.replace：整份显式替换（导入备份），此时不做独立窗口字段合并——否则导入内容会被
-    // 磁盘上同 ID 旧便签的编辑字段悄悄顶掉。普通自动保存仍走下面的合并保护。
-    const replace = !!(opts && opts.replace);
-    const backupToken = opts?.fullBackupToken;
-    if (backupToken && (!replace || classifyRendererSource(e)?.role !== 'main')) throw unauthorizedError();
-    let reopened;
-    await queueDataWrite(async () => {
-      // 独立便签窗口是它自己编辑内容的唯一写入者（note:update）。显式取消钉住
-      // （desktopPin:false，例如主窗发起 unpin）时不合并，仍采用主窗版本。
-      const disk = replace ? null : readData();
-      if (disk?.settings?.windowState) {
-        data.settings ||= {};
-        data.settings.windowState = disk.settings.windowState;
-      }
-      if (!replace && detachedWindows.size && Array.isArray(data.notes)) {
-        if (disk && Array.isArray(disk.notes)) {
-          const diskById = new Map(disk.notes.filter(Boolean).map((n) => [n.id, n]));
-          data.notes = data.notes.map((n) => {
-            if (!n || !detachedWindows.has(n.id) || n.desktopPin === false) return n;
-            const diskNote = diskById.get(n.id);
-            if (!diskNote) return n;
-            if (n.gadget && diskNote.gadget?.kind === n.gadget.kind) return { ...n, gadget: diskNote.gadget };
-            return mergeDetachedEdits(n, diskNote);
-          });
-        }
-      }
-      const write = () => writeData(data, opts);
-      const ok = backupToken ? fullBackup.commit(e.sender, backupToken, write) :
-        replace ? write() : await writeDataAsync(data, opts);
-      if (!ok) {
-        throw new Error(isDataLocked() ? '数据文件损坏且无可用备份，已锁定写入' : '数据写入失败');
-      }
-      clearRecovery('main', null, opts && opts.draftToken, data);
-      if (!replace && detachedWindows.size && Array.isArray(data.notes)) {
-        for (const note of data.notes) {
-          const win = note?.gadget && detachedWindows.get(note.id);
-          if (win && !win.isDestroyed()) win.webContents.send('note:changed', note);
-        }
-      }
-
-      if (Array.isArray(data.notes)) {
-        // 重新武装的提醒（fired=false 且启用的便签）允许再次调度——解除最近触发标记（「稍后再响」依赖此机制）。
-        data.notes.forEach((n) => {
-          if (n && n.reminder && n.reminder.enabled && !n.reminder.fired) recentlyFired.delete(n.id);
-        });
-        scheduleReminders(data.notes);
-      }
-      // 设置变更（含快捷键）后同步全局快捷键；失败仅记录，不阻塞保存
-      if (data.settings && typeof data.settings === 'object') {
-        const reg = shortcuts.registerGlobalShortcuts(data.settings);
-        if (reg.failures.length) console.warn('[shortcuts] 注册失败:', reg.failures.join(','));
-      }
-      if (replace) reopened = reconcileDetachedAfterReplace(data);
-    });
-    await reopened;
-    return true;
-  });
-
+  const ipc = createIpcGuard({ windows, quickCapture, mainPage: APP_MAIN_PAGE, notePage: APP_NOTE_PAGE });
+  const { guardedHandle, guardedOn } = ipc;
+  registerDataIpc({ ipc, store, windows, fullBackup, shortcuts, reminders, tray, openStartupPinned });
+  registerNoteIpc({ ipc, store, windows, reminders, desktop });
+  registerSystemIpc({ guardedHandle, readData, isDataLocked: store.isDataLocked });
   registerFileIpc({ guardedHandle, getMainWindow: () => windows.mainWindow, readData });
   fullBackup.registerIpc(guardedHandle);
-
-  guardedHandle('clipboard:read-text', () => clipboard.readText());
-  guardedHandle('clipboard:read-image', () => clipboardImageToDataUrl());
-  guardedHandle('clipboard:write-text', (e, text) => {
-    clipboard.writeText(String(text || ''));
-    return true;
-  });
-  guardedHandle('clipboard:write-image', (e, src) => {
-    try {
-      if (typeof src !== 'string') return false; // 不做任意 String() 强转
-      // 复用媒体协议解析：精确 scheme/host、单次解码、拒绝嵌套/编码分隔符/ADS/越界/目录/缺失/symlink 逃逸。
-      const resolved = MediaProtocol.resolveMediaFile(src, 'note-img', app.getPath('userData'));
-      if (!resolved) return false;
-      const img = nativeImage.createFromPath(resolved.file);
-      if (!img || img.isEmpty()) return false; // 非图片/空图：不写入，也不谎报成功
-      clipboard.writeImage(img);
-      return true;
-    } catch (err) {
-      return false;
-    }
-  });
-  // 桌面便签（独立窗口）
-  const pendingPins = new Set();
-  guardedHandle('note:pin', async (e, id) => {
-    if (pendingPins.has(id)) return false;
-    const initial = readData();
-    const initialNote = initial?.notes?.find(note => note.id === id);
-    if (!initialNote) return false;
-    const existing = detachedWindows.get(id);
-    if (existing && !existing.isDestroyed()) {
-      try { await existing.noteLoadPromise; } catch { return false; }
-      return !existing.isDestroyed() && detachedWindows.get(id) === existing &&
-        !!readData()?.notes?.find(note => note.id === id)?.desktopPin;
-    }
-    if (existing) detachedWindows.delete(id);
-    pendingPins.add(id);
-    let win;
-    try {
-      win = createDetachedWindow(initialNote, initial.settings, { pendingPin: true });
-      await win.noteLoadPromise;
-      return await queueDataWrite(async () => {
-        if (win.isDestroyed() || detachedWindows.get(id) !== win || supersededDetached.has(win.webContents)) return false;
-        const data = readData();
-        const note = data?.notes?.find(item => item.id === id);
-        if (!note) return false;
-        win.show();
-        if (!win.isVisible() || win.isDestroyed()) throw new Error('Desktop note window did not show');
-        note.desktopPin = true;
-        if (!(await writeDataAsync(data))) return false;
-        win.notePinPending = false;
-        return true;
-      });
-    } catch (err) {
-      console.error('[note] 钉到桌面失败：', err);
-      return false;
-    } finally {
-      pendingPins.delete(id);
-      if (win && !win.isDestroyed() && win.notePinPending) win.destroy();
-    }
-  });
-  guardedOn('note:flush-result', (e, id, saved) => {
-    windows.completeDetachedFlush(BrowserWindow.fromWebContents(e.sender), id, saved);
-  }, { role: 'note' });
-  guardedOn('note:ready', (e, id, ok) => {
-    const win = detachedWindows.get(id);
-    if (win && !win.isDestroyed() && win.webContents === e.sender) win.finishNoteInit?.(ok === true);
-  });
-  guardedHandle('note:get', (e, id) => {
-    const data = readData();
-    if (data) {
-      const note = (data.notes || []).find((n) => n.id === id) || null;
-      const win = detachedWindows.get(id);
-      const settings = win && win.webContents === e.sender
-        ? { ...data.settings, desktopMica: win.noteAcrylicActive }
-        : data.settings || null;
-      return { note, settings };
-    }
-    return { note: null, settings: null };
-  });
-  guardedHandle('note:update', (e, note, opts) => queueDataWrite(async () => {
-    // 被导入替换作废的旧窗口迟到写入：拒绝，避免覆盖已落盘的导入内容。
-    if (supersededDetached.has(e.sender)) return false;
-    // 数据不可用时返回 false，让渲染层知道未落盘，避免「显示已保存但磁盘是空的」
-    const data = readData();
-    if (!data) return false;
-    const index = (data.notes || []).findIndex((item) => item.id === note?.id);
-    if (index < 0) return false;
-    const current = data.notes[index];
-    if (opts?.gadgetAction) {
-      if (!current.desktopPin || !applyGadgetAction(current.gadget, opts.gadgetAction)) return false;
-      if (!(await writeDataAsync(data))) return false;
-      const win = detachedWindows.get(current.id);
-      if (win && !win.isDestroyed()) win.webContents.send('note:changed', current);
-      if (windows.mainWindow && !windows.mainWindow.isDestroyed()) windows.mainWindow.webContents.send('note:changed', current);
-      return true;
-    }
-    if (current.gadget) return true; // Widgets write by action so a close-time note snapshot cannot replace shared data.
-    const savedNote = mergeDetachedEdits(current, note);
-    data.notes[index] = savedNote;
-    const ok = await writeDataAsync(data);
-    if (!ok) return false;
-    clearRecovery('note', note.id, opts && opts.draftToken);
-    // 重新武装的提醒允许再次调度（稍后再响）
-    if (savedNote.reminder?.enabled && !savedNote.reminder.fired) recentlyFired.delete(savedNote.id);
-    scheduleReminders(data.notes);
-    if (windows.mainWindow) windows.mainWindow.webContents.send('note:changed', savedNote);
-    return ok;
-  }), { denyValue: false, noteScoped: true });
-  // UX-20A：仅「显示/恢复/聚焦」已钉桌便签，绝不写盘（区别于会写 pin 状态的 note:pin）。
-  // 仅主窗可调用；独立窗/伪造来源拒绝。复用与重建统一等待加载后再校验，缺失窗口安全重建。
-  guardedHandle('note:show', async (e, id) => {
-    const src = classifyRendererSource(e);
-    if (!src || src.role !== 'main') return false;
-    if (typeof id !== 'string' || id === '') return false;
-    const data = readData();
-    if (!data || !Array.isArray(data.notes)) return false;
-    const note = data.notes.find((n) => n && n.id === id);
-    if (!note || note.desktopPin !== true) return false;
-
-    // 清理已销毁但残留的注册项，避免复用已死窗口
-    const stale = detachedWindows.get(id);
-    if (stale && stale.isDestroyed()) detachedWindows.delete(id);
-
-    let win = detachedWindows.get(id) || null;
-    const created = !win;
-    if (!win) {
-      try { win = createDetachedWindow(note, data.settings); } catch (err) { return false; }
-      if (!win) return false;
-    }
-    // 复用窗可能仍在加载（含并发第二次请求）：统一等待完成后再判定，绝不提前 show/成功。
-    try {
-      await win.noteLoadPromise;
-    } catch (err) {
-      console.error('[note] 唤起桌面便签失败：', err);
-      if (created && !win.isDestroyed()) { win.notePinFailed = true; win.destroy(); } // 仅销毁本次新建的失败窗
-      return false;
-    }
-    // 统一校验：同一注册窗口、未销毁、未被导入作废、当前存档仍有效钉桌。
-    if (win.isDestroyed() || detachedWindows.get(id) !== win || supersededDetached.has(win.webContents)) return false;
-    const fresh = readData();
-    const freshNote = fresh && Array.isArray(fresh.notes) ? fresh.notes.find((n) => n && n.id === id) : null;
-    if (!freshNote || freshNote.desktopPin !== true) {
-      if (created && !win.isDestroyed()) { win.notePinFailed = true; win.destroy(); }
-      return false; // 复用中的用户窗口即使读取/校验失败也不销毁
-    }
-    if (win.isMinimized()) win.restore();
-    win.show();
-    win.focus();
-    return true;
-  });
-  guardedHandle('note:unpin', async (e, id) => {
-    const win = detachedWindows.get(id);
-    if (!(await flushDetachedNote(win))) return false;
-    if (win) windows.closeDetachedNote(win);
-    else if (windows.mainWindow) windows.mainWindow.webContents.send('note:unpinned', id);
-    return true;
-  });
-  guardedHandle('note:close-all', async () => {
-    if (!(await flushDetachedNotes())) return false;
-    detachedWindows.forEach(windows.closeDetachedNote);
-    detachedWindows.clear();
-    return true;
-  });
-  guardedHandle('note:delete', async (e, id) => {
-    const win = detachedWindows.get(id);
-    if (!(await flushDetachedNote(win))) return false;
-    return queueDataWrite(async () => {
-      const data = readData();
-      if (!data) return false;
-      const idx = (data.notes || []).findIndex((n) => n.id === id);
-      if (idx >= 0) {
-        const note = data.notes.splice(idx, 1)[0];
-        note.desktopPin = false;
-        data.trash = data.trash || [];
-        data.trash.push({ note, deletedAt: Date.now() });
-        if (!(await writeDataAsync(data))) return false;
-        scheduleReminders(data.notes);
-      }
-      windows.closeDetachedNote(win);
-      if (windows.mainWindow && !windows.mainWindow.isDestroyed()) windows.mainWindow.webContents.send('note:deleted', id);
-      return true;
-    });
-  });
-  guardedHandle('note:show-menu', (e, opts) => {
-    const win = BrowserWindow.fromWebContents(e.sender);
-    const colorIcon = (hex) => {
-      try {
-        const h = String(hex || '').replace('#', '');
-        if (h.length < 6) return null;
-        const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
-        const size = 16;
-        const buf = Buffer.alloc(size * size * 4);
-        for (let i = 0; i < size * size; i++) { buf[i * 4] = r; buf[i * 4 + 1] = g; buf[i * 4 + 2] = b; buf[i * 4 + 3] = 255; }
-        return nativeImage.createFromBuffer(buf, { width: size, height: size }).resize({ width: 14, height: 14 });
-      } catch (err) { return null; }
-    };
-    return new Promise((resolve) => {
-      const template = [];
-      template.push({ label: '复制', click: () => resolve({ action: 'copy' }) });
-      template.push({ label: '粘贴', click: () => resolve({ action: 'paste' }) });
-      template.push({ type: 'separator' });
-      const textColors = (opts.textColors || []).map((c) => {
-        const icon = colorIcon(c);
-        return { label: c, icon: icon || undefined, click: () => resolve({ action: 'text-color', color: c }) };
-      });
-      template.push({ label: '文字颜色', submenu: textColors });
-      const noteColors = (opts.noteColors || []).map((c) => {
-        const icon = colorIcon(c);
-        return { label: c, icon: icon || undefined, click: () => resolve({ action: 'note-color', color: c }) };
-      });
-      template.push({ label: '便签底色', submenu: noteColors });
-      // 透明度：预设子菜单（原生菜单不支持拖拽滑块，用预设档位调节），作用于当前便签（单张）
-      template.push({ type: 'separator' });
-      const curOpacity = (opts.noteOpacity != null) ? Math.round(opts.noteOpacity) : 100;
-      const opacities = [100, 85, 70, 55, 40, 25];
-      template.push({
-        label: '透明度',
-        submenu: opacities.map((v) => ({
-          label: v + '%',
-          type: 'radio',
-          checked: Math.round(curOpacity) === v,
-          click: () => resolve({ action: 'note-opacity', value: v })
-        }))
-      });
-      const menu = Menu.buildFromTemplate(template);
-      menu.popup({ window: win, x: Math.round(opts.x || 0), y: Math.round(opts.y || 0), callback: () => resolve({ action: 'cancel' }) });
-    });
-  });
-  guardedHandle('open-external', async (e, url) => {
-    const raw = typeof url === 'string' ? url : '';
-    // 拒绝控制字符（不静默剥离，避免把恶意串伪装成合法 URL 再交付系统）。
-    if (!raw || /[\u0000-\u001f\u007f]/.test(raw)) return false;
-    let parsed;
-    try { parsed = new URL(raw); } catch (err) { return false; }
-    // 只放行真实的 http/https 且必须带主机名；其它 scheme（file:/javascript:/ms-*: 等）一律拒绝。
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-    if (!parsed.hostname) return false;
-    try { await shell.openExternal(parsed.href); return true; }
-    catch (err) { return false; }
-  });
-
-  guardedHandle('media:cleanup-orphans', async () => {
-    try {
-      // 数据不可用时必须拒绝清理：空骨架会让引用集为空，导致 images/backgrounds/fonts/sounds
-      // 下所有媒体文件被 unlinkSync 永久删除（不进回收站）。即便日后从 .bak 恢复出便签数据，
-      // 图片也已丢失，全部便签集体破图。
-      const data = readData();
-      if (!data || isDataLocked()) {
-        return { ok: false, error: '数据文件不可用，已跳过清理以保护媒体文件' };
-      }
-      const refs = logic.referencedMedia(data);
-      let freedCount = 0, freedBytes = 0;
-      for (const dirName of ['images', 'backgrounds', 'fonts', 'sounds']) {
-        const dirPath = path.join(app.getPath('userData'), dirName);
-        if (!fs.existsSync(dirPath)) continue;
-        const keep = refs[dirName] || new Set();
-        for (const name of fs.readdirSync(dirPath)) {
-          if (keep.has(name)) continue;
-          const fp = path.join(dirPath, name);
-          try {
-            const st = fs.statSync(fp);
-            if (st.isFile()) { freedBytes += st.size; fs.unlinkSync(fp); freedCount++; }
-          } catch (e) { /* ignore */ }
-        }
-      }
-      return { ok: true, freedCount, freedBytes };
-    } catch (err) {
-      return { ok: false, error: err.message };
-    }
-  });
-
-  // ---- 开机自启动 ----
-  guardedHandle('startup:get', () => {
-    try {
-      const s = app.getLoginItemSettings();
-      return { ok: true, enabled: !!s.openAtLogin };
-    } catch (e) {
-      return { ok: false, error: (e && e.message) || String(e) };
-    }
-  });
-  guardedHandle('startup:set', (e, enabled) => {
-    try {
-      app.setLoginItemSettings({ openAtLogin: !!enabled, path: process.execPath });
-      return { ok: true, enabled: !!app.getLoginItemSettings().openAtLogin };
-    } catch (err) {
-      return { ok: false, error: (err && err.message) || String(err) };
-    }
-  });
-
   shortcuts.registerIpc(guardedHandle);
   quickCapture.registerIpc(guardedHandle, guardedOn);
-
-  // ---- 自动更新 ----
-  guardedHandle('update:check', async () => {
-    if (!app.isPackaged) return { ok: false, error: 'dev' };
-    try {
-      const result = await autoUpdater.checkForUpdates();
-      const isUpdateAvailable = !!(result && result.isUpdateAvailable) && acceptUpdateInfo(result.updateInfo);
-      return { ok: true, isUpdateAvailable };
-    } catch (e) { return { ok: false, error: (e && e.message) || String(e) }; }
-  });
-  guardedHandle('update:download', async () => {
-    try { await autoUpdater.downloadUpdate(); return { ok: true }; }
-    catch (e) { return { ok: false, error: (e && e.message) || String(e) }; }
-  });
-  guardedHandle('update:install', async () => {
-    try {
-      // 独立便签各自持有尚未写盘的编辑态；任何一个保存失败都不能销毁窗口。
-      if (!(await flushDetachedNotes())) return { ok: false, error: '独立便签保存失败，请检查后重试' };
-      await windows.prepareToQuit();
-      for (const win of detachedWindows.values()) {
-        if (!win.isDestroyed()) win.destroy();
-      }
-      detachedWindows.clear();
-      if (windows.mainWindow && !windows.mainWindow.isDestroyed()) windows.mainWindow.destroy();
-      if (tray) tray.destroy();
-      autoUpdater.quitAndInstall();
-      return { ok: true };
-    } catch (e) { return { ok: false, error: (e && e.message) || String(e) }; }
-  });
-
+  updater.registerIpc(guardedHandle);
   registerWindowIpc({ guardedHandle, guardedOn, windows, readData, writeData: writeDataAsync, queueDataWrite, toggleWindow });
-}
-
-// 稳定版不接受预发布更新：防止发布流程误把 `x.y.z-preview` 包发成正式版（releases/latest 返回预发布），
-// 把稳定用户也推到预发布版本。返回 true 表示该更新信息可接受。
-function acceptUpdateInfo(info) {
-  if (!info || !info.version) return false;
-  const isPre = (v) => /-/.test(String(v || ''));
-  return !(isPre(app.getVersion()) === false && isPre(info.version));
-}
-
-function setupAutoUpdate() {
-  if (!app.isPackaged) return;
-  if (process.env.MYNOTES_DISABLE_AUTOUPDATE === '1') return;
-  try {
-    autoUpdater.autoDownload = false;
-    autoUpdater.autoInstallOnAppQuit = true;
-    // 固定走稳定通道：若版本号带 -preview 等预发布段，electron-updater 会自动 allowPrerelease=true
-    // 并把预发布段（如 preview）当作更新通道，导致永远收不到稳定版更新（v1.2.5 发布时踩到）。
-    // 显式锁定稳定通道：预发布构建也能升级到稳定版，不再被卡在 preview 通道。
-    autoUpdater.allowPrerelease = false;
-    autoUpdater.channel = 'latest';
-    autoUpdater.on('error', (e) => { console.error('[update] error:', e && e.message); });
-    autoUpdater.on('update-available', (info) => {
-      if (!acceptUpdateInfo(info)) return;
-      if (windows.mainWindow && !windows.mainWindow.isDestroyed()) windows.mainWindow.webContents.send('update:available', info);
-    });
-    autoUpdater.on('update-downloaded', (info) => {
-      if (windows.mainWindow && !windows.mainWindow.isDestroyed()) windows.mainWindow.webContents.send('update:downloaded', info);
-    });
-    if (process.env.MYNOTES_UPDATE_URL) autoUpdater.setFeedURL({ provider: 'generic', url: process.env.MYNOTES_UPDATE_URL });
-    autoUpdater.checkForUpdates().catch((e) => console.error('[update] check failed:', e && e.message));
-  } catch (e) {
-    console.error('[update] init failed:', e);
-  }
 }
 
 // ---- App lifecycle ----
@@ -884,8 +158,8 @@ if (!gotLock) {
     setupIpc();
     const initial = readData();
     createWindow(initial);
-    createTray();
-    setupAutoUpdate();
+    tray.start(initial?.settings?.language);
+    updater.start();
     if (!recoveryCandidate(initial)) openStartupPinned(initial);
 
     // 从持久化设置注册全局快捷键（缺省用 shortcuts.js 默认，避免与系统默认冲突）
@@ -910,6 +184,8 @@ if (!gotLock) {
     }
     quickCapture.dispose();
     fullBackup.dispose();
+    reminders.dispose();
+    tray.dispose();
     windows.dispose();
     globalShortcut.unregisterAll();
   });

@@ -16,13 +16,28 @@
   const $$ = (sel, rootEl = document) => Array.from(rootEl.querySelectorAll(sel));
 
   // 底部浮层提示，2.2s 自动隐藏（后一条覆盖前一条）
-  function toast(msg) {
+  function toast(msg, action) {
     const t = $('#toast');
     if (!t) return;
     t.textContent = msg;
+    if (action) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = action.label;
+      button.addEventListener('click', () => {
+        clearTimeout(t._timer);
+        t.classList.add('hidden');
+        t.replaceChildren();
+        action.run();
+      }, { once: true });
+      t.appendChild(button);
+    }
     t.classList.remove('hidden');
     clearTimeout(t._timer);
-    t._timer = setTimeout(() => t.classList.add('hidden'), 2200);
+    t._timer = setTimeout(() => {
+      t.classList.add('hidden');
+      t.replaceChildren();
+    }, action ? 5500 : 2200);
   }
 
   return { $, $$, toast };

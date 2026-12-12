@@ -8,12 +8,27 @@ function createQuickCapture({ getMainContents }) {
   let draftId = null;
   let saving = false;
 
+  const pending = new Map();
   function callWorkspace(method, payload = null) {
-    const contents = getMainContents();
-    if (!contents) return null;
-    return contents.mainFrame.executeJavaScript(
-      'window.quickCaptureWorkspace?.' + method + '(' + JSON.stringify(payload) + ') ?? null'
-    );
+    const webContents = getMainContents();
+    if (!webContents) return null;
+    const id = randomUUID();
+    return new Promise(resolve => {
+      const fail = () => finish(null);
+      const timer = setTimeout(fail, 15000);
+      function finish(result) {
+        clearTimeout(timer);
+        pending.delete(id);
+        webContents.removeListener('destroyed', fail);
+        webContents.removeListener('render-process-gone', fail);
+        resolve(result);
+      }
+      pending.set(id, { webContents, finish });
+      webContents.once('destroyed', fail);
+      webContents.once('render-process-gone', fail);
+      try { webContents.send('quick:request', id, method, payload); }
+      catch (_) { fail(); }
+    });
   }
 
   function show() {
@@ -48,9 +63,10 @@ function createQuickCapture({ getMainContents }) {
     const window = win;
     window.setMenu(null);
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    for (const event of ['will-navigate', 'will-frame-navigate', 'will-redirect']) {
-      window.webContents.on(event, (request) => request.preventDefault());
-    }
+    const preventNavigation = event => event.preventDefault();
+    window.webContents.on('will-navigate', preventNavigation);
+    window.webContents.on('will-frame-navigate', preventNavigation);
+    window.webContents.on('will-redirect', preventNavigation);
     window.on('close', (event) => {
       event.preventDefault();
       if (!saving) window.hide();
@@ -67,6 +83,10 @@ function createQuickCapture({ getMainContents }) {
   }
 
   function registerIpc(guardedHandle, guardedOn) {
+    guardedOn('quick:response', (event, id, result) => {
+      const request = pending.get(id);
+      if (request && request.webContents === event.sender) request.finish(result);
+    }, { role: 'main' });
     guardedOn('quick:show', show, { role: 'main' });
     guardedOn('quick:hide', () => {
       if (!saving) win?.hide();
@@ -96,7 +116,10 @@ function createQuickCapture({ getMainContents }) {
   return {
     page, show, registerIpc,
     owns: (contents) => !!win && !win.isDestroyed() && win.webContents === contents,
-    dispose: () => win?.destroy()
+    dispose: () => {
+      for (const request of pending.values()) request.finish(null);
+      win?.destroy();
+    }
   };
 }
 

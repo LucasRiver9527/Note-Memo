@@ -18,6 +18,7 @@
   // "Common完整集"：全局(唤起/隐藏窗口、新建便签) + 编辑器(加粗/高亮/左中右对齐/复制选中图片)。
   const DEFAULT_SHORTCUTS = {
     toggleWindow: 'CommandOrControl+Shift+M',   // 唤起/隐藏主窗口
+    toggleDesktopNotes: 'CommandOrControl+Alt+Shift+H',
     createNote:   'CommandOrControl+Shift+N',   // 唤起主窗口并新建便签
     undo:         'CommandOrControl+Z',         // 撤销（结构操作；输入框内走浏览器原生撤销）
     redo:         'CommandOrControl+Shift+Z',   // 重做
@@ -31,6 +32,7 @@
 
   const SHORTCUT_DEFS = [
     { id: 'toggleWindow', scope: 'global', labelKey: 'shortcut_toggle_window' },
+    { id: 'toggleDesktopNotes', scope: 'global', labelKey: 'shortcut_toggle_desktop' },
     { id: 'createNote',   scope: 'global', labelKey: 'shortcut_create_note' },
     { id: 'undo',         scope: 'app', labelKey: 'shortcut_undo' },
     { id: 'redo',         scope: 'app', labelKey: 'shortcut_redo' },

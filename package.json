@@ -1,6 +1,6 @@
 {
   "name": "mynotes",
-  "version": "1.3.4",
+  "version": "1.3.5",
   "description": "美观可定制的 Windows 桌面便签",
   "main": "main.js",
   "author": "MyNotes",
@@ -32,6 +32,8 @@
     },
     "files": [
       "main.js",
+      "main/**/*.js",
+      "shared/**/*.js",
       "preload.js",
       "data-io.js",
       "note-store.js",

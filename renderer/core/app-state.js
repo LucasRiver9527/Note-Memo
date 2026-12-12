@@ -4,9 +4,7 @@
      裸读写（multiSelect = true / if (docNoteId) …）继续工作，无需改任何调用点。
    - 「对象/集合状态」（state / filter / selectedNotes / richCache / boardEls）本身是引用，
      顶层只暴露同一个引用即可。
-   - app.js 仍保留字面量初始化（let state = {...}），但由本模块统一接管其读写语义：
-     app.js 改为 `var state = AppState.initState(DEFAULT_SETTINGS)` 之类亦可；
-     为最小侵入，这里直接持有并在 window 上 defineProperty 转发到内部变量。
+   - 新旧代码共用当前 state，导入、恢复和启动只替换持久化字段，保留 state 引用。
    沿用项目 UMD 惯例。 */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -88,13 +86,23 @@
     return refs.state;
   }
 
+  // 保存和回滚只传递存档中的四个根字段。视口、选区和缓存属于当前会话。
+  function workspaceData(source = refs.state) {
+    const { settings, groups, notes, trash } = source;
+    return { settings, groups, notes, trash };
+  }
+
+  function replaceWorkspace(data) {
+    Object.assign(refs.state, workspaceData(data));
+  }
+
   function getPrimitive(k) { return primitives[k]; }
   function setPrimitive(k, v) { primitives[k] = v; }
   function getRef(k) { return refs[k]; }
   function setRef(k, v) { refs[k] = v; }
 
   return {
-    primitives, refs, install, initState,
+    primitives, refs, install, initState, workspaceData, replaceWorkspace,
     getPrimitive, setPrimitive, getRef, setRef
   };
 }));

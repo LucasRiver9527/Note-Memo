@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const S = require('../renderer/shortcuts.js');
+const S = require('../shared/shortcuts.js');
 
 test('DEFAULT_SHORTCUTS 默认值完整且含全局+编辑器两组', () => {
   assert.strictEqual(S.DEFAULT_SHORTCUTS.toggleWindow, 'CommandOrControl+Shift+M');

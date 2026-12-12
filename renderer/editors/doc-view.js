@@ -168,10 +168,13 @@ function pickerAutoForeground(n, colorCss, ctx) {
   return best;
 }
 // 选择区前景：显式 n.textColor > 全局 noteTextColor > 自动；返回已 sanitize 的颜色。
-function pickerForegroundFor(n, ctx) {
+function pickerStyle(n, ctx) {
   const c = sanitizeCss(n.color);
   const explicitTc = n.textColor || state.settings.noteTextColor;
-  return sanitizeCss(explicitTc ? explicitTc : pickerAutoForeground(n, c, ctx));
+  const tc = sanitizeCss(explicitTc || pickerAutoForeground(n, c, ctx));
+  const protect = !explicitTc && state.settings.backgroundImage && state.settings.backgroundReadability !== false;
+  const shadow = protect ? (tc === '#ffffff' ? PICKER_PROTECT_WHITE : PICKER_PROTECT_DARK) : '';
+  return { tc, shadow, wallpaper: ctx.wallpaperReady && !explicitTc };
 }
 // 标题/提示：壁纸可读性开启且无显式全局文字色时按代表色自动前景（无 note 底色叠加）；否则清除 color/shadow 覆盖，恢复 CSS 继承。
 function refreshDocPickerHeader() {
@@ -197,33 +200,76 @@ function refreshDocPickerForeground() {
   ensurePickerBackdropSample();
   const ctx = pickerRenderContext();
   const byId = new Map(state.notes.map((n) => [n.id, n])); // 一次建表，避免逐项 find 的二次复杂度
-  const protectOn = !!state.settings.backgroundImage && state.settings.backgroundReadability !== false;
   items.forEach((el) => {
     const n = byId.get(el.dataset.id);
     if (!n) return;
-    const explicit = !!(n.textColor || state.settings.noteTextColor);
-    const tc = pickerForegroundFor(n, ctx);
+    const { tc, shadow, wallpaper } = pickerStyle(n, ctx);
     el.style.color = tc;
-    if (protectOn && !explicit) el.style.setProperty('--doc-protect', tc === '#ffffff' ? PICKER_PROTECT_WHITE : PICKER_PROTECT_DARK);
-    else el.style.removeProperty('--doc-protect'); // 显式颜色/非壁纸：不附加自动投影
-    // V128-01E3B2：壁纸就绪的自动色卡片提升元信息/高亮可读性；显式/未就绪/无图移除该类。
-    el.classList.toggle('doc-auto-wallpaper', ctx.wallpaperReady && !explicit);
+    if (shadow) el.style.setProperty('--doc-protect', shadow);
+    else el.style.removeProperty('--doc-protect');
+    el.classList.toggle('doc-auto-wallpaper', wallpaper);
   });
   refreshDocPickerHeader();
 }
 
+
+// 整个列表共享一组事件。只有实际拖动并提交时才会切换排序方式。
+function bindDocPicker(picker) {
+  picker.addEventListener('click', event => {
+    const row = event.target.closest('.doc-pick-item');
+    if (row) openNoteDetail(row.dataset.id, row);
+  });
+  picker.addEventListener('keydown', event => {
+    const row = event.target;
+    if (!row.matches('.doc-pick-item') || !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    openNoteDetail(row.dataset.id, row);
+  });
+  picker.addEventListener('pointerdown', event => {
+    const row = event.target.closest('.doc-pick-item');
+    if (!row || event.button !== 0) return;
+    const id = row.dataset.id;
+    startPointerReorder(id, {
+      container: picker,
+      itemSel: '.doc-pick-item',
+      gapFn: clientY => computeListGap(picker, '.doc-pick-item', clientY),
+      commit: gap => placeMemoAtGap(picker, '.doc-pick-item', id, gap),
+      threshold: 5,
+    }, event);
+  });
+}
+
+function attachDocSearch(picker, sorted) {
+  // 行与排序结果一一对应，避免为每一行重新扫描整个工作区。
+  const rows = picker.children;
+  sorted.forEach((note, index) => {
+    const target = docSearchTarget(note, null, true);
+    if (!target) return;
+    const info = $('.dp-info', rows[index]);
+    const nodes = buildDocSearchNodes(target);
+    for (const name of ['click', 'pointerdown', 'mousedown', 'contextmenu']) {
+      nodes.addEventListener(name, event => event.stopPropagation());
+    }
+    const btn = $('.doc-search-locate', nodes);
+    if (btn) btn.addEventListener('click', () => locateDocSearch(note.id));
+    info.appendChild(nodes);
+    $('.dp-sub', info).style.display = 'none';
+  });
+}
 
 function renderDocView(visible) {
   const list = $('#docList');
   if (!list) return;
   if (!docNoteId) {
     // V128-01E3: 选择区在玻璃/半透明下的自动前景按合成背景对比度选取；显式颜色优先级不变。
+    ensurePickerBackdropSample();
     const pickerCtx = pickerRenderContext();
-    const items = getSortedNotes(visible).map((n) => {
+    const sorted = getSortedNotes(visible);
+    const items = sorted.map((n) => {
       const c = sanitizeCss(n.color);
-      const tc = pickerForegroundFor(n, pickerCtx);
+      const { tc, shadow, wallpaper } = pickerStyle(n, pickerCtx);
       return `
-      <div class="doc-pick-item${n.archived ? ' archived' : ''}" data-id="${escapeHtml(n.id)}" tabindex="0" style="--note-color:${c};background:${c || 'transparent'};color:${sanitizeCss(tc)}">
+      <div class="doc-pick-item${wallpaper ? ' doc-auto-wallpaper' : ''}${n.archived ? ' archived' : ''}" data-id="${escapeHtml(n.id)}" tabindex="0" style="--note-color:${c};background:${c || 'transparent'};color:${tc}${shadow ? ';--doc-protect:' + shadow : ''}">
         <span class="dp-icon" aria-hidden="true"><svg class="ui-icon"><use href="#ui-doc"/></svg></span>
         <div class="dp-info">
           <div class="dp-title">${escapeHtml(n.title || t('untitled'))}</div>
@@ -235,49 +281,10 @@ function renderDocView(visible) {
     list.innerHTML = `<div class="doc-picker-head"><h3>${t('doc_view')}</h3><p class="sp-hint">${t('doc_pick_hint')}</p></div>
       <div class="doc-picker">${items}</div>`;
     const picker = $('.doc-picker', list);
-    $$('.doc-pick-item', list).forEach((it) => {
-      const open = () => openNoteDetail(it.dataset.id, it);
-      it.onclick = open;
-      it.addEventListener('keydown', (event) => {
-        if (event.target !== it || !['Enter', ' '].includes(event.key)) return;
-        event.preventDefault();
-        open();
-      });
-      // 文档选择列表支持拖拽自定义排序（同备忘录，会切换到「自定义顺序」并保存）。
-      // 用指针事件而非原生 HTML5 DnD，拖拽时仍可滚动画布滚轮，可边拖边滚。
-      it.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0) return;
-        if (state.settings.sortMode !== 'custom') { ensureOrder(); state.settings.sortMode = 'custom'; }
-        startPointerReorder(it.dataset.id, {
-          container: picker,
-          itemSel: '.doc-pick-item',
-          gapFn: (clientY) => computeListGap(picker, '.doc-pick-item', clientY),
-          commit: (gap) => placeMemoAtGap(picker, '.doc-pick-item', it.dataset.id, gap),
-          threshold: 5,
-        }, e);
-      });
-      // V128-01D3：仅在查询非空时构建搜索解释；按钮阻断拖拽/排序/打开事件。
-      const note = state.notes.find((x) => x.id === it.dataset.id);
-      const info = $('.dp-info', it);
-      if (note && info && filter.query.trim()) {
-        // TODO 无需脱离富文本渲染；仅非 TODO 才构建脱离 .note-content（避免查询为空时对每张卡都做富文本渲染）。
-        const content = note.type === 'todo' ? null : docPickerContent(note);
-        const target = docSearchTarget(note, content);
-        if (target) {
-          const nodes = buildDocSearchNodes(target);
-          nodes.addEventListener('click', (e) => e.stopPropagation());
-          ['pointerdown', 'mousedown', 'contextmenu'].forEach((name) => nodes.addEventListener(name, (e) => e.stopPropagation()));
-          const btn = $('.doc-search-locate', nodes);
-          if (btn) btn.addEventListener('click', (e) => { e.stopPropagation(); locateDocSearch(note.id); });
-          info.appendChild(nodes);
-          // 有安全摘要时隐藏原始 .dp-sub，避免重复与原始 Markdown 泄漏；清除搜索后 renderAll 重建即恢复。
-          const sub = $('.dp-sub', info);
-          if (sub) sub.style.display = 'none';
-        }
-      }
-    });
-    // V128-01E3B：首帧同步设置卡片/标题自动前景与文字边缘保护，并（在壁纸模式）触发一次代表色采样。
-    refreshDocPickerForeground();
+    if (sorted.length >= 200 && !filter.query.trim()) picker.classList.add('large-list');
+    bindDocPicker(picker);
+    if (filter.query.trim()) attachDocSearch(picker, sorted);
+    refreshDocPickerHeader();
     return;
   }
   const n = state.notes.find((x) => x.id === docNoteId);
@@ -529,7 +536,7 @@ function docPickerContent(n) {
 // 计算一个便签在文档语境下的首个搜索目标。优先级（确定性）：
 // 标题 > 本便签 TODO 项 > 非 TODO 的可见正文/表格/附件（渲染文本）> 分组 > 诚实通用回退。
 // contentEl 为当前可见内容节点（打开文档为 #docContent；拾取项传脱离节点）；无则跳过正文渲染匹配。
-function docSearchTarget(n, contentEl) {
+function docSearchTarget(n, contentEl, picker = false) {
   const query = filter.query.trim();
   if (!query || !n) return null;
   const group = state.groups.find((g) => g.id === n.groupId);
@@ -540,6 +547,7 @@ function docSearchTarget(n, contentEl) {
     const todoHit = hits.find((h) => h.field === 'todo');
     if (todoHit) return { kind: 'todo', hit: todoHit, itemId: todoHit.itemId, itemIndex: todoHit.itemIndex };
   } else {
+    if (picker) contentEl = docPickerContent(n);
     const map = contentEl ? cardPlainTextMap(contentEl) : null;
     const plain = hits.find((h) => h.field === 'content');
     // 纯文本且 DOM 可见文本与原始字段完全一致时，偏移可精确映射到 DOM（用原生 Range）。

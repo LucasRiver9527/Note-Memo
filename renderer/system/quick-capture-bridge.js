@@ -9,7 +9,7 @@ function enableQuickCapture() {
   }
   window.api.onWorkspaceShown(showCaptureNotice);
 
-  window.quickCaptureWorkspace = {
+  const workspace = {
     config() {
       const preset = getTheme();
       return {
@@ -66,4 +66,5 @@ function enableQuickCapture() {
       return 'saved';
     }
   };
+  window.api.onWorkspaceRequest((method, payload) => workspace[method](payload));
 }

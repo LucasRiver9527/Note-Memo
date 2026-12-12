@@ -12,32 +12,6 @@ function updateWorkspaceGreeting(hour = new Date().getHours()) {
 /* ============ 表格 ============ */
 // 表格选中状态见 core/app-state.js。
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 /* ============ 主渲染 ============ */
 // 富文本渲染 + 指纹缓存：内容/媒体/语言/markdown 有任一变化才重新解析
 function renderRichCached(n) {
@@ -75,6 +49,7 @@ function mountWorkspaceView(mode, views) {
 function refreshWorkspaceContent(mode, views, visible, query, detailOpen) {
   if (mode === 'todo') return renderTodoView(visible, query);
   if (mode === 'memo') {
+    views.memo.classList.toggle('large-list', visible.length >= 200);
     views.memo.replaceChildren();
     getSortedNotes(visible).forEach((note) => views.memo.appendChild(buildMemoEl(note)));
   } else if (mode === 'doc') {
@@ -101,6 +76,8 @@ function renderAll() {
   const query = filter.query.trim().toLowerCase();
   const detailOpen = !!docPickerReturn;
   const mode = detailOpen ? 'doc' : state.settings.viewMode;
+  const visitingLink = syncLinkReturn(mode);
+  const restorePosition = workspaceMemory?.prepare(state.settings, filter, mode, docNoteId, visitingLink);
   mountWorkspaceView(Object.hasOwn(views, mode) ? mode : 'board', views);
   const resultCount = refreshWorkspaceContent(mode, views, visible, query, detailOpen);
 
@@ -113,8 +90,9 @@ function renderAll() {
   const noMatches = !detailOpen && !empty && hasFilter && resultCount === 0;
   const showEmpty = !detailOpen && empty && mode !== 'todo';
   updateWorkspaceGreeting();
+  const otherMatches = renderOtherMatches(detailOpen ? '' : query, resultCount);
   const emptyHint = $('#emptyHint');
-  emptyHint.classList.toggle('hidden', !showEmpty && !noMatches);
+  emptyHint.classList.toggle('hidden', !showEmpty && (!noMatches || otherMatches));
   $('#emptyHintIcon use').setAttribute('href', noMatches ? '#ui-search' : '#ui-doc');
   $('p:not(.sub)', emptyHint).textContent = t(noMatches ? 'no_matches' : 'no_notes');
   $('.sub', emptyHint).textContent = t(noMatches ? 'no_matches_sub' : 'no_notes_sub');
@@ -132,11 +110,12 @@ function renderAll() {
 
   syncCanvasInk();
   syncCanvasGadgets();
-  if (mode === 'board') syncBoardSize();
+  if (mode === 'board') syncBoardSize(visible);
+  restorePosition?.();
   if (typeof syncZoomToolbar === 'function') syncZoomToolbar();
   syncCanvasLinks();
   if (typeof renderDesktopNotes === 'function') renderDesktopNotes();
-  if (typeof renderFilterStatus === 'function') renderFilterStatus(resultCount, mode, visible.some(note => note.gadget));
+  if (typeof renderFilterStatus === 'function') renderFilterStatus(resultCount, mode, visible.some(note => note.gadget), otherMatches);
   // UX-30B：显式「恢复保存布局」按钮的可用性随视图/筛选/查询/保存/导入更新。
   const restoreBtn = $('#btnRestoreLayout');
   if (restoreBtn) restoreBtn.disabled = !(typeof canRestoreSavedLayout === 'function' && canRestoreSavedLayout());
@@ -243,7 +222,7 @@ function bindBoardEdgeFade(canvas, board) {
 // 这样内容不超视口时不出现滚动条（#canvas overflow:auto 因 content<=client 而无滚动），
 // 超出时出现并让滚动条拇指长度随内容自适应。仅画布视图需要。
 // 内部始终以「未缩放坐标」计算内容边界，再交给 setBoardScaledSize 套用缩放（宽度/高度 *= zoom + transform）。
-function syncBoardSize() {
+function syncBoardSize(visible) {
   const board = $('#board');
   const canvas = $('#canvas');
   if (!board || !canvas) return;
@@ -256,7 +235,7 @@ function syncBoardSize() {
   // 避免被搜索隐藏的便签仍把画布尺寸撑大。
   let maxRight = L.margin;
   let maxBottom = L.margin;
-  visibleNotes().forEach((n) => {
+  (Array.isArray(visible) ? visible : visibleNotes()).forEach((n) => {
     const p = effPos(n);
     const w = n.w || L.defaultW || L.margin;
     const h = n.h || L.defaultH || L.margin;
@@ -276,6 +255,3 @@ function syncBoardSize() {
   if (typeof setBoardScaledSize === 'function') setBoardScaledSize();
   else { board.style.width = boardW + 'px'; board.style.height = boardH + 'px'; }
 }
-
-// 视图切换按钮：active 视觉态与 aria-pressed 始终同源。
-// 增量渲染可能复用旧 DOM，任何真正切换视图的地方都要走这里，避免留下过期状态。

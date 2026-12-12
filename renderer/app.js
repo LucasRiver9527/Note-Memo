@@ -48,13 +48,12 @@ function t(key) {
   return T(key, lang);
 }
 
-// v1.3.4 用户可见更新。
+// v1.3.5 用户可见更新。
 const CHANGELOG = [
-  { zh: "主存档缺失时可从有效备份恢复。备份也异常时会锁定普通写入，可导出原始存档供人工恢复。", en: "Recover from a valid backup when the primary data file is missing. If it cannot be read as notes, writes are locked and the original files can be exported for recovery." },
-  { zh: "速记保存后若被当前搜索过滤，会提示已保存并保留筛选。", en: "Quick Capture confirms a save when the current search hides the new note, without clearing the filter." },
-  { zh: "桌面便签记住窗口位置和大小，重开后恢复。", en: "Desktop notes reopen at their saved positions and sizes." },
-  { zh: "统一 Note-Memo 的窗口和快捷方式名称，更新说明跟随应用语言。", en: "Windows and shortcuts use the Note-Memo name, and release notes follow the app language." },
-  { zh: "减少输入保存时的重复处理，部分设置界面在首次打开时再加载。", en: "Reduced repeated work while saving edits and deferred some settings work until it is needed." }
+  { zh: "切换分组和视图后，回到上次浏览的位置。关联列表支持跳转和返回，连线会尝试绕开其他便签。", en: "Return to where you left off across groups and views. Follow links and jump back, with clearer lines around nearby notes." },
+  { zh: "搜索可定位桌面便签、查看归档内容。侧栏、托盘和快捷键都能临时隐藏或显示桌面便签。", en: "Find desktop and archived notes in search. Temporarily hide or show desktop notes from the sidebar, tray or a shortcut." },
+  { zh: "删除便签后可直接撤销。待办区支持修改任务、收起已完成项，今天和逾期的提醒更醒目。", en: "Undo note deletions from the notification. Edit tasks, collapse completed items and spot today's or overdue reminders." },
+  { zh: "紧凑窗口下搜索和批量操作更省空间。加快大列表显示，减少关闭桌面便签时的重复写入。", en: "Search and batch actions fit smaller windows. Long lists load faster and closing desktop notes avoids redundant saves." }
 ];
 
 const APP_VERSION = (window.api && window.api.appVersion) || '';
@@ -229,127 +228,6 @@ function formatDate(ts) {
 
 // toast() 已拆分到 core/dom.js（挂顶层全局）
 
-let saveAttempt = 0;
-
-function showSaveWarning(visible) {
-  const warning = $('#saveWarning');
-  warning.classList.toggle('hidden', !visible || dataReadonly);
-  $('button', warning).onclick = () => saveNow();
-}
-
-function writeMainData(data, opts) {
-  const attempt = ++saveAttempt;
-  return window.api.saveData(data, opts).then(() => {
-    if (attempt === saveAttempt) showSaveWarning(false);
-    return true;
-  }, (err) => {
-    reportSaveError(err);
-    if (attempt === saveAttempt && !opts.replace) showSaveWarning(true);
-    return false;
-  });
-}
-
-// 保存失败提示：不静默丢数据（已尝试 toast 一次，避免每次保存都弹）
-// （saveErrorShown 见 core/app-state.js）
-function reportSaveError(err) {
-  console.error('[save] 数据保存失败：', err);
-  if (!saveErrorShown) {
-    saveErrorShown = true;
-    try { toast(t('toast_save_failed')); } catch (_) {}
-  }
-}
-
-// 数据损坏只读保护：拦截写入、禁用画布置交互，并常驻警告条引导「导入备份」自救。
-// 只读闸门不依赖 notes-view.js 内部逻辑，只从 app.js 顶层生效，避免改动 2774 行的大文件。
-// （dataReadonly 见 core/app-state.js）
-
-function syncReadonlyExportControls() {
-  ['btnExportFullBackup', 'btnExport', 'btnBackupNow', 'btnCleanupMedia'].forEach(id => {
-    $('#' + id).disabled = dataReadonly;
-  });
-}
-
-async function exportRecoveryFiles(event) {
-  const button = event.currentTarget;
-  button.disabled = true;
-  try {
-    const result = await window.api.exportRecoveryFiles();
-    if (result.ok) {
-      toast(t(result.partial ? 'recovery_export_partial' : 'recovery_export_done') + result.path);
-    } else if (!result.canceled) {
-      toast(t('toast_export_fail') + result.error);
-    }
-  } catch (error) {
-    toast(t('toast_export_fail') + error.message);
-  } finally {
-    button.disabled = false;
-  }
-}
-
-function enterDataReadonly() {
-  if (dataReadonly) return;
-  dataReadonly = true;
-  document.body.classList.add('data-readonly');
-  syncReadonlyExportControls();
-  try {
-    const bar = $('#dataAlert');
-    if (bar) {
-      bar.textContent = t('toast_data_corrupt_locked');
-      const recover = document.createElement('button');
-      recover.type = 'button';
-      recover.id = 'btnDataRecovery';
-      recover.dataset.i18n = 'import';
-      recover.textContent = t('import');
-      recover.onclick = () => { $('#btnSettings').click(); switchTab('backup'); };
-      const exportFiles = document.createElement('button');
-      exportFiles.type = 'button';
-      exportFiles.id = 'btnExportRecoveryFiles';
-      exportFiles.dataset.i18n = 'recovery_export_files';
-      exportFiles.textContent = t('recovery_export_files');
-      exportFiles.onclick = exportRecoveryFiles;
-      bar.append(recover, exportFiles);
-      bar.classList.remove('hidden');
-    }
-  } catch (_) {}
-  try { toast(t('toast_data_corrupt_locked')); } catch (_) {}
-}
-
-function exitDataReadonly() {
-  if (!dataReadonly) return;
-  dataReadonly = false;
-  document.body.classList.remove('data-readonly');
-  syncReadonlyExportControls();
-  try {
-    const bar = $('#dataAlert');
-    if (bar) bar.classList.add('hidden');
-  } catch (_) {}
-}
-
-function save({ editedNote, ...opts } = {}) {
-  if (dataReadonly) return; // 损坏只读：不发起写入，避免覆盖唯一坏文件
-  if (editedNote) cleanupRefs(editedNote);
-  else state.notes.forEach(cleanupRefs);
-  const draftToken = window.api.captureDraft({ settings: state.settings, groups: state.groups, notes: state.notes, trash: state.trash });
-  if (!draftToken) reportSaveError(new Error('恢复草稿写入失败'));
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    state.notes.forEach(cleanupRefs);
-    writeMainData({ settings: state.settings, groups: state.groups, notes: state.notes, trash: state.trash }, { draftToken, ...(opts || {}) });
-  }, 300);
-}
-
-function saveNow(opts) {
-  if (dataReadonly && !(opts && opts.force)) return Promise.resolve(false);
-  clearTimeout(saveTimer);
-  saveTimer = null;
-  state.notes.forEach(cleanupRefs);
-  // 显式导入已有备份不生成编辑恢复草稿，避免导入失败后留下未提交的替换内容。
-  const replacing = !!(opts && opts.replace);
-  const draftToken = replacing ? undefined : window.api.captureDraft({ settings: state.settings, groups: state.groups, notes: state.notes, trash: state.trash });
-  if (!replacing && !draftToken) reportSaveError(new Error('恢复草稿写入失败'));
-  return writeMainData({ settings: state.settings, groups: state.groups, notes: state.notes, trash: state.trash }, { draftToken, ...(opts || {}) });
-}
-
 /* ============ 主题 / 字体 / 语言 / 设置面板（已拆分到 settings-panel.js，见全局 SettingsPanel） ============ */
 /* ============ 排序 / 整理排列（已拆分到 system/arrange.js，挂顶层全局） ============ */
 
@@ -397,7 +275,10 @@ function bindUI() {
 /* ============ 提示气泡（已拆分到 system/dialogs.js） ============ */
 
 /* ============ 初始化 ============ */
-async function init() {
+let workspaceMemory, linkNavigator;
+async function init(memory, links) {
+  linkNavigator = links;
+  workspaceMemory = memory;
   bindUI();
   initTooltips();
   bindGlobalInput();
@@ -434,11 +315,7 @@ async function init() {
   }
   if (data) {
     // A3：设置单一入口 + 数据迁移集中到 state.js（migrateData），就地回填默认值/版本迁移/补齐便签字段
-    const migrated = migrateData(data, uid);
-    state.settings = migrated.settings;
-    state.groups = migrated.groups;
-    state.notes = migrated.notes;
-    state.trash = migrated.trash;
+    AppState.replaceWorkspace(migrateData(data, uid));
   }
   // 损坏且无可用备份：进入只读，防止任何写入覆盖用户仅存的坏文件（留待「导入备份」自救）
   if (loadStatus === 'corrupt' || loadStatus === 'error') enterDataReadonly();
@@ -446,10 +323,22 @@ async function init() {
   ensureOrder();
   initAllLayout();
   purgeTrash();
+  if (data && !dataReadonly) {
+    const initial = workspaceMemory.initial(state);
+    sortPanelGroupId = filter.group = initial.group;
+    if (initial.reading) {
+      docNoteId = initial.reading;
+      docPickerReturn = { id: docNoteId, mode: 'doc', top: initial.top, left: initial.left };
+    }
+  }
   applyCustomFonts();
   applyTheme();
   applyLanguage({ refreshViews: false });
-  if (loadStatus === 'recovered') toast(t('toast_data_recovered'));
+  if (loadStatus === 'recovered') {
+    // 即便布局和版本都没变，也通过正常保存队列补回主存档，保留有效的 .bak。
+    toast(t('toast_data_recovered'));
+    save();
+  }
 
   if (!state.settings.lastSeenVersion || state.settings.lastSeenVersion !== APP_VERSION) {
     state.settings.lastSeenVersion = APP_VERSION;
@@ -467,5 +356,3 @@ async function init() {
   registerIpc();
   enableQuickCapture();
 }
-
-init();

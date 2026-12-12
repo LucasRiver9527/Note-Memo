@@ -17,6 +17,63 @@
     return (state.notes || []).filter((n) => n && n.desktopPin);
   }
 
+  function noteRow(note, className, action, icon) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = className;
+    b.dataset.id = note.id;
+    const label = String(note.title || '').trim() || t('untitled');
+    b.title = label + ' · ' + action;
+    b.setAttribute('aria-label', b.title);
+    const dot = document.createElement('span');
+    dot.className = 'note-swatch';
+    dot.style.backgroundColor = note.color || defaultNoteColor();
+    const name = document.createElement('span');
+    name.textContent = label;
+    name.className = 'note-name';
+    const target = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    target.classList.add('ui-icon');
+    target.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS(target.namespaceURI, 'use');
+    use.setAttribute('href', '#ui-' + icon);
+    target.append(use);
+    b.append(dot, name, target);
+    return b;
+  }
+
+  // 只提供定位和查看，不让桌面或归档便签进入工作区的批量操作与排序。
+  function renderOtherMatches(query, resultCount) {
+    const panel = $('#otherMatches');
+    const list = $('.match-list', panel);
+    const hits = query ? state.notes.filter(n =>
+      ((n.desktopPin && !n.gadget) || (n.archived && !filter.archive && !n.gadget)) &&
+      matchesWorkspaceSearch(n, query)) : [];
+    panel.classList.toggle('hidden', !hits.length);
+    const nextScope = JSON.stringify([query, filter.group, filter.archive, state.settings.viewMode]);
+    if (panel.dataset.scope !== nextScope) panel.open = !!hits.length && !resultCount;
+    panel.dataset.scope = nextScope;
+    list.replaceChildren();
+    if (!hits.length) return false;
+    $('summary', panel).textContent = t('search_elsewhere').replace('{n}', hits.length);
+    const appendHits = () => {
+      if (!panel.open || list.childElementCount) return;
+      const rows = document.createDocumentFragment();
+      for (const n of hits) {
+        const action = t(n.desktopPin ? 'search_desktop' : 'search_archive');
+        const b = noteRow(n, 'match-row', action, n.desktopPin ? 'desktop' : 'archive');
+        const text = document.createElement('span');
+        text.textContent = action;
+        b.append(text);
+        b.onclick = () => n.desktopPin ? revealDesktopNote(n.id) : openNoteDetail(n.id, b);
+        rows.append(b);
+      }
+      list.append(rows);
+    };
+    panel.ontoggle = appendHits;
+    appendHits();
+    return true;
+  }
+
   // 只读标题列表；重建时保留折叠状态与仍存在行的键盘焦点（不抢焦点）。
   function renderDesktopNotes() {
     const box = $('#desktopNotes');
@@ -25,6 +82,7 @@
     wireOnce(box);
 
     const notes = desktopNotes();
+    syncVisibility(temporarilyHidden, notes.length);
     const count = $('#desktopNotesCount');
     if (count) count.textContent = String(notes.length);
 
@@ -33,13 +91,7 @@
 
     list.textContent = '';
     notes.forEach((n) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'dn-row';
-      b.dataset.id = n.id;
-      const label = (n.title && String(n.title).trim()) || t('untitled');
-      b.textContent = label; // textContent：标题按文本转义，不注入任何富文本/HTML
-      b.title = label;
+      const b = noteRow(n, 'dn-row', t('search_desktop'), 'locate');
       b.addEventListener('click', () => { revealDesktopNote(n.id); });
       list.appendChild(b);
     });
@@ -61,17 +113,37 @@
     return ok;
   }
 
+  let temporarilyHidden = false;
+  function syncVisibility(hidden, count = desktopNotes().length) {
+    temporarilyHidden = hidden;
+    const button = $('#btnDesktopVisibility');
+    if (!button) return;
+    button.classList.toggle('hidden', !count);
+    $('#desktopHiddenState').classList.toggle('hidden', !hidden || !count);
+    $('#desktopNotes').classList.toggle('temporarily-hidden', !!hidden && !!count);
+    button.setAttribute('aria-label', button.title = t(hidden ? 'desktop_show' : 'desktop_hide'));
+    button.querySelector('use').setAttribute('href', hidden ? '#ui-eye-off' : '#ui-eye');
+  }
+
   let wired = false;
   function wireOnce(box) {
     if (wired) return;
     wired = true;
-    const close = $('#btnDesktopNotesClose');
+    const toggle = $('#btnDesktopVisibility');
+    if (toggle) {
+      window.api.onDesktopVisibility(hidden => syncVisibility(hidden));
+      window.api.desktopNotesHidden().then(hidden => syncVisibility(hidden));
+      toggle.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        window.api.toggleDesktopNotes().catch(() => toast(t('desktop_notes_stale')));
+      });
+    }
     const focusSummary = () => { const s = $('#desktopNotesSummary'); if (s && typeof s.focus === 'function') s.focus(); };
-    if (close) close.addEventListener('click', () => { box.open = false; focusSummary(); });
     box.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && box.open) { e.preventDefault(); box.open = false; focusSummary(); }
     });
   }
 
-  return { renderDesktopNotes, revealDesktopNote };
+  return { renderDesktopNotes, revealDesktopNote, renderOtherMatches };
 }));

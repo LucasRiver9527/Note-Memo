@@ -325,7 +325,7 @@ function wireMemoEvents(el, n) {
 }
 
 function bringToFront(el) {
-  $$('.note').forEach((x) => x.classList.remove('focused'));
+  $$('.note.focused').forEach((x) => x.classList.remove('focused'));
   el.classList.add('focused');
 }
 

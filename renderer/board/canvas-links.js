@@ -40,6 +40,7 @@
       if (active) el.tabIndex = 0;
       else if (el.tabIndex === 0) el.removeAttribute('tabindex');
     }
+    linkNavigator?.sync(state.notes, boardEls, active || multiSelect || dataReadonly);
     if (active) $('#canvasLinkStatus').textContent = t(sourceId ? 'canvas_link_target' : 'canvas_link_start');
     scheduleCanvasLinks();
   }
@@ -86,6 +87,19 @@
       dx: horizontal ? Math.sign(dx) : 0, dy: horizontal ? 0 : Math.sign(dy) };
   }
 
+  function emphasize(layer, id) {
+    if (!layer) return;
+    const links = layer.querySelectorAll('g[data-from]');
+    let found = false;
+    for (const link of links) {
+      const match = link.dataset.from === id || link.dataset.to === id;
+      link.classList.toggle('related', match);
+      found ||= match;
+    }
+    layer.classList.toggle('highlighting', found);
+  }
+
+  const measure = document.createElement('canvas').getContext('2d');
   function drawLinks() {
     const board = $('#board');
     board.querySelector('#canvasLinks')?.remove();
@@ -110,12 +124,29 @@
       bounds.set(id, value);
       return value;
     };
+    let route;
+    const ports = new Map();
+    function spread(id, p, card) {
+      const key = id + ':' + p.dx + ':' + p.dy;
+      const index = ports.get(key) || 0;
+      ports.set(key, index + 1);
+      const shift = Math.ceil(index / 2) * (index % 2 ? 12 : -12);
+      const axis = p.dx ? 'y' : 'x';
+      const reach = Math.max(0, (p.dx ? card.height : card.width) / 2 - 12);
+      p[axis] = Math.max(card[axis] - reach, Math.min(card[axis] + reach, p[axis] + shift));
+      return shift;
+    }
     function append(from, to, point, label, reciprocal = false) {
       const a = rect(from);
       const b = to ? rect(to) : null;
       if (!a || (!b && !point)) return;
       const start = edge(a, b || point);
       const end = b ? edge(b, a) : { ...point, dx: 0, dy: 0 };
+      let shift = 0;
+      if (b && !point) {
+        shift = spread(from, start, a);
+        spread(to, end, b);
+      }
       const dx = end.x - start.x, dy = end.y - start.y;
       const length = Math.hypot(dx, dy);
       if (length < 1) return;
@@ -126,38 +157,61 @@
       const offsetX = -dy / length * separation, offsetY = dx / length * separation;
       const c1 = { x: start.x + start.dx * bend + offsetX, y: start.y + start.dy * bend + offsetY };
       const c2 = { x: end.x + end.dx * bend + offsetX, y: end.y + end.dy * bend + offsetY };
-      path.setAttribute('d', ['M', start.x, start.y, 'C', c1.x, c1.y, c2.x, c2.y, end.x, end.y].join(' '));
+      if (b && !point && !route) {
+        for (const id of boardEls.keys()) rect(id);
+        route = createLinkRouter(bounds.values(), origin.width / zoom, origin.height / zoom);
+      }
+      const bypass = b && !point ? route(a, b, start, c1, c2, end, reciprocal, shift) : null;
+      const group = document.createElementNS(svgNS, 'g');
+      if (!point) {
+        group.dataset.from = from;
+        group.dataset.to = to;
+      }
+      layer.append(group);
+      path.setAttribute('d', bypass?.d || ['M', start.x, start.y, 'C', c1.x, c1.y, c2.x, c2.y, end.x, end.y].join(' '));
       path.classList.add(point ? 'link-preview' : 'note-link-line');
-      layer.append(path);
+      group.append(path);
       if (b && length * zoom >= 9) {
-        const tangentX = end.x - c2.x, tangentY = end.y - c2.y;
+        const tip = bypass?.end || end;
+        const tangentX = bypass?.tangent.x ?? (end.x - c2.x);
+        const tangentY = bypass?.tangent.y ?? (end.y - c2.y);
         const tangent = Math.hypot(tangentX, tangentY);
         const ux = tangentX / (tangent || 1), uy = tangentY / (tangent || 1);
         const size = Math.min(7 / zoom, length * 0.32);
-        const midX = end.x - ux * size, midY = end.y - uy * size;
+        const midX = tip.x - ux * size, midY = tip.y - uy * size;
         const wing = size * 0.53;
         const arrow = document.createElementNS(svgNS, 'path');
         arrow.classList.add('note-link-arrow');
         arrow.setAttribute('d', ['M', midX - uy * wing, midY + ux * wing,
-          'L', end.x, end.y, 'L', midX + uy * wing, midY - ux * wing].join(' '));
-        layer.append(arrow);
+          'L', tip.x, tip.y, 'L', midX + uy * wing, midY - ux * wing].join(' '));
+        group.append(arrow);
       }
       if (label) {
         const text = document.createElementNS(svgNS, 'text');
         const chars = Array.from(label);
         text.classList.add('note-link-label');
         const sideLabel = reciprocal && Math.abs(dy) > Math.abs(dx);
-        const labelX = (start.x + 3 * c1.x + 3 * c2.x + end.x) / 8;
-        const labelY = (start.y + 3 * c1.y + 3 * c2.y + end.y) / 8;
-        text.setAttribute('x', labelX + (sideLabel ? Math.sign(offsetX) * 5 : 0));
-        text.setAttribute('y', labelY + (sideLabel ? 4 : ((dx >= 0) === !reciprocal ? -7 : 14)));
-        if (sideLabel) text.style.textAnchor = offsetX < 0 ? 'end' : 'start';
+        let x = (start.x + 3 * c1.x + 3 * c2.x + end.x) / 8;
+        let y = (start.y + 3 * c1.y + 3 * c2.y + end.y) / 8;
         text.textContent = chars.length > 24 ? chars.slice(0, 24).join('') + '…' : label;
-        layer.append(text);
+        const width = Math.ceil(measure.measureText(text.textContent).width) + 10;
+        if (bypass) ({ x, y } = bypass.label);
+        else if (sideLabel) x += Math.sign(offsetX) * (width / 2 + 3);
+        else y += (dx >= 0) === !reciprocal ? -12 : 12;
+        const pill = document.createElementNS(svgNS, 'rect');
+        pill.setAttribute('x', String(x - width / 2));
+        pill.setAttribute('y', String(y - 9));
+        pill.setAttribute('width', String(width));
+        pill.setAttribute('height', '18');
+        pill.setAttribute('rx', '8');
+        text.setAttribute('x', String(x));
+        text.setAttribute('y', String(y + 4));
+        group.append(pill, text);
       }
     }
     if (active && sourceId && cursor) append(sourceId, hoverId !== sourceId ? hoverId : null, local(cursor.x, cursor.y));
     if (!active || always) {
+      measure.font = '11px ' + getComputedStyle(board).fontFamily;
       const visible = new Map(state.notes.filter(note => boardEls.has(note.id)).map(note => [note.id, note]));
       for (const note of visible.values()) {
         for (const link of note.links || []) {
@@ -169,7 +223,10 @@
         }
       }
     }
-    if (layer.childElementCount) board.prepend(layer);
+    if (layer.childElementCount) {
+      if (!active) emphasize(layer, currentId);
+      board.prepend(layer);
+    }
   }
 
   function scheduleCanvasLinks() {
@@ -203,13 +260,18 @@
       hoverId = id;
       cursor = { x: event.clientX, y: event.clientY };
       if (active || state.settings.showCanvasLinks === false) scheduleCanvasLinks();
+      else emphasize($('#canvasLinks'), hoverId || document.activeElement?.closest('#board .note')?.dataset.id);
     });
     board.addEventListener('pointerleave', () => {
       hoverId = null;
       cursor = null;
       if (active || state.settings.showCanvasLinks === false) scheduleCanvasLinks();
+      else emphasize($('#canvasLinks'), hoverId || document.activeElement?.closest('#board .note')?.dataset.id);
     });
-    canvas.addEventListener('scroll', scheduleCanvasLinks, { passive: true });
+    // Existing paths move with the board. Only the pointer preview uses viewport coordinates.
+    canvas.addEventListener('scroll', () => {
+      if (active && sourceId && cursor) scheduleCanvasLinks();
+    }, { passive: true });
     canvas.addEventListener('contextmenu', event => {
       if (!active) return;
       event.preventDefault();
@@ -305,7 +367,7 @@
           } else link.label = label;
         }
         save();
-        scheduleCanvasLinks();
+        syncCanvasLinks();
       }
       dialog.close();
     };

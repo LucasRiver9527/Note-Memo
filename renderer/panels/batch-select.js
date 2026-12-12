@@ -135,6 +135,10 @@ function toggleSelectNote(id) {
 function updateBatchCount() {
   const el = $('#batchCount');
   if (el) el.textContent = t('batch_selected_count').replace('{n}', selectedNotes.size);
+  for (const id of ['btnBatchClear', 'btnBatchMove', 'btnBatchDelete']) {
+    const button = document.getElementById(id);
+    if (button) button.disabled = selectedNotes.size === 0;
+  }
   const arrange = $('#btnBatchArrange');
   if (arrange) {
     const onBoard = state.settings.viewMode === 'board';
@@ -159,7 +163,7 @@ function batchDeleteSelected() {
   clearSelection();
   save();
   renderAll();
-  toast(t('toast_batch_deleted').replace('{n}', count));
+  showRemovalToast(removed, t('toast_batch_deleted').replace('{n}', count));
 }
 
 function batchMoveSelected() {

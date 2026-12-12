@@ -141,5 +141,5 @@ function createNoteWithContent(x, y, content) {
   return n;
 }
 
-  return { nextGridPosition, nextAllPosition, createNote, makeWorkspaceNote, focusNewNote, createNoteWithContent, visibleNotes, isHiddenByWorkspaceSearch };
+  return { nextGridPosition, nextAllPosition, createNote, makeWorkspaceNote, focusNewNote, createNoteWithContent, visibleNotes, matchesWorkspaceSearch, isHiddenByWorkspaceSearch };
 }));

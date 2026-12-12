@@ -86,6 +86,21 @@ function createEmptyTodoNote() {
   return n;
 }
 
+let hideCompleted = false;
+
+function taskTime(note) {
+  const reminder = note.reminder;
+  if (!reminder?.enabled || !reminder.time) return '';
+  const at = new Date(reminder.time);
+  const late = !reminder.fired && at.getTime() < Date.now();
+  const today = at.toDateString() === new Date().toDateString();
+  return `<span class="tl-flag ${late ? 'overdue' : today ? 'today' : ''}">${late ? t('overdue') + ' · ' : ''}${formatDate(reminder.time)}</span>`;
+}
+
+function taskAction(kind, icon, title, attrs = '') {
+  return `<button type="button" class="${kind}" title="${t(title)}" aria-label="${t(title)}" ${attrs}><svg class="ui-icon" aria-hidden="true"><use href="#ui-${icon}"/></svg></button>`;
+}
+
 function renderTodoView(visible, query) {
   const list = $('#todoList');
   if (!list) return 0;
@@ -123,47 +138,53 @@ function renderTodoView(visible, query) {
   html += `<div class="todo-panel-head"><h3>${t('todo_items')}</h3><span class="count">${t('todo_open_count')} ${openCount}</span></div>
     <div class="todo-add-box"><input id="todoQuickInput" type="text" placeholder="${t('add_todo_ph')}" /><button class="sp-btn" id="btnQuickAdd" style="width:auto;padding:0 18px">${t('add')}</button></div>`;
 
-  html += `<div class="todo-section items"><h4>${t('todo_all_items')}（${todoEntries.length}）</h4>`;
+  const doneCount = todoEntries.length - openCount;
+  const collapsible = doneCount > 0 && !query;
+  html += `<div class="todo-section items"><div class="todo-section-heading"><h4>${t('todo_all_items')}（${todoEntries.length}）</h4>`;
+  if (collapsible) {
+    html += `<button type="button" id="toggleCompleted" aria-expanded="${!hideCompleted}">${t(hideCompleted ? 'todo_show_done' : 'todo_hide_done').replace('{n}', doneCount)}
+      <svg class="ui-icon" aria-hidden="true"><use href="#ui-chevron-down"/></svg></button>`;
+  }
+  html += '</div>';
+
   if (todoEntries.length === 0) {
     html += `<div class="todo-empty">${t('no_todos')}</div>`;
   } else {
     todoEntries.forEach(({ note, item }) => {
       const group = state.groups.find((g) => g.id === note.groupId);
-      const reminder = note.reminder && note.reminder.enabled && note.reminder.time;
-      const overdue = reminder && !note.reminder.fired && new Date(note.reminder.time).getTime() < Date.now();
-      html += `<div class="todo-line ${item.done ? 'done' : ''}" data-note="${note.id}" data-item="${item.id}">
-        <input type="checkbox" ${item.done ? 'checked' : ''} />
+      if (collapsible && hideCompleted && item.done) return;
+      html += `<div class="todo-line ${item.done ? 'done' : ''}" data-note="${escapeHtml(note.id)}" data-item="${escapeHtml(item.id)}">
+        <input type="checkbox" aria-label="${escapeHtml(item.text || t('empty_item'))}" ${item.done ? 'checked' : ''} />
         <div class="tl-body">
           <div class="tl-text">${escapeHtml(item.text || t('empty_item'))}</div>
           <div class="tl-meta">
-            ${group ? `<span class="dot" style="background:${sanitizeCss(group.color)}"></span>` : ''}
-            <button type="button" class="link" data-goto="${note.id}">${escapeHtml(note.title || t('untitled'))}</button>
+            <span class="dot" title="${escapeHtml(group?.name || t('ungrouped'))}" style="background:${sanitizeCss(note.color || defaultNoteColor())}"></span>
+            <button type="button" class="link" data-goto="${escapeHtml(note.id)}">${escapeHtml(note.title || t('untitled'))}</button>
           </div>
         </div>
-        ${reminder ? `<span class="tl-flag ${overdue ? 'overdue' : ''}">${overdue ? t('overdue') : ''} ${formatDate(note.reminder.time)}</span>` : ''}
-        <button class="tl-del" title="${t('delete_todo')}">✕</button>
+        ${taskTime(note)}
+        <div class="tl-actions">${taskAction('tl-edit', 'pen', 'todo_edit_item')}${taskAction('tl-del', 'close', 'delete_todo')}</div>
       </div>`;
     });
   }
   html += '</div>';
 
-  html += `<div class="todo-section remind"><h4>${t('time_todos')}（${remindEntries.length}）</h4>`;
+  html += `<div class="todo-section remind${remindEntries.length ? '' : ' no-reminders'}"><h4>${t('time_todos')}（${remindEntries.length}）</h4>`;
   if (remindEntries.length === 0) {
     html += `<div class="todo-empty">${escapeHtml(t('no_reminders')).replace('{icon}', '<svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-clock"/></svg>')}</div>`;
   } else {
     remindEntries.forEach((note) => {
-      const overdue = !note.reminder.fired && new Date(note.reminder.time).getTime() < Date.now();
       const group = state.groups.find((g) => g.id === note.groupId);
-      html += `<div class="todo-line" data-note="${note.id}">
+      html += `<div class="todo-line" data-note="${escapeHtml(note.id)}">
         <div class="tl-body">
           <div class="tl-text">${escapeHtml(note.title || t('untitled'))}</div>
           <div class="tl-meta">
-            ${group ? `<span class="dot" style="background:${sanitizeCss(group.color)}"></span>` : ''}
-            <button type="button" class="link" data-goto="${note.id}">${t('open_note')}</button>
+            <span class="dot" title="${escapeHtml(group?.name || t('ungrouped'))}" style="background:${sanitizeCss(note.color || defaultNoteColor())}"></span>
+            <button type="button" class="link" data-goto="${escapeHtml(note.id)}">${t('open_note')}</button>
           </div>
         </div>
-        <span class="tl-flag ${overdue ? 'overdue' : ''}">${overdue ? t('overdue') + ' · ' : ''}${formatDate(note.reminder.time)}</span>
-        <button class="tl-del" data-remind-clear="${note.id}" title="${t('clear_time')}">✕</button>
+        ${taskTime(note)}
+        ${taskAction('tl-del', 'close', 'clear_time', 'data-remind-clear="' + escapeHtml(note.id) + '"')}
       </div>`;
     });
   }
@@ -175,6 +196,14 @@ function renderTodoView(visible, query) {
 }
 
 function wireTodoView() {
+  const toggle = $('#toggleCompleted');
+  if (toggle) toggle.onclick = () => {
+    const draft = $('#todoQuickInput').value;
+    hideCompleted = !hideCompleted;
+    renderAll();
+    $('#todoQuickInput').value = draft;
+    $('#toggleCompleted')?.focus({ preventScroll: true });
+  };
   const qinput = $('#todoQuickInput');
   const addBtn = $('#btnQuickAdd');
   const addTodo = () => {
@@ -186,7 +215,7 @@ function wireTodoView() {
     toast(t('toast_todo_added'));
   };
   if (addBtn) addBtn.onclick = addTodo;
-  if (qinput) qinput.addEventListener('keydown', (e) => { if (e.key === 'Enter') addTodo(); });
+  if (qinput) qinput.addEventListener('keydown', (e) => { if (!e.isComposing && e.key === 'Enter') addTodo(); });
 
   $$('#todoList .todo-line').forEach((line) => {
     const noteId = line.dataset.note;
@@ -196,21 +225,37 @@ function wireTodoView() {
         const n = state.notes.find((x) => x.id === noteId);
         if (!n) return;
         const item = (n.items || []).find((i) => i.id === line.dataset.item);
-        if (item) { item.done = cb.checked; n.updatedAt = Date.now(); save(); }
+        if (item) { pushUndo(); item.done = cb.checked; n.updatedAt = Date.now(); save(); }
         renderAll();
       });
     }
+    const edit = $('.tl-edit', line);
+    if (edit) edit.onclick = async () => {
+      const n = state.notes.find(x => x.id === noteId);
+      const item = n?.items.find(i => i.id === line.dataset.item);
+      if (!item) return;
+      const original = item.text;
+      const text = (await promptModal(t('todo_edit_item'), '', original))?.trim();
+      if (!text || text === original || item.text !== original || !state.notes.includes(n) || !n.items.includes(item)) return;
+      pushUndo();
+      item.text = text;
+      n.updatedAt = Date.now();
+      save();
+      renderAll();
+      const fresh = $$('#todoList .todo-line').find(el => el.dataset.note === noteId && el.dataset.item === item.id);
+      (fresh?.querySelector('.tl-edit') || $('#todoQuickInput'))?.focus({ preventScroll: true });
+    };
     const del = $('.tl-del', line);
     if (del) {
       if (del.dataset.remindClear) {
         del.onclick = () => {
           const n = state.notes.find((x) => x.id === noteId);
-          if (n) { n.reminder = null; n.updatedAt = Date.now(); save(); renderAll(); }
+          if (n) { pushUndo(); n.reminder = null; n.updatedAt = Date.now(); save(); renderAll(); }
         };
       } else {
         del.onclick = () => {
           const n = state.notes.find((x) => x.id === noteId);
-          if (n) { n.items = (n.items || []).filter((i) => i.id !== line.dataset.item); n.updatedAt = Date.now(); save(); renderAll(); }
+          if (n) { pushUndo(); n.items = (n.items || []).filter((i) => i.id !== line.dataset.item); n.updatedAt = Date.now(); save(); renderAll(); }
         };
       }
     }
@@ -224,7 +269,6 @@ function wireTodoView() {
 }
 
 function openNoteById(id) {
-  setViewMode('board');
   filter.group = 'all';
   filter.query = '';
   const si = $('#searchInput');
@@ -232,8 +276,8 @@ function openNoteById(id) {
   const sc = $('#searchClear');
   if (sc) sc.classList.add('hidden');
   renderGroupChips();
-  renderAll();
-  const el = document.querySelector('[data-id="' + id + '"]');
+  setViewMode('board');
+  const el = boardEls.get(id);
   if (el) {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     bringToFront(el);

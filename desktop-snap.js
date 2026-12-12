@@ -23,7 +23,7 @@ function snapCandidate(bounds, display, previous = null, options = OPTIONS) {
     y: y ? y[1] : clamp(bounds.y, bounds.height, area.y, area.height) } };
 }
 const sameBounds = (a, b) => ['x', 'y', 'width', 'height'].every(key => a[key] === b[key]);
-function releaseTarget({ start, actual, pending, display, systemGesture, options }) {
+function releaseTarget({ start, actual, pending, display, systemGesture, options = OPTIONS }) {
   if (!pending || systemGesture || sameBounds(start, actual)) return null;
   if (actual.width !== start.width || actual.height !== start.height) return null;
   const fresh = snapCandidate(actual, display, pending, options);

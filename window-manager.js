@@ -216,6 +216,7 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
     const saved = loadDetachedBounds().get(noteId);
     const bounds = saved ? resolveWindowBounds(screen, saved, { defaultWidth: 300, defaultHeight, minWidth, minHeight }) :
       { width: 300, height: defaultHeight };
+    /** @type {DetachedNoteWindow} */
     const win = new BrowserWindow({
       ...bounds,
       minWidth,

@@ -67,6 +67,7 @@ function applyBoardZoomRatio(newRatio, anchor) {
   const refX = (refScreenX - bRect.left) / oldZ;
   const refY = (refScreenY - bRect.top) / oldZ;
   state.settings.boardZoom = newZ;
+  workspaceMemory?.setZoom(state.settings.boardZoom);
   setBoardScaledSize();
   // 让参考点在新缩放下仍落在原屏幕位置：scrollLeft = cRect.left + refX*newZ - refScreenX
   canvas.scrollLeft = Math.max(0, cRect.left + refX * newZ - refScreenX);
@@ -91,6 +92,7 @@ function zoomReset() {
   const refY = (cRect.top + cRect.height / 2 - bRect.top) / boardZoom();
   const oldZ = boardZoom();
   state.settings.boardZoom = 1;
+  workspaceMemory?.setZoom(state.settings.boardZoom);
   setBoardScaledSize();
   canvas.scrollLeft = Math.max(0, cRect.left + refX * 1 - (cRect.left + cRect.width / 2));
   canvas.scrollTop = Math.max(0, cRect.top + refY * 1 - (cRect.top + cRect.height / 2));

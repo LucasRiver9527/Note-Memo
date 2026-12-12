@@ -1,16 +1,20 @@
 const { globalShortcut } = require('electron');
-const Shortcuts = require('./renderer/shortcuts.js');
+const Shortcuts = require('./shared/shortcuts.js');
 
-function createGlobalShortcuts({ readData, writeData, queueDataWrite, toggleWindow, createNote }) {
-  // 从 settings（短期由 renderer 持久化到数据文件）注册「唤起/隐藏窗口」「新建便签」两个全局快捷键。
+function createGlobalShortcuts({ readData, writeData, queueDataWrite, toggleWindow, toggleDesktopNotes, createNote }) {
+  let registeredKey = null;
+  let lastFailures = [];
   // 返回 { failures: [id...] }，方便 renderer 把注册失败（被其它应用占用）提示给用户。
-  function registerGlobalShortcuts(settings) {
+  function registerGlobalShortcuts(settings, retry = false) {
     const failures = [];
     const accels = Shortcuts.effectiveShortcuts(settings);
     const spec = [
       { id: 'toggleWindow', accel: accels.toggleWindow, cb: toggleWindow },
+      { id: 'toggleDesktopNotes', accel: accels.toggleDesktopNotes, cb: toggleDesktopNotes },
       { id: 'createNote', accel: accels.createNote, cb: createNote }
     ];
+    const key = JSON.stringify(spec.map(item => item.accel));
+    if (key === registeredKey && !retry) return { failures: lastFailures };
     // 先清掉所有旧的全局快捷键（含用户改绑过的旧加速键），避免残留旧绑定导致新注册失败
     try { globalShortcut.unregisterAll(); } catch (e) { /* ignore */ }
     // 注册单个加速键：失败重试一次（Electron 偶发因窗口/焦点时序失败，重试可消解）
@@ -27,6 +31,8 @@ function createGlobalShortcuts({ readData, writeData, queueDataWrite, toggleWind
       if (!ok) ok = tryRegister(accel, cb);
       if (!ok) failures.push(id);
     });
+    registeredKey = key;
+    lastFailures = failures;
     return { failures };
   }
 
@@ -37,7 +43,7 @@ function createGlobalShortcuts({ readData, writeData, queueDataWrite, toggleWind
     return {
       overrides: settings.shortcuts || {},
       defaults: Shortcuts.buildDefaultShortcuts(),
-      globalFailures: [] // 由每次注册时返回
+      globalFailures: lastFailures
     };
   }
 
@@ -66,7 +72,7 @@ function createGlobalShortcuts({ readData, writeData, queueDataWrite, toggleWind
         }
         // effectiveShortcuts 只读 settings.shortcuts，故这里包一层，形状与原实现一致；
         // 数据不可用时也能让新键位在本次运行内立即生效
-        const reg = registerGlobalShortcuts({ shortcuts: clean });
+        const reg = registerGlobalShortcuts({ shortcuts: clean }, true);
         return { ok: true, overrides: clean, failures: reg.failures, persisted };
       } catch (err) {
         return { ok: false, error: (err && err.message) || String(err) };

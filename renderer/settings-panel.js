@@ -73,8 +73,17 @@ function applyTheme() {
   applyMenuAppearance();
 }
 
+function defaultTodoColor() {
+  const bg = currentBg();
+  if (!/^#[a-f0-9]{6}$/i.test(bg)) return isLightTheme() ? '#fafaf8' : '#292a32';
+  const weight = isLightTheme() ? .52 : .05;
+  return '#' + bg.slice(1).match(/../g).map(pair =>
+    Math.round(parseInt(pair, 16) * (1 - weight) + 255 * weight).toString(16).padStart(2, '0')
+  ).join('');
+}
+
 function todoAreaBg(color, opacity) {
-  const base = (color == null || color === '') ? (isLightTheme() ? '#e6e9f2' : '#2c2e3a') : color;
+  const base = color || defaultTodoColor();
   return hexToRgba(base, (opacity != null ? opacity : 100) / 100);
 }
 
@@ -381,7 +390,7 @@ function syncSettingsInputs() {
   $('#topBarOpacity').value = state.settings.topBarOpacity != null ? state.settings.topBarOpacity : 100;
   const ta = $('#topBarAcrylicToggle'); if (ta) ta.checked = !!state.settings.topBarAcrylic;
   $('#topBarColor').value = state.settings.topBarColor || (isLightTheme() ? '#ffffff' : '#000000');
-  const soft = isLightTheme() ? '#e6e9f2' : '#2c2e3a';
+  const soft = defaultTodoColor();
   $('#todoSearchColor').value = state.settings.todoSearchColor || soft;
   $('#todoSearchOpacity').value = state.settings.todoSearchOpacity != null ? state.settings.todoSearchOpacity : 100;
   $('#todoItemsColor').value = state.settings.todoItemsColor || soft;

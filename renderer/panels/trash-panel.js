@@ -24,7 +24,7 @@ function deleteNote(id) {
   closePops();
   save();
   renderAll();
-  toast(t('toast_removed'));
+  showRemovalToast([n]);
 }
 
 function purgeTrash() {
@@ -39,13 +39,33 @@ function purgeTrash() {
   }
 }
 
+function showRemovalToast(notes, message = t('toast_removed')) {
+  // 仅恢复本次实际删除的对象，期间的新编辑、其他删除和撤销不受影响。
+  const targets = new Set(notes);
+  toast(message, { label: t('undo'), run: () => restoreTrashEntries(entry => targets.has(entry.note)) });
+}
+
 function restoreTrashItem(id) {
-  const idx = state.trash.findIndex((t) => t.note.id === id);
-  if (idx < 0) return;
+  restoreTrashEntries(entry => entry.note.id === id);
+}
+
+function restoreTrashEntries(matches) {
+  if (dataReadonly) return;
+  const taken = new Set(state.notes.map(note => note.id));
+  const restored = [];
+  const remaining = state.trash.filter(entry => {
+    if (!matches(entry) || taken.has(entry.note.id)) return true;
+    taken.add(entry.note.id);
+    restored.push(entry.note);
+    return false;
+  });
+  if (!restored.length) return;
   pushUndo();
-  const { note } = state.trash[idx];
-  state.trash.splice(idx, 1);
-  state.notes.push(note);
+  state.trash = remaining;
+  for (const note of restored) {
+    note.desktopPin = false;
+    state.notes.push(note);
+  }
   ensureOrder();
   save();
   renderAll();
@@ -96,5 +116,5 @@ function renderTrashPanel() {
   });
 }
 
-  return { purgeTrash, restoreTrashItem, deleteTrashItem, emptyTrash, renderTrashPanel, deleteNote };
+  return { showRemovalToast, purgeTrash, restoreTrashItem, deleteTrashItem, emptyTrash, renderTrashPanel, deleteNote };
 }));

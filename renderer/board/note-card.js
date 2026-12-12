@@ -179,6 +179,7 @@ function buildMemoEl(n) {
 }
 
 function refreshBoardCards(board, visible) {
+  board.classList.toggle('large-board', visible.length >= 200);
   const visibleIds = new Set(visible.map((n) => n.id));
   for (const [id, el] of boardEls) {
     if (!visibleIds.has(id)) { el.remove(); boardEls.delete(id); }
@@ -186,12 +187,13 @@ function refreshBoardCards(board, visible) {
   getSortedNotes(visible).forEach((n) => {
     const existing = boardEls.get(n.id);
     const snap = noteFingerprint(n);
-    if (existing && existing.__snap === snap && (!n.gadget || existing.__gadgetNote === n)) {
+    if (existing && existing.__snap === snap && existing.__boundNote === n) {
       if (!n.gadget) cardSearchView.refreshCardSearch(existing, n);
       return;
     }
     const el = buildNoteEl(n);
     el.__snap = snap;
+    el.__boundNote = n;
     if (existing) existing.replaceWith(el); else board.appendChild(el);
     boardEls.set(n.id, el);
   });
