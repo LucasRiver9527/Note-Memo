@@ -310,7 +310,7 @@ test('画布对齐辅助线：吸附、Alt 自由拖动以及缩放和多选', a
 
 test('独立便签保存过期快照时保留主窗已保存和待保存的布局字段', async () => {
   const seed = searchViewSeed();
-  seed.notes[0].desktopPin = true;
+  Object.assign(seed.notes[0], { type: 'note', items: [], desktopPin: true });
   const ctx = await openApp({ seed });
   try {
     const detachedPage = () => ctx.electronApp.windows().find((page) => page.url().includes('note.html'));
@@ -327,10 +327,8 @@ test('独立便签保存过期快照时保留主窗已保存和待保存的布�
       window.api.captureDraft({ settings: state.settings, groups: state.groups, notes: state.notes, trash: state.trash });
       return saved;
     })).toBe(true);
-    expect(await detached.evaluate(() => {
-      note.content = '独立窗口最后正文';
-      return saveNow();
-    })).toBe(true);
+    await detached.locator('#dnText').fill('独立窗口最后正文');
+    expect(await detached.evaluate(() => saveNow())).toBe(true);
 
     const disk = JSON.parse(await fs.readFile(path.join(ctx.userDataDir, 'notes-data.json'), 'utf8'));
     expect(disk.notes.find((item) => item.id === 'home')).toMatchObject({

@@ -36,6 +36,16 @@ test('往返：加粗 **text**', () => {
   assert.strictEqual(roundTrip('前**粗**后'), '前**粗**后');
 });
 
+test('往返：高亮与加粗的两种嵌套顺序保留样式，正文仍然转义', () => {
+  for (const text of ['==**重要**==', '**==重要==**', '==普通**重点**文字==', '**左==中==右**']) {
+    const el = doc.createElement('div');
+    el.innerHTML = renderRichContent(text, {});
+    assert.ok(el.querySelector('b span[style*="--hl-color"], span[style*="--hl-color"] b'));
+    assert.strictEqual(readRichContent(el), text);
+  }
+  assert.ok(!renderRichContent('==**<img src=x>**==', {}).includes('<img'));
+});
+
 test('往返：高亮 ==text==', () => {
   assert.strictEqual(roundTrip('前==亮==后'), '前==亮==后');
 });

@@ -40,13 +40,14 @@ function mountWorkspaceView(mode, views) {
   for (const [name, element] of Object.entries(views)) {
     element.classList.toggle('hidden', name !== mode);
   }
+  if (lastRenderView === 'doc' && mode !== 'doc') DocTools.dispose();
   if (lastRenderView === mode) return;
   for (const element of Object.values(views)) element.replaceChildren();
   boardEls.clear();
   lastRenderView = mode;
 }
 
-function refreshWorkspaceContent(mode, views, visible, query, detailOpen) {
+function refreshWorkspaceContent(mode, views, visible, query, detailOpen, animateCards) {
   if (mode === 'todo') return renderTodoView(visible, query);
   if (mode === 'memo') {
     views.memo.classList.toggle('large-list', visible.length >= 200);
@@ -59,12 +60,12 @@ function refreshWorkspaceContent(mode, views, visible, query, detailOpen) {
     }
     renderDocView(visible);
   } else {
-    refreshBoardCards(views.board, visible);
+    refreshBoardCards(views.board, visible, animateCards);
   }
   return visible.length;
 }
 
-function renderAll() {
+function renderAll(motion) {
   deselectTable();
   if (docPickerReturn && !state.notes.some((note) => note.id === docNoteId)) {
     returnFromNoteDetail();
@@ -79,7 +80,7 @@ function renderAll() {
   const visitingLink = syncLinkReturn(mode);
   const restorePosition = workspaceMemory?.prepare(state.settings, filter, mode, docNoteId, visitingLink);
   mountWorkspaceView(Object.hasOwn(views, mode) ? mode : 'board', views);
-  const resultCount = refreshWorkspaceContent(mode, views, visible, query, detailOpen);
+  const resultCount = refreshWorkspaceContent(mode, views, visible, query, detailOpen, motion === 'cards');
 
   const empty = !state.notes.some(note => mode === 'board' || !note.gadget);
   const hasFilter = !!query || !!filter.archive || filter.group !== 'all' ||

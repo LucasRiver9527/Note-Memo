@@ -32,7 +32,7 @@ function toggleGroupCollapse(gid) {
   }
   save();
   renderGroupChips();
-  renderAll();
+  renderAll('cards');
 }
 
 // 快照当前所有便签的布局：同时记录「全部」作用域(positionAll)与分组作用域(x,y)，保证任意视图下取消折叠都能还原。

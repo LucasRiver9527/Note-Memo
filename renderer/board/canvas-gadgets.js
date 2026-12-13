@@ -59,7 +59,7 @@
   function buildCanvasGadget(card, note, tools, groupName, groupColor) {
     const kind = note.gadget.kind;
     card.classList.add('canvas-gadget', 'gadget-' + kind);
-    card.innerHTML = '<div class="note-head"><span class="note-grip" aria-hidden="true">⠿</span>' +
+    card.innerHTML = '<div class="note-head"><span class="note-grip" aria-hidden="true"></span>' +
       icon(kind === 'timer' ? 'clock' : 'calendar') + '<span class="gadget-title"></span>' +
       '<div class="note-tools compact-tools">' + tools + '</div></div><div class="gadget-body"></div>' +
       '<div class="note-foot"><span class="group-tag"><span class="dot"></span><span class="note-foot-label">' +
@@ -245,8 +245,8 @@
     const weekdayFormat = new Intl.DateTimeFormat(locale, { weekday: 'short' });
     const dayFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'full' });
     const shortDate = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
-    body.innerHTML = '<div class="gadget-calendar-nav"><button type="button" class="ct-btn gadget-prev">‹</button>' +
-      '<span class="gadget-month"></span><button type="button" class="ct-btn gadget-next">›</button></div>' +
+    body.innerHTML = '<div class="gadget-calendar-nav"><button type="button" class="ct-btn gadget-prev">' + icon('cm-chevron') + '</button>' +
+      '<span class="gadget-month"></span><button type="button" class="ct-btn gadget-next">' + icon('cm-chevron') + '</button></div>' +
       '<div class="gadget-weekdays" aria-hidden="true"></div><div class="gadget-days"></div>' +
       '<div class="gadget-day-panel"><div class="gadget-day-header"><span class="gadget-day-date"></span>' +
       '<button type="button" class="ct-btn gadget-day-mark" aria-pressed="false">' + icon('flag') + '</button></div>' +

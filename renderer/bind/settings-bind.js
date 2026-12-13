@@ -231,11 +231,14 @@ function bindSettings() {
     if (r.ok) toast(t('toast_exported') + r.path);
     else if (!r.canceled) toast(t('toast_export_fail') + r.error);
   };
+  $('#btnNoteHistory').onclick = () => openNoteHistory();
   $('#btnCleanupMedia').onclick = async () => {
     const ok = await confirmModal(t('confirm_cleanup_title'), t('confirm_cleanup_msg'));
     if (!ok) return;
     const r = await window.api.cleanupOrphanMedia();
     if (r.ok) toast(t('toast_cleanup_ok').replace('{n}', r.freedCount).replace('{m}', (r.freedBytes / 1024 / 1024).toFixed(1)));
+    else if (r.error === 'backup-unreadable' || r.error === 'history-unreadable') toast(t('cleanup_unverified'));
+    else if (r.error === 'draft-pending') toast(t('cleanup_draft_pending'));
     else toast(t('toast_cleanup_fail') + (r.error || ''));
   };
   async function applyBackup(data, fullBackupToken) {

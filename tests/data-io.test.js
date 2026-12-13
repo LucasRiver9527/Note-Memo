@@ -559,6 +559,30 @@ test('损坏后写入成功时 .bak 不会被损坏内容污染，仍可二次�
   });
 });
 
+test('async replace retries only transient rename errors without rotating the backup twice', async () => {
+  const { atomicReplaceAsync } = require('../data-io');
+  for (const [errors, expected, attempts] of [
+    [['EPERM', 'EBUSY', 'EACCES'], true, 4],
+    [['EPERM', 'EPERM', 'EPERM', 'EPERM'], false, 4],
+    [['ENOSPC'], false, 1]
+  ]) {
+    const calls = [];
+    const io = {
+      async writeFile(tmp) { calls.push('write'); this.tmp = tmp; },
+      async rename(tmp, dest) {
+        assert.equal(tmp, this.tmp);
+        assert.equal(dest, 'target');
+        calls.push('rename');
+        const code = errors.shift();
+        if (code) throw Object.assign(new Error(code), { code });
+      },
+      async unlink(tmp) { assert.equal(tmp, this.tmp); calls.push('cleanup'); }
+    };
+    assert.equal(await atomicReplaceAsync('target', 'new', io, async () => calls.push('backup')), expected);
+    assert.deepEqual(calls, ['write', 'backup', ...Array(attempts).fill('rename'), ...(expected ? [] : ['cleanup'])]);
+  }
+});
+
 test('async atomic write preserves a good backup when the previous data is corrupt', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'note-async-write-'));
   try {

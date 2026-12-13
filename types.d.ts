@@ -66,6 +66,7 @@ interface Note {
   desktopPin?: boolean;
   archived?: boolean;
   preview?: boolean;
+  contentLocked?: boolean;
   opacity?: number;
   z?: number | string;
   reminder?: Reminder | null;

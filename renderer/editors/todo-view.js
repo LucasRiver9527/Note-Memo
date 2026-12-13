@@ -138,9 +138,10 @@ function renderTodoView(visible, query) {
   html += `<div class="todo-panel-head"><h3>${t('todo_items')}</h3><span class="count">${t('todo_open_count')} ${openCount}</span></div>
     <div class="todo-add-box"><input id="todoQuickInput" type="text" placeholder="${t('add_todo_ph')}" /><button class="sp-btn" id="btnQuickAdd" style="width:auto;padding:0 18px">${t('add')}</button></div>`;
 
+  const countLabel = count => state.settings.language === 'en' ? ` (${count})` : `（${count}）`;
   const doneCount = todoEntries.length - openCount;
   const collapsible = doneCount > 0 && !query;
-  html += `<div class="todo-section items"><div class="todo-section-heading"><h4>${t('todo_all_items')}（${todoEntries.length}）</h4>`;
+  html += `<div class="todo-section items"><div class="todo-section-heading"><h4>${t('todo_all_items')}${countLabel(todoEntries.length)}</h4>`;
   if (collapsible) {
     html += `<button type="button" id="toggleCompleted" aria-expanded="${!hideCompleted}">${t(hideCompleted ? 'todo_show_done' : 'todo_hide_done').replace('{n}', doneCount)}
       <svg class="ui-icon" aria-hidden="true"><use href="#ui-chevron-down"/></svg></button>`;
@@ -154,7 +155,7 @@ function renderTodoView(visible, query) {
       const group = state.groups.find((g) => g.id === note.groupId);
       if (collapsible && hideCompleted && item.done) return;
       html += `<div class="todo-line ${item.done ? 'done' : ''}" data-note="${escapeHtml(note.id)}" data-item="${escapeHtml(item.id)}">
-        <input type="checkbox" aria-label="${escapeHtml(item.text || t('empty_item'))}" ${item.done ? 'checked' : ''} />
+        <input type="checkbox" ${note.contentLocked ? 'disabled ' : ''}aria-label="${escapeHtml(item.text || t('empty_item'))}" ${item.done ? 'checked' : ''} />
         <div class="tl-body">
           <div class="tl-text">${escapeHtml(item.text || t('empty_item'))}</div>
           <div class="tl-meta">
@@ -163,13 +164,13 @@ function renderTodoView(visible, query) {
           </div>
         </div>
         ${taskTime(note)}
-        <div class="tl-actions">${taskAction('tl-edit', 'pen', 'todo_edit_item')}${taskAction('tl-del', 'close', 'delete_todo')}</div>
+        <div class="tl-actions">${note.contentLocked ? `<button class="tl-unlock" title="${t('unlock_content')}" aria-label="${t('unlock_content')}"><svg class="ui-icon" aria-hidden="true"><use href="#ui-lock"/></svg></button>` : taskAction('tl-edit', 'pen', 'todo_edit_item') + taskAction('tl-del', 'close', 'delete_todo')}</div>
       </div>`;
     });
   }
   html += '</div>';
 
-  html += `<div class="todo-section remind${remindEntries.length ? '' : ' no-reminders'}"><h4>${t('time_todos')}（${remindEntries.length}）</h4>`;
+  html += `<div class="todo-section remind${remindEntries.length ? '' : ' no-reminders'}"><h4>${t('time_todos')}${countLabel(remindEntries.length)}</h4>`;
   if (remindEntries.length === 0) {
     html += `<div class="todo-empty">${escapeHtml(t('no_reminders')).replace('{icon}', '<svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-clock"/></svg>')}</div>`;
   } else {
@@ -220,10 +221,15 @@ function wireTodoView() {
   $$('#todoList .todo-line').forEach((line) => {
     const noteId = line.dataset.note;
     const cb = $('input[type=checkbox]', line);
-    if (cb) {
+    const unlock = $('.tl-unlock', line);
+    if (unlock) unlock.onclick = () => {
+      const note = state.notes.find(item => item.id === noteId);
+      if (note?.contentLocked) toggleContentLock(note);
+    };
+    if (cb && !cb.disabled) {
       cb.addEventListener('change', () => {
         const n = state.notes.find((x) => x.id === noteId);
-        if (!n) return;
+        if (!n || n.contentLocked) return;
         const item = (n.items || []).find((i) => i.id === line.dataset.item);
         if (item) { pushUndo(); item.done = cb.checked; n.updatedAt = Date.now(); save(); }
         renderAll();
@@ -236,7 +242,7 @@ function wireTodoView() {
       if (!item) return;
       const original = item.text;
       const text = (await promptModal(t('todo_edit_item'), '', original))?.trim();
-      if (!text || text === original || item.text !== original || !state.notes.includes(n) || !n.items.includes(item)) return;
+      if (n.contentLocked || !text || text === original || item.text !== original || !state.notes.includes(n) || !n.items.includes(item)) return;
       pushUndo();
       item.text = text;
       n.updatedAt = Date.now();
@@ -255,7 +261,7 @@ function wireTodoView() {
       } else {
         del.onclick = () => {
           const n = state.notes.find((x) => x.id === noteId);
-          if (n) { pushUndo(); n.items = (n.items || []).filter((i) => i.id !== line.dataset.item); n.updatedAt = Date.now(); save(); renderAll(); }
+          if (n && !n.contentLocked) { pushUndo(); n.items = (n.items || []).filter((i) => i.id !== line.dataset.item); n.updatedAt = Date.now(); save(); renderAll(); }
         };
       }
     }
@@ -279,7 +285,7 @@ function openNoteById(id) {
   setViewMode('board');
   const el = boardEls.get(id);
   if (el) {
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'center' });
     bringToFront(el);
     const target = $('.note-title', el) || $('.note-content', el);
     if (target) target.focus();

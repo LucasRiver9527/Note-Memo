@@ -23,7 +23,6 @@ body.glass #note {
   padding: 8px 8px 4px 10px;
   -webkit-app-region: drag;
 }
-.dn-grip { color: inherit; opacity: 0.4; font-size: 12px; letter-spacing: -2px; flex-shrink: 0; }
 .dn-title {
   flex: 1; min-width: 0; font-weight: 700; font-size: var(--font-size, 14px);
   background: transparent; border: none; outline: none; color: inherit; font-family: inherit; user-select: text;
@@ -41,6 +40,13 @@ body.glass #note {
   width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6;
   stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
 }
+#dnLock { background: transparent; }
+#note:not(.content-locked) #dnLock:not(:focus-visible) { opacity: 0; }
+#note:not(.content-locked):hover #dnLock:not(:focus-visible) { opacity: .7; }
+#dnLock:hover { background: rgba(127,127,127,.22); }
+.content-locked .dn-title { -webkit-app-region: no-drag; }
+.content-locked :is(.img-del, .img-resize) { display: none; }
+.dn-btn:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 .dn-btn:hover { background: rgba(127,127,127,0.45); }
 
 .dn-body { flex: 1; padding: 4px 12px 12px; user-select: text; overflow-y: auto; letter-spacing: var(--font-letter-spacing, 0); }
@@ -57,28 +63,6 @@ body.glass #note {
   cursor: pointer; word-break: break-all;
 }
 .dn-content .note-align { white-space: pre-wrap; }
-
-.todo-list { list-style: none; }
-.todo-item { display: flex; align-items: flex-start; gap: 8px; padding: 3px 0; }
-.todo-item input[type="checkbox"] {
-  appearance: none; -webkit-appearance: none;
-  width: 16px; height: 16px; flex: 0 0 16px; margin-top: 2px;
-  border: 2px solid rgba(127,127,127,0.6); border-radius: 5px; cursor: pointer; position: relative;
-}
-.todo-item input[type="checkbox"]:checked { background: var(--accent, #6c5ce7); border-color: var(--accent, #6c5ce7); }
-.todo-item input[type="checkbox"]:checked::after { content: "✓"; position: absolute; left: 1px; top: -3px; color: #fff; font-size: 11px; font-weight: 700; }
-.todo-item .todo-text {
-  flex: 1; background: transparent; border: none; outline: none; color: inherit; font-family: inherit;
-  font-size: var(--note-font-size, var(--font-size, 14px)); line-height: 1.45; border-bottom: 1px solid transparent; user-select: text;
-}
-.todo-item.done .todo-text { text-decoration: line-through; opacity: 0.5; }
-.todo-item .todo-del { background: transparent; border: none; cursor: pointer; color: inherit; font-size: 13px; opacity: 0.55; }
-.todo-item:hover .todo-del { opacity: 1; }
-.todo-add {
-  background: transparent; border: none; cursor: pointer; color: inherit; opacity: 0.65;
-  font-size: 12.5px; padding: 4px 0 2px 24px; font-family: inherit;
-}
-.todo-add:hover { opacity: 1; }
 
 .note-images { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
 .note-img-item { position: relative; display: inline-block; align-self: flex-start; max-width: 100%; cursor: pointer; outline: none; }
@@ -110,7 +94,7 @@ body.glass #note {
 .file-link:hover { background: rgba(127,127,127,0.3); }
 
 /* markdown */
-.dn-content mark.hl { background: var(--hl-color, #fff59d); color: var(--hl-fg, #2d2f38); border-radius: 3px; padding: 0 2px; }
+.dn-content span[style*="--hl-color"] { color: var(--hl-fg, #2d2f38); border-radius: 3px; padding: 0 2px; }
 .dn-content b, .dn-content strong { font-weight: 700; }
 
 /* 右键菜单 */
@@ -179,5 +163,6 @@ body.glass #note {
 }
 .save-warning button:hover { background: #f6d389; }
 #noteSaveWarning { flex: none; }
+#noteImageWarning { text-wrap: balance; }
 
 .note-table-block.tbl-column-edge .note-table td { cursor: col-resize; }

@@ -130,41 +130,76 @@ function showNoteContextMenu(e, n) {
     return button;
   };
   const addSep = () => {
+    if (pop.lastElementChild?.classList.contains('cm-separator')) return;
     const separator = document.createElement('div');
     separator.className = 'cm-separator';
     pop.appendChild(separator);
   };
 
-  // 定位：把菜单夹在可视区内。展开二级或切换模式后高度会变，需重复调用。
+  // 在精简菜单旁预留一列，靠近右边缘时改向左展开。
   const positionMenu = () => {
-    const x = Math.max(8, Math.min(anchorX, window.innerWidth - pop.offsetWidth - 8));
+    const width = pop.offsetWidth;
+    let x = Math.max(8, Math.min(anchorX, window.innerWidth - width - 8));
     const y = Math.max(8, Math.min(anchorY, window.innerHeight - pop.offsetHeight - 8));
+    if (pop.classList.contains('cm-compact')) {
+      const left = window.innerWidth - x - width < width + 14 && x >= (window.innerWidth - width) / 2;
+      pop.classList.toggle('cm-left', left);
+      x = left ? Math.max(x, width + 14) : Math.min(x, window.innerWidth - 2 * width - 14);
+    }
     pop.style.left = x + 'px';
     pop.style.top = y + 'px';
   };
 
-  // 二级子菜单（原地展开/收起，不关闭菜单、不影响已捕获的选区）
-  // 返回 { wrap, childHost }：childHost 里放子项，展开时才可见
-  const addSubmenu = (icon, label, expanded) => {
-    const wrap = document.createElement('div');
+  const addSubmenu = (icon, label) => {
     const btn = document.createElement('button');
-    btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    btn.setAttribute('aria-expanded', 'false');
     btn.className = 'cm-row cm-disclosure';
     btn.innerHTML = row(icon, label, menuIcon('cm-chevron'));
-    const childHost = document.createElement('div');
-    childHost.className = 'cm-submenu';
-    childHost.style.display = expanded ? 'block' : 'none';
-    btn.onclick = (ev) => {
-      ev.stopPropagation();                       // 不冒泡到「点空白关闭菜单」
-      const nowOpen = childHost.style.display === 'none';
-      childHost.style.display = nowOpen ? 'block' : 'none';
-      btn.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
-      positionMenu();                             // 展开后高度变了，重新夹到可视区
+    const panel = document.createElement('div');
+    panel.className = 'cm-submenu';
+    panel.popover = 'manual';
+    panel.addEventListener('beforetoggle', event => {
+      btn.setAttribute('aria-expanded', String(event.newState === 'open'));
+    });
+    btn.onclick = event => {
+      event.stopPropagation();
+      const previous = pop.querySelector('.cm-submenu:popover-open');
+      previous?.hidePopover();
+      if (previous === panel) return;
+      panel.style.width = pop.offsetWidth + 'px';
+      panel.showPopover();
+      const x = pop.offsetLeft + (pop.classList.contains('cm-left') ? -pop.offsetWidth - 6 : pop.offsetWidth + 6);
+      const y = btn.getBoundingClientRect().top - 6;
+      panel.style.left = x + 'px';
+      panel.style.top = Math.max(8, Math.min(y, window.innerHeight - panel.offsetHeight - 8)) + 'px';
+      if (event.detail === 0) panel.querySelector('button')?.focus();
     };
-    wrap.appendChild(btn);
-    wrap.appendChild(childHost);
-    pop.appendChild(wrap);
-    return { wrap, childHost, btn };
+    const openKey = () => pop.classList.contains('cm-left') ? 'ArrowLeft' : 'ArrowRight';
+    btn.onkeydown = event => {
+      if (event.key !== openKey()) return;
+      event.preventDefault();
+      if (panel.matches(':popover-open')) panel.querySelector('button')?.focus();
+      else btn.click();
+    };
+    panel.onkeydown = event => {
+      const backKey = openKey() === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
+      if (event.key !== 'Escape' && event.key !== backKey) return;
+      event.stopPropagation();
+      event.preventDefault();
+      panel.hidePopover();
+      btn.focus({ preventScroll: true });
+    };
+    pop.append(btn, panel);
+    return panel;
+  };
+
+  pop.onkeydown = event => {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    event.preventDefault();
+    const panel = pop.querySelector('.cm-submenu:popover-open');
+    if (panel) panel.hidePopover();
+    else closePops();
   };
 
   // 高亮色板行（可放一级或收进二级）
@@ -174,7 +209,7 @@ function showNoteContextMenu(e, n) {
     hlLabel.textContent = t('highlight_color');
     host.appendChild(hlLabel);
     const hlRow = document.createElement('div');
-    hlRow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;padding:4px 10px 8px;';
+    hlRow.className = 'cm-palette';
     HIGHLIGHT_COLORS.forEach((c) => {
       const s = document.createElement('button');
       s.className = 'swatch' + (highlightColor() === c ? ' active' : '');
@@ -190,7 +225,11 @@ function showNoteContextMenu(e, n) {
     hlCustom.style.cssText = 'width:26px;height:26px;border:1px solid var(--border);border-radius:7px;background:transparent;cursor:pointer;padding:0;';
     hlCustom.oninput = (e) => setHighlightColor(e.target.value);
     hlCustom.onclick = (e) => e.stopPropagation();
-    hlRow.appendChild(hlCustom);
+    if (host === pop) hlRow.appendChild(hlCustom);
+    else {
+      hlLabel.className = 'cm-palette-label';
+      hlLabel.appendChild(hlCustom);
+    }
     host.appendChild(hlRow);
   };
 
@@ -329,9 +368,10 @@ function showNoteContextMenu(e, n) {
   const buildMenu = (mode) => {
     const compact = mode !== 'full';
     pop.innerHTML = '';
+    pop.classList.toggle('cm-compact', compact);
     state.settings.ctxMenuMode = compact ? 'compact' : 'full';
 
-    // 顶部开关：切换即时生效
+    // 模式开关：切换即时生效
     const sw = document.createElement('button');
     sw.setAttribute('role', 'switch');
     sw.setAttribute('aria-checked', compact ? 'false' : 'true');
@@ -348,39 +388,55 @@ function showNoteContextMenu(e, n) {
     pop.appendChild(sw);
     addSep();
 
+    // 精简模式优先显示编辑快捷栏，完整模式仍在导出操作之后逐项排列。
+    const clipboard = compact ? document.createElement('div') : pop;
+    if (compact) {
+      clipboard.className = 'cm-clipboard';
+      pop.appendChild(clipboard);
+      addSep();
+    }
+
     // —— 文本编辑：两种模式都在一级（绝对高频，且带原生/全局快捷键） ——
+    addItem(n.contentLocked ? 'unlock' : 'lock', t(n.contentLocked ? 'unlock_content' : 'lock_content'), () => toggleContentLock(n));
+    if (!n.gadget) addItem('history', t('history_title'), () => openNoteHistory(n.id));
     addItem('cm-export', t('export_markdown'), fnExportMd);
     addSep();
-    addItem('cm-copy', t('copy'), fnCopy, false, 'Ctrl+C');
-    addItem('cm-cut', t('cut'), fnCut, false, 'Ctrl+X');
-    addItem('cm-paste', t('paste'), fnPaste, false, 'Ctrl+V');
-    addItem('cm-select', t('select_all'), fnSelectAll, false, 'Ctrl+A');
-    addSep();
-    const isBold = !!document.queryCommandState('bold');
-    const content = focusNoteContent(n);
-    const isHl = content ? TextEditing.selectionHasHighlight(content) : false;
-    addItem('cm-bold', isBold ? t('unbold') : t('bold'), fnBold, false, 'Ctrl+B');
-    addItem('cm-highlight', isHl ? t('unhighlight') : t('highlight'), fnHighlight, false, 'Ctrl+H');
-
-    // —— 格式：精简收进「格式 ▸」，完整平铺 ——
-    const fmtHost = compact ? addSubmenu('settings', t('ctx_menu_format'), false).childHost : pop;
-    addItem('cm-align-left', t('align_left'), () => alignNote('justifyLeft'), false, 'Ctrl+L', fmtHost);
-    addItem('cm-align-center', t('align_center'), () => alignNote('justifyCenter'), false, 'Ctrl+E', fmtHost);
-    addItem('cm-align-right', t('align_right'), () => alignNote('justifyRight'), false, 'Ctrl+R', fmtHost);
-    addHighlightRow(fmtHost);
-    addSep();
+    const editAction = (icon, label, action, shortcut) => {
+      const button = addItem(icon, t(label), action, false, compact ? null : shortcut, clipboard);
+      if (compact) button.title = t(label) + ' (' + shortcut + ')';
+    };
+    editAction('cm-copy', 'copy', fnCopy, 'Ctrl+C');
+    if (!n.contentLocked) {
+      editAction('cm-cut', 'cut', fnCut, 'Ctrl+X');
+      editAction('cm-paste', 'paste', fnPaste, 'Ctrl+V');
+    }
+    editAction('cm-select', 'select_all', fnSelectAll, 'Ctrl+A');
+    if (!compact) addSep();
+    if (!n.contentLocked) {
+      const isBold = !!document.queryCommandState('bold');
+      const content = focusNoteContent(n);
+      const isHl = content ? TextEditing.selectionHasHighlight(content) : false;
+      const fmtHost = compact ? addSubmenu('settings', t('ctx_menu_format')) : pop;
+      addItem('cm-bold', isBold ? t('unbold') : t('bold'), fnBold, false, 'Ctrl+B', fmtHost);
+      addItem('cm-highlight', isHl ? t('unhighlight') : t('highlight'), fnHighlight, false, 'Ctrl+H', fmtHost);
+      addItem('cm-align-left', t('align_left'), () => alignNote('justifyLeft'), false, 'Ctrl+L', fmtHost);
+      addItem('cm-align-center', t('align_center'), () => alignNote('justifyCenter'), false, 'Ctrl+E', fmtHost);
+      addItem('cm-align-right', t('align_right'), () => alignNote('justifyRight'), false, 'Ctrl+R', fmtHost);
+      addHighlightRow(fmtHost);
+      if (!compact) addSep();
+    }
 
     // —— 便签操作：精简收进「便签 ▸」，完整平铺 ——
-    const noteHost = compact ? addSubmenu('doc', t('ctx_menu_note'), false).childHost : pop;
-    addItem('cm-table', t('insert_table'), fnTable, false, null, noteHost);
-    addItem('image', t('insert_image'), fnImage, false, null, noteHost);
+    const noteHost = compact ? addSubmenu('doc', t('ctx_menu_note')) : pop;
+    if (!n.contentLocked) addItem('cm-table', t('insert_table'), fnTable, false, null, noteHost);
+    if (!n.contentLocked) addItem('image', t('insert_image'), fnImage, false, null, noteHost);
     addItem('raise', n.pinned ? t('unpin_note') : t('pin'), fnPin, false, null, noteHost);
-    addItem('todo', t('todo_mode'), fnTodo, false, null, noteHost);
+    if (!n.contentLocked) addItem('todo', t('todo_mode'), fnTodo, false, null, noteHost);
     addItem('folder', n.groupId ? t('remove_from_group') : t('add_to_group'), fnGroup, false, null, noteHost);
     addItem('pin', t('desktop'), fnDesktop, false, null, noteHost);
     addItem('clock', t('todo_remind'), fnRemind, false, null, noteHost);
     addItem('color', t('color'), fnColor, false, null, noteHost);
-    if (n.type !== 'todo') addItem('eye', t(n.preview ? 'note_preview_off' : 'note_preview'), fnPreview, false, null, noteHost);
+    if (!n.contentLocked && n.type !== 'todo') addItem('eye', t(n.preview ? 'note_preview_off' : 'note_preview'), fnPreview, false, null, noteHost);
     addItem('archive', t(n.archived ? 'note_unarchive' : 'note_archive'), fnArchive, false, null, noteHost);
     addSep();
 
@@ -471,7 +527,7 @@ function openColorPop(el, n, atX, atY) {
 
   TEXT_COLORS.forEach((c) => {
     addSwatch(c, (n.textColor || state.settings.noteTextColor) === c, () => {
-      if (selRange && selText && selNoteId === n.id) {
+      if (!n.contentLocked && selRange && selText && selNoteId === n.id) {
         applyInlineColor(n, selRange, c);
       } else {
         n.textColor = c;

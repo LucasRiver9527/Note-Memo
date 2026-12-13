@@ -41,6 +41,7 @@ function applyTheme() {
   root.style.setProperty('--fg', fg);
   root.style.setProperty('--fg-dim', fgDim);
   root.style.setProperty('--accent', accent);
+  root.style.setProperty('--accent-ink', NoteLogic.accentInk(accent));
   root.style.setProperty('--accent-soft', hexToRgba(accent, light ? 0.14 : 0.2));
   const hl = s.highlightColor || '#fff59d';
   root.style.setProperty('--hl-color', hl);
@@ -471,20 +472,13 @@ function renderFontList() {
   if (!wrap) return;
   wrap.innerHTML = '';
   const fonts = state.settings.customFonts || [];
-  if (fonts.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'trash-empty';
-    empty.textContent = t('custom_fonts_hint');
-    wrap.appendChild(empty);
-    return;
-  }
   fonts.forEach((f) => {
     const el = document.createElement('div');
     el.className = 'font-item';
     el.innerHTML = `
       <span class="font-name" style="font-family:'${f.family}',sans-serif">${escapeHtml(f.name)}</span>
       <span class="font-builtin"></span>
-      <button class="del" data-i18n="delete">删除</button>`;
+      <button class="del" data-i18n="delete">${escapeHtml(t('delete'))}</button>`;
     $('.del', el).onclick = () => deleteCustomFont(f.id);
     wrap.appendChild(el);
   });
@@ -558,8 +552,9 @@ function renderGroupChips() {
   recent.forEach((g) => {
     const chip = document.createElement('button');
     chip.className = 'chip' + (!filter.archive && filter.group === g.id ? ' active' : '');
-    chip.innerHTML = `<span class="dot" style="background:${sanitizeCss(g.color) || 'transparent'}"></span><span class="workspace-group-name">${escapeHtml(g.name)}</span>${isGroupCollapsed(g.id) ? '<span class="chip-collapsed">▸</span>' : ''}`;
+    chip.innerHTML = `<span class="dot" style="background:${sanitizeCss(g.color) || 'transparent'}"></span><span class="workspace-group-name">${escapeHtml(g.name)}</span>${isGroupCollapsed(g.id) ? '<svg class="ui-icon chip-collapsed" aria-hidden="true"><use href="#ui-cm-chevron"/></svg>' : ''}`;
     chip.setAttribute('aria-pressed', String(!filter.archive && filter.group === g.id));
+    if (isGroupCollapsed(g.id)) chip.setAttribute('aria-label', g.name + ' · ' + t('group_collapsed'));
     chip.title = t('left_click_filter');
     chip.onclick = () => setFilter('group', g.id);
     chip.addEventListener('contextmenu', (e) => {

@@ -268,12 +268,18 @@ test('异步存档等待落盘并按顺序合并多窗编辑，失败后可以�
       const rename = fs.rename;
       const file = require('node:path').join(app.getPath('userData'), 'notes-data.json');
       globalThis.__resumeSave = null;
+      const busy = () => Object.assign(new Error('injected rename failure'), { code: 'EBUSY' });
       fs.rename = (tmp, dest) => {
         if (dest !== file) return rename(tmp, dest);
-        fs.rename = rename;
+        // 持续占用本次写入的临时文件，覆盖自动重试耗尽后保留草稿的路径。
+        fs.rename = fail ? (src, target) => {
+          if (src === tmp && target === file) return Promise.reject(busy());
+          if (target === file) fs.rename = rename;
+          return rename(src, target);
+        } : rename;
         return new Promise((resolve, reject) => {
           globalThis.__resumeSave = () => fail
-            ? reject(Object.assign(new Error('injected rename failure'), { code: 'EBUSY' }))
+            ? reject(busy())
             : rename(tmp, dest).then(resolve, reject);
         });
       };
@@ -343,3 +349,68 @@ test('1.3.5 多窗刷盘只写未提交的编辑，不重复写入干净和已�
     expect(titles).toEqual(['clean', '已提交', '关窗前编辑']);
   } finally { await closeApp(ctx); }
 });
+
+test('多窗关闭复用在途写入，等待后窗时再次编辑首窗也会落盘', () => closeDuringEdits(false));
+test('多窗补写时后窗又有编辑，保留窗口并允许再次关闭', () => closeDuringEdits(true));
+
+async function closeDuringEdits(editAgain) {
+  const ctx = await openApp({ seed: {
+    settings: { lastSeenVersion: EXPECTED_VERSION }, groups: [], trash: [],
+    notes: ['front', 'back'].map(id => ({ id, title: id }))
+  } });
+  const { electronApp, win } = ctx;
+  try {
+    for (const id of ['front', 'back']) {
+      expect(await win.evaluate(id => window.api.pinToDesktop(id), id)).toBe(true);
+    }
+    const page = id => electronApp.windows().find(w => w.url().endsWith('/note.html?id=' + id));
+    const edit = (id, title) => page(id).evaluate(value => {
+      const input = document.querySelector('#dnTitle');
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      clearTimeout(saveTimer);
+    }, title);
+    const writes = () => electronApp.evaluate(() => globalThis.writeIds);
+    await electronApp.evaluate(({ ipcMain, BrowserWindow }, editAgain) => {
+      const back = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith('id=back')).webContents;
+      const send = back.send.bind(back);
+      back.send = (channel, ...args) => {
+        if (channel === 'note:flush-request') globalThis.flushingBack = true;
+        return send(channel, ...args);
+      };
+      const update = ipcMain._invokeHandlers.get('note:update');
+      globalThis.writeIds = [];
+      const gates = {
+        back: new Promise(resolve => { globalThis.resumeBack = resolve; }),
+        front: editAgain ? new Promise(resolve => { globalThis.resumeFront = resolve; }) : Promise.resolve()
+      };
+      ipcMain.removeHandler('note:update');
+      ipcMain.handle('note:update', async (event, note, opts) => {
+        globalThis.writeIds.push(note.id);
+        await gates[note.id];
+        return update(event, note, opts);
+      });
+    }, editAgain);
+    await page('back').locator('#dnTitle').fill('后窗自动保存');
+    await expect.poll(writes).toEqual(['back']);
+    await win.evaluate(() => { window.closeResult = window.api.closeAllDetached(); });
+    await expect.poll(() => electronApp.evaluate(() => !!globalThis.flushingBack)).toBe(true);
+    // 首窗已确认过一次。暂停它的新防抖计时，确保最后一次修改靠关窗流程提交。
+    await edit('front', '首窗最后编辑');
+    await electronApp.evaluate(() => globalThis.resumeBack());
+    if (editAgain) {
+      await expect.poll(writes).toEqual(['back', 'front']);
+      await edit('back', '补写时的新内容');
+      await electronApp.evaluate(() => globalThis.resumeFront());
+      expect(await win.evaluate(() => window.closeResult)).toBe(false);
+      await expect(page('front').locator('#dnTitle')).toHaveValue('首窗最后编辑');
+      await expect(page('back').locator('#dnTitle')).toHaveValue('补写时的新内容');
+      expect(await win.evaluate(() => window.api.closeAllDetached())).toBe(true);
+    } else {
+      expect(await win.evaluate(() => window.closeResult)).toBe(true);
+    }
+    expect(await writes()).toEqual(editAgain ? ['back', 'front', 'back'] : ['back', 'front']);
+    const disk = await ux01ReadData(ctx.userDataDir);
+    expect(disk.notes.map(n => n.title)).toEqual(['首窗最后编辑', editAgain ? '补写时的新内容' : '后窗自动保存']);
+  } finally { await closeApp(ctx); }
+}

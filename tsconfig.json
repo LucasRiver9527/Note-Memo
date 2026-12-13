@@ -6,7 +6,7 @@
     "target": "ES2022",
     "module": "CommonJS",
     "moduleResolution": "node",
-    "lib": ["ES2022", "DOM"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"],
     "skipLibCheck": true,
     "strict": false,
@@ -14,6 +14,7 @@
   },
   "include": [
     "types.d.ts",
+    "renderer-globals.d.ts",
     "data-io.js",
     "backup-bundle.js",
     "note-store.js",
@@ -34,6 +35,11 @@
     "renderer/core/workspace-memory.mjs",
     "renderer/core/dom.js",
     "renderer/core/app-state.js",
+    "renderer/core/persistence.js",
+    "renderer/core/detached-save.js",
+    "renderer/editors/doc-tools.js",
+    "renderer/editors/text-editing.js",
+    "renderer/system/ipc-bridge.js",
     "renderer/core/undo-history.js"
   ]
 }

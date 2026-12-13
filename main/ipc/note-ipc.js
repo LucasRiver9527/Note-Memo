@@ -1,5 +1,6 @@
 'use strict';
 
+const { recordHistory } = require('./history-ipc.js');
 const { BrowserWindow, Menu, nativeImage } = require('electron');
 const { mergeDetachedEdits } = require('../../shared/note-merge.js');
 const { applyGadgetAction } = require('../../shared/gadget-actions.js');
@@ -90,6 +91,7 @@ function registerNoteIpc({ ipc, store, windows, reminders, desktop }) {
     data.notes[index] = savedNote;
     const ok = await writeDataAsync(data);
     if (!ok) return false;
+    await recordHistory(store, windows, { notes: [current] }, { noteHistory: data.noteHistory, notes: [savedNote] });
     clearRecovery('note', note.id, opts && opts.draftToken);
     reminders.sync(data.notes);
     if (windows.mainWindow) windows.mainWindow.webContents.send('note:changed', savedNote);
@@ -186,25 +188,30 @@ function registerNoteIpc({ ipc, store, windows, reminders, desktop }) {
     return new Promise((resolve) => {
       /** @type {import('electron').MenuItemConstructorOptions[]} */
       const template = [];
-      template.push({ label: '复制', click: () => resolve({ action: 'copy' }) });
-      template.push({ label: '粘贴', click: () => resolve({ action: 'paste' }) });
+      const en = opts.language === 'en';
+      template.push({
+        label: opts.locked ? (en ? 'Unlock content' : '解锁内容') : (en ? 'Lock content' : '锁定内容'),
+        click: () => resolve({ action: 'toggle-lock' })
+      });
+      template.push({ label: en ? 'Copy' : '复制', click: () => resolve({ action: 'copy' }) });
+      if (!opts.locked) template.push({ label: en ? 'Paste' : '粘贴', click: () => resolve({ action: 'paste' }) });
       template.push({ type: 'separator' });
       const textColors = (opts.textColors || []).map((c) => {
         const icon = colorIcon(c);
         return { label: c, icon: icon || undefined, click: () => resolve({ action: 'text-color', color: c }) };
       });
-      template.push({ label: '文字颜色', submenu: textColors });
+      if (!opts.locked) template.push({ label: en ? 'Text color' : '文字颜色', submenu: textColors });
       const noteColors = (opts.noteColors || []).map((c) => {
         const icon = colorIcon(c);
         return { label: c, icon: icon || undefined, click: () => resolve({ action: 'note-color', color: c }) };
       });
-      template.push({ label: '便签底色', submenu: noteColors });
+      template.push({ label: en ? 'Note color' : '便签底色', submenu: noteColors });
       // 透明度：预设子菜单（原生菜单不支持拖拽滑块，用预设档位调节），作用于当前便签（单张）
       template.push({ type: 'separator' });
       const curOpacity = (opts.noteOpacity != null) ? Math.round(opts.noteOpacity) : 100;
       const opacities = [100, 85, 70, 55, 40, 25];
       template.push({
-        label: '透明度',
+        label: en ? 'Opacity' : '透明度',
         submenu: opacities.map((v) => ({
           label: v + '%',
           type: 'radio',

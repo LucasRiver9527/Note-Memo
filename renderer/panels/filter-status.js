@@ -25,10 +25,6 @@
     return Object.keys(map).filter((id) => map[id]);
   }
 
-  function countTemplate(viewMode) {
-    return t(viewMode === 'todo' ? 'filter_count_todo' : 'filter_count_notes');
-  }
-
   function makeTag(kind, id, label) {
     const tag = document.createElement('span');
     tag.className = 'fs-tag' + (kind === 'archive' ? ' fs-tag-archive' : '');
@@ -107,7 +103,8 @@
     row.classList.toggle('hidden', !has);
     const headingCount = $('#workspaceCount');
     const number = $('#noteCount');
-    const template = includesWidgets ? t("gadget_result_count") : countTemplate(viewMode);
+    const countKey = includesWidgets ? 'gadget_result_count' : viewMode === 'todo' ? 'filter_count_todo' : 'filter_count_notes';
+    const template = t(resultCount === 1 ? countKey + '_one' : countKey);
     const [before, after] = template.split('{n}');
     headingCount.classList.toggle('hidden', has);
     number.textContent = String(resultCount);

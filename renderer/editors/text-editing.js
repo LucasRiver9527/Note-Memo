@@ -1,7 +1,24 @@
 /* Shared text commands for workspace and detached contenteditable editors. */
-(function (root) {
+const TextEditing = (() => {
   'use strict';
 
+  // 个别输入法在组词期间发出的快捷键没有 isComposing 标志。
+  const composing = new WeakSet();
+  document.addEventListener('compositionstart', e => composing.add(e.target), true);
+  document.addEventListener('compositionend', e => composing.delete(e.target), true);
+  document.addEventListener('blur', e => composing.delete(e.target), true);
+  // 组词期间即使应用跳过了 Ctrl+B，Chromium 仍可能自行给选区加粗。
+  document.addEventListener('beforeinput', e => {
+    if (e.target instanceof HTMLElement && e.target.isContentEditable &&
+        composing.has(e.target) && e.inputType?.startsWith('format')) e.preventDefault();
+  }, true);
+
+  /** @param {KeyboardEvent} event */
+  function isComposing(event) {
+    return event.isComposing || event.keyCode === 229 || composing.has(event.target);
+  }
+
+  /** @param {HTMLElement} editor */
   function selectionWithin(editor) {
     const selection = editor.ownerDocument.getSelection();
     if (!selection?.rangeCount) return null;
@@ -18,6 +35,12 @@
     editor.ownerDocument.getSelection()?.selectAllChildren(editor);
   }
 
+  /**
+   * @param {HTMLElement} editor
+   * @param {string} command
+   * @param {string | undefined} value
+   * @param {{range?: Range, focus: boolean, append?: boolean}} options
+   */
   function execute(editor, command, value, { range, focus, append = false }) {
     if (!editor?.isConnected || !editor.isContentEditable) return false;
     const doc = editor.ownerDocument;
@@ -43,56 +66,40 @@
     return !!text && execute(editor, 'insertText', text, { range, focus, append: focus });
   }
 
-  const highlightSelector = 'mark.hl, span[style*="background"], font[style*="background"]';
+  // 浏览器可撤销行内背景色。让一次格式命令跨过段落和只读附件，
+  // 不替换正文 HTML，也不把表格单元格的高亮算作外层正文的高亮。
+  /** @param {HTMLElement} editor @param {Range | null} range */
+  function selectedHighlights(editor, range) {
+    if (!range || range.collapsed) return [];
+    return Array.from(editor.querySelectorAll('span[style], font[style]')).filter(node => {
+      if (!(node instanceof HTMLElement)) return false;
+      const bg = node.style.backgroundColor;
+      return bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)' &&
+        node.closest('[contenteditable]') === editor && range.intersectsNode(node);
+    });
+  }
 
   function selectionHasHighlight(editor) {
-    const range = selectionWithin(editor);
-    return !!range && !range.collapsed && Array.from(editor.querySelectorAll(highlightSelector))
-      .some(mark => range.intersectsNode(mark));
+    return selectedHighlights(editor, selectionWithin(editor)).length > 0;
   }
 
   function format(editor, command, value, range) {
     return execute(editor, command, value, { range, focus: true });
   }
 
-  function clearHighlight(mark) {
-    if (mark.tagName !== 'MARK') {
-      mark.style.removeProperty('background');
-      mark.style.removeProperty('background-color');
-      if (!mark.style.cssText) mark.removeAttribute('style');
-      if (mark.hasAttributes()) return;
-    }
-    mark.replaceWith(...mark.childNodes);
-  }
-
   function toggleHighlight(editor, color) {
-    if (!editor?.isConnected || !editor.isContentEditable) return false;
+    if (!editor?.isConnected || !editor.isContentEditable || composing.has(editor)) return false;
     editor.focus();
     const range = selectionWithin(editor);
     if (!range) return false;
-    if (range.collapsed || !selectionHasHighlight(editor)) return format(editor, 'hiliteColor', color);
+    const marks = selectedHighlights(editor, range);
+    if (!marks.length) return format(editor, 'hiliteColor', color);
 
-    const marks = Array.from(editor.querySelectorAll(highlightSelector)).filter(mark => range.intersectsNode(mark));
-    const topLevel = marks.filter(mark => !marks.some(other => other !== mark && other.contains(mark)));
-    const replacement = editor.ownerDocument.createRange();
-    replacement.setStartBefore(topLevel[0]);
-    replacement.setEndAfter(topLevel.at(-1));
-
-    const contents = editor.ownerDocument.createElement('div');
-    contents.append(replacement.cloneContents());
-    // Chromium may nest sibling paragraphs when replacing a selection that
-    // spans block boundaries. Keep their original structure and live widgets.
-    const protectedContent = contents.querySelector(
-      '.inline-img, .file-link, [contenteditable="false"], div, p, ul, ol, blockquote, pre, table'
-    );
-    if (!protectedContent) {
-      contents.querySelectorAll(highlightSelector).forEach(clearHighlight);
-      return execute(editor, 'insertHTML', contents.innerHTML, { range: replacement, focus: false });
-    }
-
-    marks.forEach(clearHighlight);
-    editor.dispatchEvent(new Event('input', { bubbles: true }));
-    return true;
+    // 沿用整段取消的语义。边界取最外层，避免嵌套样式把末尾截掉。
+    const last = marks.at(-1);
+    range.setStartBefore(marks[0]);
+    range.setEndAfter(marks.find(mark => mark.contains(last)));
+    return format(editor, 'hiliteColor', 'transparent', range);
   }
 
   function insertLineBreak(editor) {
@@ -112,5 +119,6 @@
     return input.ownerDocument.execCommand('cut');
   }
 
-  root.TextEditing = { selectionWithin, selectAll, insertText, selectionHasHighlight, format, toggleHighlight, insertLineBreak, cut, cutInput };
-}(window));
+  return { isComposing, composingIn: editor => composing.has(editor), selectionWithin, selectAll, insertText, selectionHasHighlight, format, toggleHighlight, insertLineBreak, cut, cutInput };
+})();
+window.TextEditing = TextEditing;

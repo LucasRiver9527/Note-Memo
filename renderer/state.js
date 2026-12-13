@@ -151,6 +151,7 @@
       }
       n.gadget = { kind: 'calendar', entries };
     } else if (n.gadget) delete n.gadget;
+    if (n.gadget || typeof n.contentLocked !== 'boolean') delete n.contentLocked;
     if (Object.hasOwn(n, 'ink')) n.ink = normalizeInk(n.ink);
     const content = n.content || '';
     const missing = (n.images || []).filter((im) => im && content.indexOf('[[img:' + im.id + ']]') === -1);

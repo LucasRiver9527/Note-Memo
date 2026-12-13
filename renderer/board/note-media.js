@@ -13,6 +13,7 @@
   'use strict';
 
 function insertTextAtCaret(n, text) {
+  if (n.contentLocked) return;
   const contentEl = focusNoteContent(n);
   const isFocused = contentEl?.contains(document.activeElement);
   if (TextEditing.insertText(contentEl, text) ||
@@ -30,6 +31,7 @@ function insertImageMarkerAtCursor(n, imgId) {
 }
 
 function addImageToNote(n, img) {
+  if (n.contentLocked) return;
   n.images = n.images || [];
   n.images.push(img);
   insertImageMarkerAtCursor(n, img.id);
@@ -58,6 +60,7 @@ async function addNoteImageFromDataUrl(dataUrl, n) {
 }
 
 function addFileToNote(n, filePath, isDir) {
+  if (n.contentLocked) return;
   const id = uid();
   n.files = n.files || [];
   n.files.push({ id, path: filePath, isDir });

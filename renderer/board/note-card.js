@@ -24,18 +24,36 @@ function noteText(n) {
   return txt;
 }
 
+// 摘要保留一行可读文字，不能改变复制、分组建议使用的原始 noteText。
+const summarySegments = new Intl.Segmenter();
+function noteSummary(n, limit) {
+  let text = noteText(n);
+  if (n.type !== 'todo') {
+    text = text.replace(/\[\[(?:align(?:img)?:(?:left|center|right)|\/align(?:img)?)\]\]/g, '\n');
+    // 与 formatInlineText 一样只处理成对标记。URL、待办输入框中的符号按字面显示。
+    if (state.settings.markdown !== false && (text.includes('**') || text.includes('=='))) {
+      text = text.replace(/(?:https?:\/\/|www\.)[^\s<>"']+|\*\*([^*\n]+)\*\*|==([^=\n]+)==/gi, (match, bold, highlight) => {
+        if (bold) return bold.replace(/==([^=\n]+)==/g, '$1');
+        if (highlight) return highlight.replace(/\*\*([^*\n]+)\*\*/g, '$1');
+        return match;
+      });
+    }
+  }
+  text = text.replace(/\s+/g, ' ').trim();
+  if (text.length <= limit) return text;
+  // 先去掉标记再按可见字符截断，避免在长高亮或 emoji 中间切开。
+  let count = 0;
+  for (const { index } of summarySegments.segment(text)) {
+    if (count++ === limit) return text.slice(0, index) + '…';
+  }
+  return text;
+}
+
 function renderCardBody(n, isTodo) {
-  const items = n.items || [];
   let bodyHtml = '';
   if (isTodo) {
-    bodyHtml = `<ul class="todo-list">${items.map((it, idx) => `
-      <li class="todo-item ${it.done ? 'done' : ''}" data-idx="${idx}">
-        <input type="checkbox" ${it.done ? 'checked' : ''} />
-        <input class="todo-text" value="${escapeHtml(it.text)}" placeholder="${t('todo_ph')}" />
-        <button class="todo-del" title="${escapeHtml(t('delete'))}" aria-label="${escapeHtml(t('delete'))}">✕</button>
-      </li>`).join('')}</ul>
-      <button class="todo-add">${t('add_todo')}</button>`;
-  } else if (n.preview) {
+    bodyHtml = NoteLogic.checklistHtml(n.items || [], t, n.contentLocked);
+  } else if (n.preview || n.contentLocked) {
     // 预览：渲染后的富文本只读展示（不进入编辑）
     bodyHtml = `<div class="note-content note-preview" contenteditable="false" spellcheck="false">${renderRichCached(n)}</div>`;
   } else {
@@ -74,6 +92,7 @@ function noteToolHtml(id, n, isTodo) {
 
 function noteToolsHtml(n, isTodo, onBoard = false) {
   const hidden = new Set(state.settings.noteToolbarHidden || []);
+  if (n.contentLocked) ['todo', 'image', 'table', 'preview'].forEach(id => hidden.add(id));
   const compact = !!n.gadget || state.settings.noteToolbarCompact !== false;
   const render = (ids) => ids.filter((id) => !hidden.has(id)).map((id) => noteToolHtml(id, n, isTodo)).join('');
   const allTools = NOTE_TOOL_PRIMARY.concat(NOTE_TOOL_SECONDARY);
@@ -81,6 +100,10 @@ function noteToolsHtml(n, isTodo, onBoard = false) {
   const primaryTools = onBoard ? NOTE_TOOL_PRIMARY.filter((id) => id !== 'pin') : NOTE_TOOL_PRIMARY;
   const quickTools = render(compact ? primaryTools : allTools);
   return `<div class="${compact ? 'compact-quick-tools' : 'memo-full-tools'}">${quickTools}</div><button class="t-more" title="${escapeHtml(t('more'))}" aria-label="${escapeHtml(t('more'))}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-more"/></svg></button>`;
+}
+
+function lockBadge(n) {
+  return n.contentLocked ? `<button class="lock-badge" type="button" title="${t('unlock_content')}" aria-label="${t('unlock_content')}"><svg class="ui-icon" aria-hidden="true"><use href="#ui-lock"/></svg></button>` : '';
 }
 
 function buildNoteEl(n) {
@@ -120,8 +143,8 @@ function buildNoteEl(n) {
   el.innerHTML = `
     <div class="note-head">
       <div class="note-title-row">
-        <span class="note-grip">⠿</span>
-        <input class="note-title" value="${escapeHtml(n.title || '')}" placeholder="${t('note_title')}" />
+        <span class="note-grip" aria-hidden="true"></span>${lockBadge(n)}
+        <input class="note-title" ${n.contentLocked ? 'readonly ' : ''}value="${escapeHtml(n.title || '')}" placeholder="${t('note_title')}" />
       </div>
       <div class="note-tools${state.settings.noteToolbarCompact !== false ? ' compact-tools' : ''}">${noteToolsHtml(n, isTodo, true)}</div>
     </div>
@@ -161,8 +184,8 @@ function buildMemoEl(n) {
   el.innerHTML = `
     <div class="memo-content">
       <div class="memo-head">
-        <span class="memo-grip" title="${t('drag_sort')}">⠿</span>
-        <input class="note-title" value="${escapeHtml(n.title || '')}" placeholder="${t('note_title')}" />
+        <span class="memo-grip" title="${t('drag_sort')}"></span>${lockBadge(n)}
+        <input class="note-title" ${n.contentLocked ? 'readonly ' : ''}value="${escapeHtml(n.title || '')}" placeholder="${t('note_title')}" />
         <div class="memo-tools${state.settings.noteToolbarCompact !== false ? ' compact-tools' : ''}">${noteToolsHtml(n, isTodo)}</div>
       </div>
       <div class="memo-body">${bodyHtml}</div>
@@ -178,11 +201,50 @@ function buildMemoEl(n) {
   return el;
 }
 
-function refreshBoardCards(board, visible) {
+const retiringCards = new Set();
+
+function afterCardMotion(el, done) {
+  const finish = () => {
+    el.removeEventListener('animationend', finish);
+    el.removeEventListener('animationcancel', finish);
+    clearTimeout(timer);
+    done();
+  };
+  const timer = setTimeout(finish, 250); // Hidden boards may never start the animation.
+  el.addEventListener('animationend', finish);
+  el.addEventListener('animationcancel', finish);
+}
+
+// Remove interactive cards synchronously. Only their empty color silhouettes
+// fade, so quick undo cannot duplicate editors, image nodes or note IDs.
+function retireCard(board, el) {
+  const shape = document.createElement('div');
+  shape.className = 'card-retire';
+  shape.setAttribute('aria-hidden', 'true');
+  for (const prop of ['left', 'top', 'width', 'height', 'zIndex', 'backgroundColor']) {
+    shape.style[prop] = el.style[prop];
+  }
+  board.appendChild(shape);
+  retiringCards.add(shape);
+  afterCardMotion(shape, () => {
+    retiringCards.delete(shape);
+    shape.remove();
+  });
+}
+
+function refreshBoardCards(board, visible, animateCards = false) {
+  for (const shape of retiringCards) shape.remove();
+  retiringCards.clear();
+  // Bound work during bulk operations. Ordinary refreshes, typing and searches are immediate.
+  let remaining = animateCards && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 12 : 0;
   board.classList.toggle('large-board', visible.length >= 200);
   const visibleIds = new Set(visible.map((n) => n.id));
   for (const [id, el] of boardEls) {
-    if (!visibleIds.has(id)) { el.remove(); boardEls.delete(id); }
+    if (!visibleIds.has(id)) {
+      if (remaining > 0) { retireCard(board, el); remaining--; }
+      el.remove();
+      boardEls.delete(id);
+    }
   }
   getSortedNotes(visible).forEach((n) => {
     const existing = boardEls.get(n.id);
@@ -194,6 +256,11 @@ function refreshBoardCards(board, visible) {
     const el = buildNoteEl(n);
     el.__snap = snap;
     el.__boundNote = n;
+    if (!existing && remaining > 0) {
+      remaining--;
+      el.classList.add('card-appear');
+      afterCardMotion(el, () => el.classList.remove('card-appear'));
+    }
     if (existing) existing.replaceWith(el); else board.appendChild(el);
     boardEls.set(n.id, el);
   });
@@ -204,5 +271,5 @@ function refreshFoot(el, n) {
   if (date) date.textContent = formatDate(n.updatedAt || n.createdAt);
 }
 
-  return { noteText, buildNoteEl, buildMemoEl, refreshBoardCards, refreshFoot };
+  return { noteText, noteSummary, buildNoteEl, buildMemoEl, refreshBoardCards, refreshFoot };
 }));

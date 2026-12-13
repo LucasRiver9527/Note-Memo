@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { LAYOUT, gridCols, overlapsAny, nextGridPosition, arrangeShelf, arrangeCompact, initPositionAll, clampZoom, orderGroupsByRecent, rectsIntersect, suggestGroupIds } = require('../renderer/board-layout.js');
+const { LAYOUT, gridCols, overlapsAny, nextGridPosition, arrangeShelf, arrangeCompact, initPositionAll, clampZoom, fitNoteBounds, orderGroupsByRecent, rectsIntersect, suggestGroupIds } = require('../renderer/board-layout.js');
 
 test('LAYOUT 常量默认值', () => {
   assert.strictEqual(LAYOUT.margin, 20);
@@ -198,6 +198,16 @@ test('initPositionAll：只给缺 positionAll 的旧数据补位，已有 positi
 test('initPositionAll：全部已有 positionAll 时返回 false', () => {
   const notes = [{ id: 'a', x: 1, y: 1, positionAll: { x: 1, y: 1 } }];
   assert.strictEqual(initPositionAll(notes, 1440), false);
+});
+
+test('适应便签按外框而非原点计算，向下取整，无可见内容时不移动', () => {
+  assert.equal(fitNoteBounds([], 800, 600), null);
+  const rect = { x: 1800, y: 900, w: 200, h: 100 };
+  assert.deepEqual(fitNoteBounds([rect], 800, 600), { zoom: 1, x: 1500, y: 650, limited: false });
+  const fit = fitNoteBounds([rect, { x: 2800, y: 900, w: 207, h: 200 }], 800, 600);
+  assert.equal(fit.zoom, .62);
+  assert.equal(fit.limited, false);
+  assert.equal(fitNoteBounds([{ ...rect, h: 9000 }], 800, 600).limited, true);
 });
 
 test('clampZoom：只接受有限数字并收敛到 [min, max]', () => {

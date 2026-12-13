@@ -144,6 +144,7 @@ function bindBoard() {
   $('#btnZoomOut').addEventListener('click', () => zoomStep(-1));
   $('#btnZoomIn').addEventListener('click', () => zoomStep(1));
   $('#btnZoomReset').addEventListener('click', () => zoomReset());
+  $('#btnZoomFit').addEventListener('click', fitVisibleNotes);
   $('#btnZoomPan').addEventListener('click', () => { toast(t('canvas_pan_hint')); });
   const ctExpand = $('#ctExpand');
   if (ctExpand) ctExpand.addEventListener('click', () => {

@@ -258,6 +258,7 @@ function attachDocSearch(picker, sorted) {
 }
 
 function renderDocView(visible) {
+  DocTools.dispose();
   const list = $('#docList');
   if (!list) return;
   if (!docNoteId) {
@@ -273,7 +274,7 @@ function renderDocView(visible) {
         <span class="dp-icon" aria-hidden="true"><svg class="ui-icon"><use href="#ui-doc"/></svg></span>
         <div class="dp-info">
           <div class="dp-title">${escapeHtml(n.title || t('untitled'))}</div>
-          <div class="dp-sub">${escapeHtml((noteText(n) || '').slice(0, 80))}</div>
+          <div class="dp-sub">${escapeHtml(noteSummary(n, 80))}</div>
         </div>
         <span class="dp-arrow" aria-hidden="true"><svg class="ui-icon"><use href="#ui-cm-chevron"/></svg></span>
       </div>`;
@@ -292,46 +293,65 @@ function renderDocView(visible) {
   const isTodo = n.type === 'todo';
   const textColor = n.textColor || state.settings.noteTextColor || autoTextColor(n.color);
   const todoHtml = isTodo
-    ? `<ul class="todo-list" style="margin-top:12px">${(n.items || []).map((it) => `<li class="todo-item ${it.done ? 'done' : ''}" data-item-id="${escapeHtml(it.id)}"><span style="font-size:16px">${it.done ? '☑' : '☐'}</span><span style="margin-left:8px;${it.done ? 'text-decoration:line-through;opacity:.5' : ''}">${escapeHtml(it.text || t('empty_item'))}</span></li>`).join('')}</ul>`
+    ? `<ul class="todo-list" style="margin-top:12px">${(n.items || []).map((it) => `<li class="todo-item ${it.done ? 'done' : ''}" data-item-id="${escapeHtml(it.id)}"><span class="todo-status" role="checkbox" aria-readonly="true" aria-checked="${!!it.done}" aria-label="${escapeHtml(it.text || t('empty_item'))}"></span><span class="todo-text">${escapeHtml(it.text || t('empty_item'))}</span></li>`).join('')}</ul>`
     : '';
+  const icon = name => `<svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-${name}"/></svg>`;
+  const tool = (id, name, key, panel) => `<button class="doc-fmt-btn" id="btnDoc${id}" title="${t(key)}" aria-label="${t(key)}" ${panel ? `popovertarget="${panel}"` : ''}>${icon(name)}</button>`;
+  const action = (id, name, key) => `<button id="btnDoc${id}">${icon(name)}${t(key)}</button>`;
   list.innerHTML = `
     <div class="doc-toolbar" style="--note-color:${sanitizeCss(n.color)};color:${sanitizeCss(textColor)}">
       <div class="doc-group doc-group-nav" role="group" aria-label="${t('doc_group_nav')}">
-        <button class="doc-back" id="btnDocBack"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-back"/></svg><span class="doc-btn-label">${t('doc_back')}</span></button>
-        ${!isTodo ? `<button class="doc-fmt-btn doc-preview-btn" id="btnDocPreview" title="${t(n.preview ? 'note_preview_off' : 'note_preview')}" aria-label="${t(n.preview ? 'note_preview_off' : 'note_preview')}" aria-pressed="${n.preview ? 'true' : 'false'}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-eye"/></svg><span class="doc-btn-label">${t(n.preview ? 'note_preview_off' : 'note_preview')}</span></button>` : ''}
+        <button class="doc-back" id="btnDocBack" title="${t('doc_back')}" aria-label="${t('doc_back')}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-back"/></svg><span class="doc-btn-label">${t('doc_back')}</span></button>
+        ${n.contentLocked ? tool('Unlock', 'lock', 'unlock_content') : !isTodo ? `<button class="doc-fmt-btn doc-preview-btn" id="btnDocPreview" title="${t(n.preview ? 'note_preview_off' : 'note_preview')}" aria-label="${t(n.preview ? 'note_preview_off' : 'note_preview')}" aria-pressed="${n.preview ? 'true' : 'false'}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-eye"/></svg><span class="doc-btn-label">${t(n.preview ? 'note_preview_off' : 'note_preview')}</span></button>` : ''}
       </div>
-      ${!isTodo ? `<div class="doc-group doc-group-format" role="group" aria-label="${t('doc_group_format')}">
-        <button class="doc-fmt-btn" id="btnDocBold" title="${t('bold')}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-cm-bold"/></svg></button>
-        <button class="doc-fmt-btn" id="btnDocHighlight" title="${t('highlight')}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-cm-highlight"/></svg></button>
-        <input type="color" id="btnDocHlColor" class="doc-hl-color" title="${t('highlight_color')}" value="${sanitizeCss(highlightColor())}" />
-        <span class="doc-tb-sep"></span>
-        <button class="doc-fmt-btn" id="btnDocAlignLeft" title="${t('align_left')}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-cm-align-left"/></svg></button>
-        <button class="doc-fmt-btn" id="btnDocAlignCenter" title="${t('align_center')}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-cm-align-center"/></svg></button>
-        <button class="doc-fmt-btn" id="btnDocAlignRight" title="${t('align_right')}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-cm-align-right"/></svg></button>
+      ${!n.contentLocked && !isTodo && !n.preview ? `<div class="doc-group doc-group-format" role="group" aria-label="${t('doc_group_format')}">
+        ${tool('Bold', 'cm-bold', 'bold')}
+        <div class="doc-highlight">
+          ${tool('Highlight', 'cm-highlight', 'highlight')}
+          <input type="color" id="btnDocHlColor" class="doc-hl-color" title="${t('highlight_color')}" aria-label="${t('highlight_color')}" value="${sanitizeCss(highlightColor())}" />
+        </div>
+        ${tool('Align', 'cm-align-left', 'doc_align', 'docAlignPanel')}
+        <div popover id="docAlignPanel" class="doc-popup" role="group" aria-label="${t('doc_align')}">
+          ${action('AlignLeft', 'cm-align-left', 'align_left')}
+          ${action('AlignCenter', 'cm-align-center', 'align_center')}
+          ${action('AlignRight', 'cm-align-right', 'align_right')}
+        </div>
       </div>` : ''}
-      <div class="doc-group doc-group-insert" role="group" aria-label="${t('doc_group_insert')}">
-        <button class="doc-fmt-btn" id="btnDocImage" title="${t('insert_image')}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-image"/></svg></button>
-        <button class="doc-fmt-btn" id="btnDocTable" title="${t('insert_table')}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-cm-table"/></svg></button>
-      </div>
+      ${!n.contentLocked && (isTodo || !n.preview) ? `<div class="doc-group doc-group-insert" role="group" aria-label="${t('doc_group_insert')}">
+        ${tool('Image', 'image', 'insert_image')}
+        ${tool('Table', 'cm-table', 'insert_table')}
+      </div>` : ''}
       <div class="doc-group doc-group-manage" role="group" aria-label="${t('doc_group_manage')}">
-        <button class="doc-fmt-btn" id="btnDocDesktop" title="${t('desktop')}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-pin"/></svg></button>
-        <button class="doc-fmt-btn" id="btnDocTodo" title="${t('todo_mode')}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-todo"/></svg></button>
-        <button class="doc-fmt-btn" id="btnDocGroup" title="${t('add_to_group')}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-folder"/></svg></button>
-        <button class="doc-fmt-btn" id="btnDocRemind" title="${t('todo_remind')}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-clock"/></svg></button>
-        <button class="doc-fmt-btn" id="btnDocColor" title="${t('color')}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-color"/></svg></button>
-        <button class="doc-fmt-btn" id="btnDocPin" title="${t('pin')}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-raise"/></svg></button>
+        ${!isTodo ? tool('Find', 'search', 'doc_find') : ''}
+        ${tool('Desktop', 'pin', 'desktop')}
+        <button class="doc-fmt-btn doc-export-btn" id="btnDocExportMd" title="${t('export_markdown')}" aria-label="${t('export_markdown')}">${icon('cm-export')}<span aria-hidden="true">MD</span></button>
+        ${tool('More', 'more', 'more', 'docMorePanel')}
+        <div popover id="docMorePanel" class="doc-popup" role="group" aria-label="${t('more')}">
+          ${action('Lock', n.contentLocked ? 'unlock' : 'lock', n.contentLocked ? 'unlock_content' : 'lock_content')}
+          ${action('History', 'history', 'history_title')}
+          ${action('Group', 'folder', n.groupId ? 'remove_from_group' : 'add_to_group')}
+          ${action('Remind', 'clock', 'todo_remind')}
+          ${action('Color', 'color', 'color')}
+          ${n.contentLocked ? '' : action('Todo', 'todo', isTodo ? 'doc_to_note' : 'todo_mode')}
+          ${action('Pin', 'raise', n.pinned ? 'unpin_note' : 'pin')}
+          <hr>
+          ${action('Del', 'trash', 'delete')}
+        </div>
       </div>
-      <div class="doc-group doc-group-export" role="group" aria-label="${t('doc_group_export')}">
-        <button class="doc-fmt-btn doc-export-btn" id="btnDocExportMd" title="${t('export_markdown')}" aria-label="${t('export_markdown')}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-cm-export"/></svg><span aria-hidden="true">MD</span></button>
-      </div>
-      <div class="doc-group doc-group-danger" role="group" aria-label="${t('delete')}">
-        <button class="doc-fmt-btn doc-del-btn" id="btnDocDel" title="${t('delete')}" aria-label="${t('delete')}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-trash"/></svg></button>
-      </div>
-      <span class="doc-hint">${t('doc_hint')}</span>
+      ${!isTodo ? `<div class="doc-find" id="docFind" hidden role="search" aria-label="${t('doc_find')}">
+        <input id="docFindInput" placeholder="${t('doc_find')}" aria-label="${t('doc_find')}" spellcheck="false">
+        <output id="docFindCount"></output>
+        ${tool('Previous', 'chevron-down', 'doc_previous')}
+        ${tool('Next', 'chevron-down', 'doc_next')}
+        ${tool('CloseFind', 'close', 'doc_close_find')}
+      </div>` : ''}
     </div>
     <div class="doc-editor ${isDarkColor(textColor) ? '' : 'note-text-light'}" style="--note-color:${sanitizeCss(n.color)};${(n.fontSize && isCssNumber(n.fontSize)) ? '--note-font-size:' + clampNum(n.fontSize, 0, 0, 999) + 'px;' : ''}color:${sanitizeCss(textColor)}">
-      <input id="docTitle" class="doc-title-input" value="${escapeHtml(n.title || '')}" placeholder="${t('note_title')}" />
-      ${isTodo ? todoHtml : `<div id="docContent" class="doc-content${n.preview ? ' note-preview' : ''}" contenteditable="${n.preview ? 'false' : 'true'}" spellcheck="false" data-placeholder="${t('note_content')}">${renderRichCached(n)}</div>`}
+      <div class="doc-heading">
+        <input id="docTitle" ${n.contentLocked ? 'readonly ' : ''}class="doc-title-input" value="${escapeHtml(n.title || '')}" placeholder="${t('note_title')}" />
+        ${isTodo ? '' : `<span id="docSaved" role="status" hidden>${t('doc_saved')}</span><span id="docChars"></span>`}
+      </div>
+      ${isTodo ? todoHtml : `<div id="docContent" class="doc-content${n.preview || n.contentLocked ? ' note-preview' : ''}" contenteditable="${n.preview || n.contentLocked ? 'false' : 'true'}" spellcheck="false" data-placeholder="${t('note_content')}">${renderRichCached(n)}</div>`}
     </div>`;
   wireDocView(n, isTodo);
 }
@@ -339,11 +359,21 @@ function renderDocView(visible) {
 function wireDocView(n, isTodo) {
   const title = $('#docTitle');
   if (!title) return;
-  title.addEventListener('input', () => { n.title = title.value; n.updatedAt = Date.now(); save({ editedNote: n }); refreshDocSearch(n); });
+  $('#btnDocLock').onclick = () => toggleContentLock(n);
+  const unlock = $('#btnDocUnlock');
+  if (unlock) unlock.onclick = () => toggleContentLock(n);
+  if (!n.contentLocked) title.addEventListener('input', () => { n.title = title.value; n.updatedAt = Date.now(); save({ editedNote: n }); refreshDocSearch(n); });
   // V128-01D3：打开文档时插入紧凑搜索解释（查询为空则不出现）。
   refreshDocSearch(n);
   const back = $('#btnDocBack');
   if (back) back.onclick = () => returnFromNoteDetail();
+
+  for (const trigger of $$('.doc-toolbar [popovertarget]')) {
+    const panel = trigger.popoverTargetElement;
+    panel.addEventListener('click', event => {
+      if (event.target.closest('button')) panel.hidePopover();
+    }, true);
+  }
 
   // 便签右上角功能按钮（文档模式）
   const pinBtn = $('#btnDocPin');
@@ -362,10 +392,11 @@ function wireDocView(n, isTodo) {
     save();
     renderAll();
   };
+  $('#btnDocHistory').onclick = () => openNoteHistory(n.id);
   const groupBtn = $('#btnDocGroup');
   if (groupBtn) groupBtn.onclick = () => {
     if (n.groupId) { n.groupId = null; n.updatedAt = Date.now(); save(); renderAll(); }
-    else openGroupPop(noteAnchor(n), n);
+    else openGroupPop($('#btnDocMore'), n);
   };
   const desktopBtn = $('#btnDocDesktop');
   if (desktopBtn) desktopBtn.onclick = () => pinNoteToDesktop(n);
@@ -376,7 +407,7 @@ function wireDocView(n, isTodo) {
   const remindBtn = $('#btnDocRemind');
   if (remindBtn) remindBtn.onclick = () => openReminder(n);
   const colorBtn = $('#btnDocColor');
-  if (colorBtn) colorBtn.onclick = () => openColorPop(noteAnchor(n), n);
+  if (colorBtn) colorBtn.onclick = () => openColorPop($('#btnDocMore'), n);
   const delBtn = $('#btnDocDel');
   if (delBtn) delBtn.onclick = () => deleteNote(n.id);
   const exportBtn = $('#btnDocExportMd');
@@ -385,6 +416,8 @@ function wireDocView(n, isTodo) {
   if (previewBtn) previewBtn.onclick = () => {
     // renderAll 会重建工具栏：若用户是通过键盘/焦点激活预览，重建后把焦点还给新的预览按钮，
     // 这样可以继续用 Enter/Space 切换；无焦点的程序化重渲染不受影响（不抢焦点）。
+    const canvas = $('#canvas');
+    const top = canvas.scrollTop;
     const hadFocus = document.activeElement === previewBtn;
     n.preview = !n.preview;
     n.updatedAt = Date.now();
@@ -392,8 +425,9 @@ function wireDocView(n, isTodo) {
     renderAll();
     if (hadFocus) {
       const next = $('#btnDocPreview');
-      if (next) next.focus();
+      if (next) next.focus({ preventScroll: true });
     }
+    canvas.scrollTop = top;
   };
 
   if (isTodo) return;
@@ -401,7 +435,8 @@ function wireDocView(n, isTodo) {
   const boldBtn = $('#btnDocBold');
   const hlBtn = $('#btnDocHighlight');
   if (!content) return;
-  if (n.preview) {
+  DocTools.bind(content);
+  if (n.preview || n.contentLocked) {
     // 预览：只保留链接/文件打开 与 右键菜单（退出预览），不挂编辑相关处理器
     content.addEventListener('contextmenu', (e) => { if (e.target.closest('button, input')) return; showNoteContextMenu(e, n); });
     content.addEventListener('click', (e) => {
@@ -410,19 +445,24 @@ function wireDocView(n, isTodo) {
       const fl = e.target.closest('.file-link');
       if (fl) {
         e.stopPropagation();
-        (saveTimer ? saveNow() : Promise.resolve(true)).then((saved) => {
-          if (saved) return window.api.openFilePath(n.id, fl.dataset.fileId);
-        });
+        openWorkspaceAttachment(n.id, fl.dataset.fileId);
       }
     });
     return;
   }
-  if (boldBtn) boldBtn.onclick = () => { content.focus(); if (savedRange && savedNoteId === n.id) restoreSelection(); toggleBold(content); };
-  if (hlBtn) hlBtn.onclick = () => { content.focus(); if (savedRange && savedNoteId === n.id) restoreSelection(); toggleHighlight(content); };
+  function focusSelection() {
+    content.focus({ preventScroll: true });
+    if (savedNoteId === n.id && savedRange && content.contains(savedRange.commonAncestorContainer)) {
+      restoreSelection();
+    }
+    clearSavedSelection();
+  }
+  if (boldBtn) boldBtn.onclick = () => { focusSelection(); toggleBold(content); };
+  if (hlBtn) hlBtn.onclick = () => { focusSelection(); toggleHighlight(content); };
   const setAlign = (cmd) => {
-    content.focus();
-    if (savedRange && savedNoteId === n.id) restoreSelection();
+    focusSelection();
     alignBlock(content, cmd);
+    updateAlignState(cmd);
     n.content = readRichContent(content);
     n.updatedAt = Date.now();
     save();
@@ -433,12 +473,20 @@ function wireDocView(n, isTodo) {
   if (alignLeftBtn) alignLeftBtn.onclick = () => setAlign('justifyLeft');
   if (alignCenterBtn) alignCenterBtn.onclick = () => setAlign('justifyCenter');
   if (alignRightBtn) alignRightBtn.onclick = () => setAlign('justifyRight');
-  const updateAlignState = () => {
-    const state = { justifyLeft: false, justifyCenter: false, justifyRight: false };
-    ['justifyLeft', 'justifyCenter', 'justifyRight'].forEach((c) => { try { state[c] = document.queryCommandState(c); } catch (_) {} });
-    if (alignLeftBtn) alignLeftBtn.classList.toggle('align-active', state.justifyLeft);
-    if (alignCenterBtn) alignCenterBtn.classList.toggle('align-active', state.justifyCenter);
-    if (alignRightBtn) alignRightBtn.classList.toggle('align-active', state.justifyRight);
+  let shownAlignment;
+  const updateAlignState = (command) => {
+    const node = window.getSelection()?.anchorNode;
+    const element = node instanceof Element ? node : node?.parentElement;
+    const block = element && content.contains(element) ? element.closest('.note-align, div, p') : null;
+    const alignment = typeof command === 'string' ? command.slice('justify'.length).toLowerCase()
+      : block?.style.textAlign || content.style.textAlign;
+    const direction = ['center', 'right'].includes(alignment) ? alignment : 'left';
+    if (direction === shownAlignment) return;
+    shownAlignment = direction;
+    $('#btnDocAlign use').setAttribute('href', '#ui-cm-align-' + direction);
+    alignLeftBtn.classList.toggle('align-active', direction === 'left');
+    alignCenterBtn.classList.toggle('align-active', direction === 'center');
+    alignRightBtn.classList.toggle('align-active', direction === 'right');
   };
   content.addEventListener('keyup', updateAlignState);
   content.addEventListener('mouseup', updateAlignState);
@@ -458,9 +506,7 @@ function wireDocView(n, isTodo) {
     const fl = e.target.closest('.file-link');
     if (fl) {
       e.stopPropagation();
-      (saveTimer ? saveNow() : Promise.resolve(true)).then((saved) => {
-        if (saved) return window.api.openFilePath(n.id, fl.dataset.fileId);
-      });
+      openWorkspaceAttachment(n.id, fl.dataset.fileId);
     }
   });
   content.addEventListener('input', () => { n.content = readRichContent(content); n.updatedAt = Date.now(); save({ editedNote: n }); });
@@ -487,8 +533,19 @@ function wireDocView(n, isTodo) {
     }
   });
   content.addEventListener('blur', (e) => {
-    n.content = readRichContent(content);
     const rt = e.relatedTarget;
+    if (rt?.closest?.('.doc-toolbar')) {
+      if (!rt.closest('#docFind')) {
+        const range = TextEditing.selectionWithin(content);
+        if (range) {
+          savedRange = range;
+          savedNoteId = n.id;
+          savedSelText = range.toString();
+        }
+      }
+      return;
+    }
+    n.content = readRichContent(content);
     const inTable = rt && rt.closest && rt.closest('.note-table-block');
     if (!savedRange && !inTable) content.innerHTML = renderRichCached(n);
     save();
@@ -499,7 +556,7 @@ function wireDocView(n, isTodo) {
     adjustNoteFontSize(n, e.deltaY < 0 ? 1 : -1, (sz) => { const ed = content.closest('.doc-editor'); if (ed) ed.style.setProperty('--note-font-size', sz + 'px'); });
   }, { passive: false });
   content.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.keyCode === 229) return;
+    if (e.target !== content || TextEditing.isComposing(e)) return;
     const sc = whichShortcut(e, state.settings, 'editor');
     if (sc === 'bold') { e.preventDefault(); toggleBold(content); }
     else if (sc === 'highlight') { e.preventDefault(); toggleHighlight(content); }
@@ -616,8 +673,8 @@ function refreshDocSearch(n) {
   nodes.addEventListener('click', (e) => e.stopPropagation());
   const btn = $('.doc-search-locate', nodes);
   if (btn) btn.addEventListener('click', (e) => { e.stopPropagation(); locateDocSearch(n.id); });
-  const title = $('#docTitle');
-  if (title && title.parentNode === editor) editor.insertBefore(nodes, title.nextSibling);
+  const heading = $('.doc-heading', editor);
+  if (heading) editor.insertBefore(nodes, heading.nextSibling);
   else editor.insertBefore(nodes, editor.firstChild);
 }
 

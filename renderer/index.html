@@ -6,8 +6,10 @@
   <title>Note-Memo</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="board/link-navigator.css" />
+  <link rel="stylesheet" href="note-controls.css" />
   <link rel="stylesheet" href="gadgets.css" />
   <link rel="stylesheet" href="panels/workspace-controls.css" />
+  <link rel="stylesheet" href="motion.css" />
 </head>
 <body>
   <svg class="ui-icon-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -31,6 +33,11 @@
     <symbol id="ui-cm-table" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 10h18M3 15h18M9 10v10m6-10v10"/></symbol>
     <symbol id="ui-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="ui-cm-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="ui-language" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z"/></symbol>
+    <symbol id="ui-fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><rect x="8" y="9" width="8" height="6" rx="1"/></symbol>
+    <symbol id="ui-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+    <symbol id="ui-unlock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0m-4 8v2"/></symbol>
+    <symbol id="ui-history" viewBox="0 0 24 24"><path d="M3 4v5h5M3.6 9a9 9 0 1 1 .5 7M12 7v5l3 2"/></symbol>
     <symbol id="ui-cm-export" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></symbol>
     <symbol id="ui-layers" viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></symbol>
     <symbol id="ui-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
@@ -190,6 +197,7 @@
           <button class="ct-btn" id="btnZoomOut" data-i18n-title="canvas_zoom_out" title="缩小" data-i18n-aria-label="canvas_zoom_out" aria-label="缩小"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-minus"/></svg></button>
           <button class="ct-btn" id="btnZoomIn" data-i18n-title="canvas_zoom_in" title="放大" data-i18n-aria-label="canvas_zoom_in" aria-label="放大"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-plus"/></svg></button>
           <button class="ct-btn" id="btnZoomReset" data-i18n-title="canvas_zoom_reset" title="重置缩放" data-i18n-aria-label="canvas_zoom_reset" aria-label="重置缩放"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-reset"/></svg></button>
+          <button class="ct-btn" id="btnZoomFit" data-i18n-title="canvas_zoom_fit" title="适应当前全部便签" data-i18n-aria-label="canvas_zoom_fit" aria-label="适应当前全部便签"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-fit"/></svg></button>
           <button class="ct-btn" id="btnZoomPan" data-i18n-title="canvas_pan_hint" title="平移画布：按住空格键＋鼠标左键拖动，或按住鼠标中键拖动；单按空格不会移动画布（编辑时空格仍用于输入）" data-i18n-aria-label="canvas_pan_hint" aria-label="平移画布：按住空格键＋鼠标左键拖动，或按住鼠标中键拖动；单按空格不会移动画布（编辑时空格仍用于输入）"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-pan"/></svg></button>
         </span>
       </div>
@@ -710,7 +718,14 @@
           <section class="sp-tab hidden" data-tab="data">
             <h2 class="sp-page-title" data-i18n="tab_data">数据</h2>
             <div class="sp-group">
-              <h4><svg class="ui-icon" aria-hidden="true"><use href="#ui-data"/></svg>语言 / Language</h4>
+              <h4><svg class="ui-icon" aria-hidden="true"><use href="#ui-history"/></svg><span data-i18n="history_title">历史版本</span></h4>
+              <div class="data-action-row">
+                <p class="sp-hint" data-i18n="history_info" id="historyInfo"></p>
+                <button class="sp-btn ghost" id="btnNoteHistory" aria-describedby="historyInfo" data-i18n="history_manage">管理历史版本</button>
+              </div>
+            </div>
+            <div class="sp-group">
+              <h4><svg class="ui-icon" aria-hidden="true"><use href="#ui-language"/></svg>语言 / Language</h4>
               <label class="field">
                 <span data-i18n="language">语言</span>
                 <select id="languageSelect">
@@ -721,13 +736,15 @@
             </div>
             <div class="sp-group">
               <h4><svg class="ui-icon" aria-hidden="true"><use href="#ui-arrange"/></svg><span data-i18n="organize">整理与清空</span></h4>
-              <div class="stack">
-                <button class="sp-btn ghost" id="btnArrange"><svg class="ui-icon" aria-hidden="true"><use href="#ui-arrange"/></svg><span data-i18n="arrange">整理排列便签</span></button>
-                <button class="sp-btn ghost" id="btnRestoreLayout"><svg class="ui-icon" aria-hidden="true"><use href="#ui-undo"/></svg><span data-i18n="restore_layout">恢复保存布局</span></button>
-                <button class="sp-btn ghost danger with-icon" id="btnClearAll"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-trash"/></svg><span data-i18n="clear_all">清空全部便签</span></button>
+              <div class="data-arrange-actions">
+                <button class="sp-btn ghost" id="btnArrange" aria-describedby="arrangeHint"><svg class="ui-icon" aria-hidden="true"><use href="#ui-arrange"/></svg><span data-i18n="arrange">整理排列便签</span></button>
+                <button class="sp-btn ghost" id="btnRestoreLayout" aria-describedby="arrangeHint"><svg class="ui-icon" aria-hidden="true"><use href="#ui-undo"/></svg><span data-i18n="restore_layout">恢复保存布局</span></button>
               </div>
               <p class="sp-hint" id="arrangeHint" data-i18n="arrange_hint">一键整理按当前排序紧凑排布；恢复保存布局仅还原已保存位置，未保存/隐藏便签保持原位；若恢复后重叠或超出窗口，可用「一键整理」调整。</p>
-              <p class="sp-hint" data-i18n="clear_all_hint">清空全部便签会将其移入回收站，可在回收站中恢复。</p>
+              <div class="data-action-row data-clear-row">
+                <p class="sp-hint" id="clearAllHint" data-i18n="clear_all_hint">清空全部便签会将其移入回收站，可在回收站中恢复。</p>
+                <button class="sp-btn ghost danger with-icon" id="btnClearAll" aria-describedby="clearAllHint"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-trash"/></svg><span data-i18n="clear_all">清空全部便签</span></button>
+              </div>
             </div>
             <div class="sp-group">
               <h4><svg class="ui-icon" aria-hidden="true"><use href="#ui-settings"/></svg><span data-i18n="system">系统</span></h4>
@@ -817,7 +834,7 @@
   <div id="saveWarning" class="save-warning hidden"><span role="status" data-i18n="save_pending">尚未保存</span><button type="button" data-i18n="save_retry">重试保存</button></div>
   <div id="dataAlert" class="hidden"></div>
 
-  <div id="toast" class="hidden"></div>
+  <div id="toast" role="status" aria-atomic="true" class="hidden"></div>
 
   <!-- 关闭确认弹窗（主题化选择：隐藏到任务栏 / 退出应用 / 取消） -->
   <div id="closeOverlay" class="hidden">
@@ -887,8 +904,10 @@
   <script src="board/canvas-gadgets.js"></script>
   <script src="editors/rich-tools.js"></script>
   <script src="workspace-navigation.js"></script>
+  <script src="editors/doc-tools.js"></script>
   <script src="editors/doc-view.js"></script>
   <script src="editors/todo-view.js"></script>
+  <script src="panels/note-history.js"></script>
   <script src="panels/popovers.js"></script>
   <script src="panels/trash-panel.js"></script>
   <script src="panels/batch-select.js"></script>

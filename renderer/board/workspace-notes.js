@@ -50,7 +50,7 @@ function nextAllPosition() {
   return BoardLayout.nextGridPosition(occupied, maxX, {}, LAYOUT.defaultW, LAYOUT.newH);
 }
 
-function createNote(x, y, gadget = null) {
+function createNote(x, y, gadget = null, initialContent = null) {
   prepareNewNoteVisibility();
   pushUndo();
   const pos = (x != null && y != null) ? { x, y } : nextGridPosition();
@@ -58,10 +58,11 @@ function createNote(x, y, gadget = null) {
   const allPos = (filter.group === 'all') ? pos : nextAllPosition();
   const groupId = (filter.group && filter.group !== 'all' && filter.group !== 'ungrouped') ? filter.group : null;
   const n = makeWorkspaceNote(pos, allPos, groupId, gadget);
+  if (initialContent) Object.assign(n, structuredClone(initialContent));
   state.notes.push(n);
   ensureOrder();
   save();
-  renderAll();
+  renderAll('cards');
   focusNewNote(n.id);
   return n;
 }
@@ -99,7 +100,7 @@ function focusNewNote(id) {
   if (el) {
     const target = $('.note-content', el) || $('.note-title', el) || $('.gadget-body button', el);
     if (target) target.focus();
-    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    el.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'nearest' });
   }
 }
 

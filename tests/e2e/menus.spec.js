@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { path, fs, openApp, closeApp, stableClick, searchViewSeed } = require('./app-fixture.js');
+const { path, fs, openApp, closeApp, stableClick, searchViewSeed, v128Note } = require('./app-fixture.js');
 
 test('画布右键快捷插入：右键新建便签出现在光标处', async () => {
   const now = Date.now();
@@ -153,7 +153,58 @@ test('右键菜单：默认精简，删除固定一级，开关切换即时生�
   }
 });
 
-test('右键菜单：精简模式展开「格式 ▸」时菜单宽度不变，仅下方展开', async () => {
+test('精简菜单：小窗与大字号下一级和侧栏均无需滚动', async () => {
+  const ctx = await openApp({ seed: {
+    settings: { viewMode: 'board', appearanceMode: 'light' }, groups: [], trash: [],
+    notes: [
+      { ...v128Note('walk', 20, 20, 1), title: '周末徒步', content: '九点在北门集合', links: [{ targetId: 'pack', label: '准备' }] },
+      { ...v128Note('pack', 380, 20, 2), title: '出发前', content: '带水和雨衣' }
+    ]
+  } });
+  const { win } = ctx;
+  const menu = win.locator('.ctx-menu');
+  const panel = menu.locator('.cm-submenu:visible');
+  const fits = async el => {
+    const box = await el.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(6);
+    expect(box.y).toBeGreaterThanOrEqual(6);
+    expect(box.x + box.width).toBeLessThanOrEqual(win.viewportSize().width - 6);
+    expect(box.y + box.height).toBeLessThanOrEqual(win.viewportSize().height - 6);
+    expect(await el.evaluate(e => e.scrollHeight <= e.clientHeight && e.scrollWidth <= e.clientWidth)).toBe(true);
+    return box;
+  };
+  try {
+    for (const [width, height, language, fontSize] of [[1050, 600, 'zh', 14], [640, 420, 'en', 22]]) {
+      await win.setViewportSize({ width, height });
+      await win.evaluate(({ language, fontSize }) => {
+        Object.assign(state.settings, { language, fontSize, appearanceMode: language === 'zh' ? 'light' : 'dark' });
+        applyTheme(); renderAll();
+      }, { language, fontSize });
+      const content = win.locator('#board .note[data-id="walk"] .note-content');
+      const x = language === 'zh' ? 12 : (await content.boundingBox()).width - 10;
+      await content.click({ button: 'right', position: { x, y: 12 } });
+      await expect(menu.locator(':scope > .cm-mode:first-child + .cm-separator + .cm-clipboard button')).toHaveCount(4);
+      const box = await fits(menu);
+      await win.screenshot({ path: test.info().outputPath(language + '-main.png') });
+      for (const index of [0, 1]) {
+        const toggle = menu.locator('.cm-disclosure').nth(index);
+        if (index === 0) await toggle.press(language === 'zh' ? 'ArrowRight' : 'ArrowLeft');
+        else await toggle.click();
+        await expect(panel).toHaveCount(1);
+        const sub = await fits(panel);
+        expect(sub.x >= box.x + box.width || sub.x + sub.width <= box.x).toBe(true);
+        await win.screenshot({ path: test.info().outputPath(language + '-' + index + '.png') });
+      }
+      await panel.locator('button').first().press('Escape');
+      await expect(panel).toHaveCount(0);
+      await expect(menu.locator('.cm-danger')).toBeInViewport({ ratio: 1 });
+      await win.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+    }
+  } finally { await closeApp(ctx); }
+});
+
+test('右键菜单：精简模式展开「格式 ▸」时主菜单宽度不变', async () => {
   const now = Date.now();
   const mk = (id, title, x, y) => ({
     id, title, content: '内容' + id, type: 'note', items: [], images: [], files: [], tables: [],
@@ -173,13 +224,23 @@ test('右键菜单：精简模式展开「格式 ▸」时菜单宽度不变，�
     const fmt = pop.locator('button[aria-expanded]').first();
     await expect(fmt).toBeEnabled();
     await fmt.click({ force: true });
-    // 对齐项与高亮色板在下方展开
+    // 对齐项与高亮色板在侧边展开
     await expect(pop.locator('button', { hasText: '左对齐' })).toBeVisible();
     await expect(pop.locator('button', { hasText: '右对齐' })).toBeVisible();
     await expect(pop.getByText('高亮颜色')).toBeVisible();
 
-    // 关键：展开后菜单宽度不变（不再被高亮色板撑成完整模式那样宽）
     expect(await widthOf()).toBe(collapsedW);
+    // 从侧栏应用格式仍使用打开菜单时的正文选区。
+    const body = ctx.win.locator('#board .note .note-content').first();
+    await body.evaluate(el => {
+      el.focus();
+      getSelection().setBaseAndExtent(el.firstChild, 0, el.firstChild, 2);
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 350 }));
+    });
+    await pop.locator('.cm-disclosure').first().click();
+    await pop.locator('.cm-submenu:visible button', { hasText: '加粗' }).click();
+    await expect(pop).toHaveCount(0);
+    expect(await ctx.win.evaluate(() => state.notes[0].content)).toBe('**内容**a');
   } finally {
     await closeApp(ctx);
   }

@@ -148,6 +148,76 @@
     return ordinaryTableCells(block).find((cell) => Number(cell.dataset.r) === r && Number(cell.dataset.c) === c) || null;
   }
 
+  /**
+   * 主窗和独立窗共用编辑会话。提交后表格会重绘，跳转时只沿用坐标。
+   * @param {HTMLElement} block
+   * @param {HTMLTableCellElement} td
+   * @param {{
+   *   commit: (cell: HTMLTableCellElement) => void,
+   *   cancel: () => void,
+   *   move: (cell: HTMLTableCellElement, row: number, col: number) => void,
+   *   finish: () => void,
+   *   shortcut: (event: KeyboardEvent) => string | null,
+   *   lineBreak: (cell: HTMLElement) => void,
+   *   bold: (cell: HTMLElement) => void,
+   *   highlight: (cell: HTMLElement) => void
+   * }} host
+   */
+  function editTableCell(block, td, host) {
+    if (td.classList.contains('cell-editing')) return;
+    const doc = td.ownerDocument;
+    const events = new doc.defaultView.AbortController();
+    const { signal } = events;
+    let composing = false;
+
+    /** @param {boolean} commit @param {{r: number, c: number} | null} [next] */
+    function done(commit, next) {
+      if (signal.aborted) return;
+      events.abort(); // 先移除 blur、外部点击等监听，避免重绘触发二次提交。
+      td.contentEditable = 'false';
+      td.classList.remove('cell-editing');
+      if (commit) host.commit(td);
+      else host.cancel();
+      if (next) {
+        const target = findOrdinaryTableCell(block, next.r, next.c);
+        if (target) return host.move(target, next.r, next.c);
+      }
+      // Tab 到达边界或 Esc 取消时回到表格。点击外部时保留用户的新焦点。
+      if (!commit || next !== undefined) host.finish();
+    }
+
+    td.contentEditable = 'true';
+    td.classList.add('cell-editing');
+    doc.addEventListener('mousedown', e => {
+      if (!td.contains(/** @type {Node} */ (e.target))) done(true);
+    }, { capture: true, signal });
+    td.addEventListener('blur', () => done(true), { signal });
+    td.addEventListener('compositionstart', () => { composing = true; }, { signal });
+    td.addEventListener('compositionend', () => { composing = false; }, { signal });
+    td.addEventListener('keydown', e => {
+      if (composing || e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        done(true, nextOrdinaryTableRC(block, td, e.shiftKey));
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        host.lineBreak(td);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        done(false);
+      } else {
+        const action = host.shortcut(e);
+        if (action !== 'bold' && action !== 'highlight') return;
+        e.preventDefault();
+        e.stopPropagation();
+        host[action](td);
+      }
+    }, { signal });
+    td.focus();
+  }
+
   function resetTableColumnWidths(tbl, refresh) {
     if (!tbl?.columnWidths) return;
     delete tbl.columnWidths;
@@ -216,5 +286,5 @@
     block.addEventListener('pointerleave', () => block.classList.remove('tbl-column-edge'));
   }
 
-  return { bindTableSelection, nextOrdinaryTableRC, findOrdinaryTableCell, bindColumnResize, resetTableColumnWidths, newTable, tableAddRow, tableAddCol, tableRemoveRow, tableRemoveCol, tableMerge, tableSplit };
+  return { bindTableSelection, editTableCell, nextOrdinaryTableRC, findOrdinaryTableCell, bindColumnResize, resetTableColumnWidths, newTable, tableAddRow, tableAddCol, tableRemoveRow, tableRemoveCol, tableMerge, tableSplit };
 }));

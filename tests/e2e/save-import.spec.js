@@ -210,15 +210,21 @@ test('UX-01 独立便签保存抛错时可见警告保留脏内容，恢复后�
     await ctx.win.locator('#board .note .note-title').first().fill('重试前标题');
     const noteWin = await ux01PinFirstCard(ctx);
     await expect(noteWin.locator('#dnTitle')).toHaveValue('重试前标题');
+    await expect(ctx.win.locator('#board .note')).toHaveCount(0);
 
     // note:update 抛错（拒绝/异常分支），保留真实处理器用于稍后恢复
     await ctx.electronApp.evaluate(({ ipcMain }) => {
       globalThis.__ux01RealNoteUpdate = ipcMain._invokeHandlers.get('note:update');
+      globalThis.__ux01FlushResults = [];
+      ipcMain.on('note:flush-result', (_event, _id, saved) => globalThis.__ux01FlushResults.push(saved));
       ipcMain.removeHandler('note:update');
       ipcMain.handle('note:update', () => { throw new Error('模拟后端拒绝'); });
     });
     await noteWin.locator('#dnTitle').fill('重试后标题');
-    await stableClick(noteWin.locator('#dnUnpin'));
+    const flushResults = () => ctx.electronApp.evaluate(() => globalThis.__ux01FlushResults);
+    await noteWin.locator('#dnUnpin').click();
+    // 自动保存也能点亮警告，先确认第一次关窗确实收到失败回执。
+    await expect.poll(flushResults).toEqual([false]);
     await expect(noteWin.locator('#dnUnpin use')).toHaveAttribute('href', '#ui-warning');
     await expect(noteWin.locator('#dnUnpin')).toHaveAttribute('title', '保存失败，请检查磁盘/权限');
     await expect(noteWin.locator('#dnTitle')).toHaveValue('重试后标题');
@@ -230,7 +236,8 @@ test('UX-01 独立便签保存抛错时可见警告保留脏内容，恢复后�
       ipcMain.removeHandler('note:update');
       ipcMain.handle('note:update', globalThis.__ux01RealNoteUpdate);
     });
-    await stableClick(noteWin.locator('#dnUnpin'));
+    await noteWin.locator('#dnUnpin').click();
+    await expect.poll(flushResults).toEqual([false, true]);
     await expect.poll(async () => (await ux01ReadData(ctx.userDataDir)).notes[0].title).toBe('重试后标题');
     await expect.poll(async () => ctx.electronApp.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows().length)).toBe(1);

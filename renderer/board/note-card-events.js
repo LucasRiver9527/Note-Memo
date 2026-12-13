@@ -37,6 +37,15 @@ async function pinNoteToDesktop(n) {
   }
 }
 
+function toggleContentLock(n) {
+  if (dataReadonly || n.gadget || n.desktopPin || desktopPinPending.has(n.id) || !state.notes.includes(n)) return;
+  clearSavedSelection();
+  n.contentLocked = !n.contentLocked;
+  // 立即走草稿与保存失败重试流程，切换锁不改变预览偏好和排序时间。
+  saveNow();
+  renderAll();
+}
+
 function wireCommon(el, n) {
   const titleInput = $('.note-title', el);
   const content = $('.note-content', el);
@@ -56,7 +65,7 @@ function wireCommon(el, n) {
     titleInput.blur();
     firstTool.focus();
   });
-  titleInput?.addEventListener('input', () => { n.title = titleInput.value; n.updatedAt = Date.now(); save({ editedNote: n }); refreshFoot(el, n); });
+  if (!n.contentLocked) titleInput?.addEventListener('input', () => { n.title = titleInput.value; n.updatedAt = Date.now(); save({ editedNote: n }); refreshFoot(el, n); });
   if (content) {
     content.addEventListener('click', (e) => {
       const link = e.target.closest('a.note-link');
@@ -68,9 +77,7 @@ function wireCommon(el, n) {
       const fl = e.target.closest('.file-link');
       if (fl) {
         e.stopPropagation();
-        (saveTimer ? saveNow() : Promise.resolve(true)).then((saved) => {
-          if (saved) return window.api.openFilePath(n.id, fl.dataset.fileId);
-        });
+        openWorkspaceAttachment(n.id, fl.dataset.fileId);
         return;
       }
       const ii = e.target.closest('.inline-img');
@@ -79,7 +86,7 @@ function wireCommon(el, n) {
         ii.classList.add('selected');
       }
     });
-    if (!n.preview) {
+    if (!n.preview && !n.contentLocked) {
     content.addEventListener('input', () => { n.content = readRichContent(content); n.updatedAt = Date.now(); save({ editedNote: n }); });
     content.addEventListener('paste', async (e) => {
       const cd = e.clipboardData || window.clipboardData;
@@ -127,7 +134,7 @@ function wireCommon(el, n) {
       adjustNoteFontSize(n, e.deltaY < 0 ? 1 : -1, (sz) => { el.style.setProperty('--note-font-size', sz + 'px'); });
     }, { passive: false });
     content.addEventListener('keydown', (e) => {
-      if (e.isComposing || e.keyCode === 229) return;
+      if (e.target !== content || TextEditing.isComposing(e)) return;
       const sc = whichShortcut(e, state.settings, 'editor');
       if (sc === 'bold') { e.preventDefault(); toggleBold(content); }
       else if (sc === 'highlight') { e.preventDefault(); toggleHighlight(content); }
@@ -149,15 +156,16 @@ function wireCommon(el, n) {
     });
     }
   }
-  todoTexts.forEach((inp) => {
+  if (!n.contentLocked) todoTexts.forEach((inp) => {
     inp.addEventListener('input', () => {
       const idx = Number(inp.closest('.todo-item').dataset.idx);
       n.items[idx].text = inp.value;
+      inp.previousElementSibling.setAttribute('aria-label', inp.value || t('empty_item'));
       n.updatedAt = Date.now();
       save();
     });
   });
-  checkboxes.forEach((cb) => {
+  if (!n.contentLocked) checkboxes.forEach((cb) => {
     cb.addEventListener('change', () => {
       const idx = Number(cb.closest('.todo-item').dataset.idx);
       n.items[idx].done = cb.checked;
@@ -170,6 +178,7 @@ function wireCommon(el, n) {
   // 工具栏按钮统一走「存在才绑定」：精简模式或显示/隐藏设置下部分按钮可能不在 DOM
   const onTool = (sel, fn) => { const b = $(sel, el); if (b) b.onclick = fn; };
   // 「更多」：复用便签操作菜单作为溢出面板（见 noteToolsHtml 注释）
+  onTool('.lock-badge', () => toggleContentLock(n));
   onTool('.t-more', (e) => { e.stopPropagation(); showNoteContextMenu(e, n); });
   onTool('.t-pin', () => { pushUndo(); n.pinned = !n.pinned; n.updatedAt = Date.now(); save(); renderAll(); });
   onTool('.t-preview', () => { n.preview = !n.preview; n.updatedAt = Date.now(); save(); renderAll(); });
@@ -249,6 +258,7 @@ function wireCommon(el, n) {
   const groupTag = $('.group-tag', el);
   if (groupTag) groupTag.onclick = (e) => { e.stopPropagation(); openGroupPop(el, n); };
 
+  if (n.contentLocked) return;
   wireImages(el, n);
   wireTables(el, n);
 }
@@ -329,5 +339,5 @@ function bringToFront(el) {
   el.classList.add('focused');
 }
 
-  return { pinNoteToDesktop, wireCommon, wireNoteEvents, wireMemoEvents, bringToFront };
+  return { pinNoteToDesktop, toggleContentLock, wireCommon, wireNoteEvents, wireMemoEvents, bringToFront };
 }));

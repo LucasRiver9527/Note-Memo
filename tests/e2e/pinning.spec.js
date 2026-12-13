@@ -137,10 +137,13 @@ test('钉窗取消置顶前保存最后一次编辑', async () => {
     await pinBoardNote(ctx.win);
     const noteWin = await noteWinPromise;
     await expect(noteWin.locator('#dnTitle')).toHaveValue('原始标题');
+    // 标题在窗口显示、钉桌事务完成之前就会赋值。等待主窗同步后再交互。
+    await expect(ctx.win.locator('#board .note')).toHaveCount(0);
     await noteWin.locator('#dnTitle').fill('取消置顶前的最后编辑');
     // 保持普通防抖尚未触发，验证取消置顶本身会主动保存。
     await noteWin.evaluate(() => { clearTimeout(saveTimer); saveTimer = setTimeout(() => {}, 5000); });
-    await stableClick(noteWin.locator('#dnUnpin'));
+    await noteWin.locator('#dnUnpin').click();
+    await expect.poll(() => noteWin.isClosed()).toBe(true);
     await expect.poll(async () => {
       const data = JSON.parse(await fs.readFile(path.join(ctx.userDataDir, 'notes-data.json'), 'utf8'));
       return data.notes[0] && data.notes[0].title;

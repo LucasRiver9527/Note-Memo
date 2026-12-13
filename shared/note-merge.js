@@ -4,7 +4,7 @@
 })(globalThis, function () {
   'use strict';
 
-  const DETACHED_EDIT_FIELDS = ['title', 'content', 'items', 'images', 'files', 'tables', 'color', 'textColor', 'opacity', 'fontSize', 'fontFamily', 'updatedAt'];
+  const DETACHED_EDIT_FIELDS = ['title', 'content', 'items', 'images', 'files', 'tables', 'color', 'textColor', 'opacity', 'fontSize', 'fontFamily', 'updatedAt', 'contentLocked'];
 
   function mergeDetachedEdits(baseNote, editedNote) {
     const merged = { ...baseNote };
@@ -14,5 +14,19 @@
     return merged;
   }
 
-  return { mergeDetachedEdits };
+  // 结构撤销只能恢复布局、分组等信息。锁定状态由用户显式切换，不能被旧快照改写。
+  function preserveContentLock(snapshot, current) {
+    if (!current || current.gadget) return snapshot;
+    const next = { ...snapshot };
+    if (current.contentLocked) {
+      for (const key of ['type', 'title', 'content', 'items', 'images', 'files', 'tables', 'ink', 'updatedAt']) {
+        next[key] = current[key];
+      }
+    }
+    if ('contentLocked' in current) next.contentLocked = current.contentLocked;
+    else delete next.contentLocked;
+    return next;
+  }
+
+  return { mergeDetachedEdits, preserveContentLock };
 });

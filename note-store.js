@@ -1,10 +1,14 @@
 const path = require('path');
 const DataIO = require('./data-io.js');
+const { createNoteHistory } = require('./main/storage/note-history.js');
 const { createRecovery } = require('./main/storage/recovery.js');
 
 function createNoteStore(getUserDataPath) {
   const dataPath = () => path.join(getUserDataPath(), 'notes-data.json');
   const recovery = createRecovery(getUserDataPath);
+  // 导入开始到正式存档接管之间，清理不能把文件当作孤儿。
+  // 中途放弃插入的图片保留至本次运行结束，下次启动按正常引用规则清理。
+  const importingImages = new Set();
 
   // 数据健康状态：'ok' | 'first-run' | 'recovered' | 'corrupt'（null 表示尚未读取过）
   // 一旦判定为 corrupt 就锁定写入，直到成功落盘一次才解除（data:save 可带 force 主动解锁）。
@@ -54,16 +58,22 @@ function createNoteStore(getUserDataPath) {
       console.error('[data] 已锁定写入：数据文件损坏且无可用 .bak，拒绝覆盖以保护用户数据');
       return false;
     }
-    return recordWrite(DataIO.atomicWrite(dataPath(), data));
+    return recordWrite(DataIO.atomicWrite(dataPath(), data), data);
   }
 
   async function writeDataAsync(data, opts) {
     if (isDataLocked() && !opts?.force) return false;
-    return recordWrite(await DataIO.atomicWriteAsync(dataPath(), data));
+    return recordWrite(await DataIO.atomicWriteAsync(dataPath(), data), data);
   }
 
-  function recordWrite(ok) {
+  function recordWrite(ok, data) {
     if (ok) {
+      if (importingImages.size) {
+        for (const note of data.notes || []) {
+          for (const image of note.images || []) importingImages.delete(image.src);
+          if (!importingImages.size) break;
+        }
+      }
       // 成功落盘说明磁盘上已是合法 JSON，解除锁定
       _dataStatus = 'ok';
       _corruptPath = null;
@@ -71,7 +81,7 @@ function createNoteStore(getUserDataPath) {
     return ok;
   }
 
-  return { dataPath, dataHealth, isDataLocked, readData, writeData, writeDataAsync, queueDataWrite, waitForDataWrites, ...recovery };
+  return { importingImages, history: createNoteHistory(getUserDataPath), dataPath, dataHealth, isDataLocked, readData, writeData, writeDataAsync, queueDataWrite, waitForDataWrites, ...recovery };
 }
 
 module.exports = { createNoteStore };

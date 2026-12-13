@@ -162,7 +162,7 @@ function batchDeleteSelected() {
   });
   clearSelection();
   save();
-  renderAll();
+  renderAll('cards');
   showRemovalToast(removed, t('toast_batch_deleted').replace('{n}', count));
 }
 

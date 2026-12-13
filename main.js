@@ -11,6 +11,7 @@ const { registerWindowIpc } = require('./window-ipc.js');
 const { createGlobalShortcuts } = require('./global-shortcuts.js');
 const { createQuickCapture } = require('./quick-capture.js');
 const { createIpcGuard, isExpectedAppUrl } = require('./main/ipc/security.js');
+const { registerHistoryIpc } = require('./main/ipc/history-ipc.js');
 const { registerDataIpc } = require('./main/ipc/data-ipc.js');
 const { registerNoteIpc } = require('./main/ipc/note-ipc.js');
 const { registerSystemIpc } = require('./main/ipc/system-ipc.js');
@@ -124,8 +125,9 @@ function setupIpc() {
   const { guardedHandle, guardedOn } = ipc;
   registerDataIpc({ ipc, store, windows, fullBackup, shortcuts, reminders, tray, openStartupPinned });
   registerNoteIpc({ ipc, store, windows, reminders, desktop });
-  registerSystemIpc({ guardedHandle, readData, isDataLocked: store.isDataLocked });
-  registerFileIpc({ guardedHandle, getMainWindow: () => windows.mainWindow, readData });
+  registerHistoryIpc({ ipc, store, windows });
+  registerSystemIpc({ guardedHandle, readData, importingImages: store.importingImages, hasPendingDraft: store.hasPendingDraft, isDataLocked: store.isDataLocked, history: store.history, queueDataWrite });
+  registerFileIpc({ guardedHandle, importingImages: store.importingImages, getMainWindow: () => windows.mainWindow, readData });
   fullBackup.registerIpc(guardedHandle);
   shortcuts.registerIpc(guardedHandle);
   quickCapture.registerIpc(guardedHandle, guardedOn);
@@ -158,6 +160,9 @@ if (!gotLock) {
     setupIpc();
     const initial = readData();
     createWindow(initial);
+    if (initial && !store.isDataLocked()) {
+      queueDataWrite(store.history.prune).catch(() => console.warn('[history] Local history cleanup skipped'));
+    }
     tray.start(initial?.settings?.language);
     updater.start();
     if (!recoveryCandidate(initial)) openStartupPinned(initial);

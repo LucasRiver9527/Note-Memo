@@ -1,0 +1,58 @@
+/* 六点手柄不依赖便签字体和字距。 */
+.note-grip, .memo-grip, .dn-grip {
+  display: inline-grid; place-items: center; flex: 0 0 10px; height: 18px;
+  color: inherit; opacity: .56; user-select: none;
+}
+:is(.note-grip, .memo-grip, .dn-grip)::before {
+  content: ""; width: 10px; height: 15px;
+  background: radial-gradient(circle, currentColor 1px, transparent 1.4px) 0 0 / 5px 5px;
+}
+.note-grip, .memo-grip { cursor: grab; }
+:is(.note-grip, .memo-grip):hover { opacity: 1; }
+:is(.note-grip, .memo-grip):active { cursor: grabbing; }
+
+/* 画布、备忘录和桌面便签共用可编辑清单。文档只显示状态，待办视图保留自己的行布局。 */
+.todo-list { list-style: none; }
+.todo-item { display: flex; align-items: flex-start; gap: 8px; padding: 3px 0; }
+:is(.todo-item, .todo-line) input[type="checkbox"], .todo-status {
+  appearance: none; display: grid; place-items: center; color: inherit;
+  width: 16px; height: 16px; flex: 0 0 16px; margin-top: 2px;
+  border: 1.5px solid color-mix(in srgb, currentColor 58%, transparent);
+  border-radius: 5px; transition: background-color var(--motion-quick), border-color var(--motion-quick);
+}
+:is(.todo-item, .todo-line) input[type="checkbox"] { cursor: pointer; }
+:is(.todo-item, .todo-line) input[type="checkbox"]:disabled { cursor: default; }
+:is(.todo-item, .todo-line) input[type="checkbox"]:enabled:not(:checked):hover { border-color: currentColor; }
+:is(.todo-item, .todo-line) input[type="checkbox"]:checked, .todo-status[aria-checked="true"] {
+  background: var(--accent); border-color: transparent;
+}
+:is(.todo-item, .todo-line) input[type="checkbox"]:checked::after, .todo-status[aria-checked="true"]::after {
+  content: ""; width: 4px; height: 8px; border: solid var(--accent-ink);
+  border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg);
+}
+.todo-item .todo-text {
+  flex: 1; min-width: 0; background: transparent; border: none; color: inherit;
+  font-family: inherit; font-size: var(--note-font-size, var(--font-size, 14px));
+  line-height: 1.45; user-select: text; overflow-wrap: anywhere;
+}
+.todo-item input.todo-text { outline: none; border-bottom: 1px solid transparent; }
+.todo-item input.todo-text:focus { border-bottom-color: color-mix(in srgb, currentColor 50%, transparent); }
+.todo-item input.todo-text::placeholder { color: inherit; opacity: .68; }
+.todo-item.done .todo-text, .todo-line.done .tl-text { text-decoration: line-through; opacity: .72; }
+.todo-del, .todo-add {
+  display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 12.5px;
+  background: transparent; border: 0; border-radius: 5px; cursor: pointer; color: inherit; opacity: .75;
+}
+.todo-del { width: 20px; height: 20px; flex: none; justify-content: center; }
+.todo-add { margin-left: 20px; padding: 3px 4px; }
+:is(.todo-add, .todo-del) .ui-icon {
+  width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.6; fill: none;
+  stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
+}
+:is(.todo-del, .todo-add):is(:hover, :focus-visible) {
+  opacity: 1; background: color-mix(in srgb, currentColor 10%, transparent);
+}
+:is(.todo-del, .todo-add):active { background: color-mix(in srgb, currentColor 17%, transparent); }
+:is(.todo-item, .todo-line) input[type="checkbox"]:focus-visible, :is(.todo-add, .todo-del):focus-visible {
+  outline: 2px solid currentColor; outline-offset: 1px;
+}

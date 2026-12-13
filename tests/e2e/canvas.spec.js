@@ -189,6 +189,58 @@ test('便签外观：圆角/阴影/边框/字距设置实时作用于便签卡�
 
 // —— 阶段 B：使用逻辑改良（画布缩放 / 平移 / 框选 / 分组折叠 / 最近使用分组 / 快捷插入）——
 
+test('画布适应：按筛选范围取景，远端卡片完整可见，原位置和大小不变', async () => {
+  const note = (id, x, y) => ({ id, title: id, type: 'note', content: '', x, y,
+    positionAll: { x, y }, w: 245, h: 180, createdAt: 1, updatedAt: 1 });
+  const ctx = await openApp({ seed: {
+    settings: { viewMode: 'board', sortMode: 'custom' }, groups: [], trash: [],
+    notes: [note('route-a', 52, 45), note('route-b', 1980, 960), note('other', 3400, 2100)]
+  } });
+  const { win } = ctx;
+  try {
+    await win.setViewportSize({ width: 800, height: 650 });
+    const coords = () => win.evaluate(() => state.notes.map(({ x, y, w, h, positionAll }) => [x, y, w, h, positionAll]));
+    const before = await coords();
+    const fit = win.locator('#btnZoomFit');
+    const search = win.locator('#searchInput');
+    const allVisible = () => win.evaluate(() => {
+      const canvas = document.querySelector('#canvas');
+      const box = canvas.getBoundingClientRect();
+      return [...boardEls.values()].every(el => {
+        const r = el.getBoundingClientRect();
+        return r.left >= box.left - 1 && r.top >= box.top - 1 &&
+          r.right <= box.left + canvas.clientWidth + 1 && r.bottom <= box.top + canvas.clientHeight + 1;
+      });
+    });
+    await win.locator('#ctExpand').click();
+    await fit.click();
+    expect(await allVisible()).toBe(true);
+    const allZoom = await win.evaluate(() => boardZoom());
+    await search.click();
+    await search.fill('route');
+    await expect(win.locator('#board .note')).toHaveCount(2);
+    await win.locator('#ctExpand').click();
+    await fit.click();
+    expect(await win.evaluate(() => boardZoom())).toBeGreaterThan(allZoom);
+    expect(await allVisible()).toBe(true);
+    await win.screenshot({ path: test.info().outputPath('fit.png') });
+    await search.click();
+    await search.fill('other');
+    await expect(win.locator('#board .note')).toHaveCount(1);
+    await win.locator('#ctExpand').click();
+    await fit.click();
+    await expect(win.locator('#zoomLabel')).toHaveText('100%');
+    expect(await allVisible()).toBe(true);
+    await win.evaluate(() => document.querySelector('#canvas').scrollTo(0, 0));
+    await fit.press('Enter');
+    expect(await allVisible()).toBe(true);
+    await search.fill('no results');
+    await expect(win.locator('#board .note')).toHaveCount(0);
+    await expect(fit).toBeDisabled();
+    expect(await coords()).toEqual(before);
+  } finally { await closeApp(ctx); }
+});
+
 test('画布缩放：工具栏按钮改变缩放并持久化，重置恢复 100%', async () => {
   const now = Date.now();
   const mk = (id, x, y) => ({
@@ -218,7 +270,7 @@ test('画布缩放：工具栏按钮改变缩放并持久化，重置恢复 100%
         const clip = document.querySelector('#ctGroup').getBoundingClientRect();
         const toggle = document.querySelector('#ctExpand').getBoundingClientRect();
         const row = document.querySelector('.workspace-toolbar').getBoundingClientRect();
-        return clip.width >= 119 && clip.right <= toggle.left + 1 && clip.bottom < row.top;
+        return clip.width >= 149 && clip.right <= toggle.left + 1 && clip.bottom < row.top;
       })).toBe(true);
       expect(await actions.boundingBox()).toEqual(original);
       await ctx.win.screenshot({ path: test.info().outputPath('zoom-left-' + width + '.png') });

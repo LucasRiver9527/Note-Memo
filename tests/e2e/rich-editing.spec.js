@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { EXPECTED_VERSION, openApp, closeApp, stableClick, searchViewSeed, ux01ReadData } = require('./app-fixture.js');
+const { EXPECTED_VERSION, openApp, closeApp, stableClick, searchViewSeed, ux01ReadData, quitKeepData, UX01_PNG_1PX } = require('./app-fixture.js');
 
 test('文档表格入口可以插入表格并保存边框设置', async () => {
   const seed = searchViewSeed();
@@ -164,27 +164,34 @@ test('多行中文选区加粗、高亮和着色可以逐项撤销', async () =>
     expect((await ux01ReadData(ctx.userDataDir)).notes[0].content).toBe(original);
 
     const stored = detached.locator('#dnText');
-    await stored.evaluate(el => { el.innerHTML = '<mark class="hl"><b>甲乙行</b></mark><br><mark class="hl">丙丁行</mark>'; });
+    await stored.evaluate(el => {
+      el.innerHTML = formatInlineText('==**甲乙行**==') + '<br>' + formatInlineText('==丙丁行==');
+    });
     await selectText(stored);
     await stored.press('Control+h');
-    await expect(stored.locator('mark.hl')).toHaveCount(0);
+    await expect(stored.locator('span[style*="background"]')).toHaveCount(0);
     await expect(stored.locator('b,strong').first()).toHaveText('甲乙行');
     expect(await stored.innerText()).toBe(original);
     await stored.press('Control+z');
-    await expect(stored.locator('mark.hl')).toHaveCount(2);
+    await expect(stored.locator('span[style*="background"]')).toHaveCount(2);
 
     await stored.evaluate(el => {
-      el.innerHTML = '<div style="text-align: center"><mark class="hl">保留</mark>、<mark class="hl">第一段</mark></div>' +
-        '<div style="text-align: right"><mark class="hl"><b>第二段</b></mark>尾字</div>';
+      el.innerHTML = renderRichContent('[[align:center]]==保留==、==第一段==[[/align]][[align:right]]==**第二段**==尾字[[/align]]');
       el.focus();
-      const marks = el.querySelectorAll('mark');
+      const marks = el.querySelectorAll('span[style*="background"]');
       getSelection().setBaseAndExtent(marks[1].firstChild, 0, marks[2].firstChild.firstChild, 3);
     });
     await stored.press('Control+h');
-    await expect(stored.locator('mark.hl')).toHaveText(['保留']);
+    await expect(stored.locator('span[style*="background"]')).toHaveText(['保留']);
     await expect(stored.locator(':scope > div[style*="center"]')).toHaveText('保留、第一段');
     await expect(stored.locator(':scope > div[style*="right"]')).toHaveText('第二段尾字');
     await expect(stored.locator('b,strong')).toHaveText('第二段');
+    const serialized = () => stored.evaluate(el => readRichContent(el));
+    const cleared = await serialized();
+    await stored.press('Control+z');
+    expect(await serialized()).toBe('[[align:center]]==保留==、==第一段==[[/align]][[align:right]]==**第二段**==尾字[[/align]]');
+    await stored.press('Control+y');
+    expect(await serialized()).toBe(cleared);
   } finally { await closeApp(ctx); }
 });
 
@@ -247,5 +254,91 @@ test('右键剪切指向原选区，表格内换行可原生撤销', async () =>
     expect(await win.evaluate(id => window.api.pinToDesktop(id), id)).toBe(true);
     const detached = ctx.electronApp.windows().find(page => page.url().endsWith('id=' + id));
     await verifyLineBreak(detached, detached.locator('#dnBody .note-table-block td').first());
+  } finally { await closeApp(ctx); }
+});
+
+test('V136 跨图片、附件和表格取消高亮只占一步，正文和单元格快捷键互不干扰', async () => {
+  const id = 'mixed-format';
+  const content = '[[align:center]]==保留==，==出发==[[/align]][[img:p]][[file:f]][[table:t]][[align:right]]==到达==终点[[/align]]';
+  const cleared = content.replace('==出发==', '出发').replace('==到达==', '到达');
+  let ctx = await openApp({ seed: {
+    settings: { lastSeenVersion: EXPECTED_VERSION }, groups: [], trash: [],
+    notes: [{ id, title: '周末行程', type: 'note', content,
+      images: [{ id: 'p', src: UX01_PNG_1PX, w: 64 }],
+      files: [{ id: 'f', path: 'route.txt' }],
+      tables: [{ id: 't', rows: 1, cols: 1, cells: [['==时间==']], merges: [], diagonals: [] }] }]
+  } });
+  try {
+    const verify = async (page, selector) => {
+      const body = page.locator(selector);
+      await expect(body.locator('.note-align')).toHaveCount(2);
+      const read = () => body.evaluate(el => readRichContent(el));
+      expect(await read()).toBe(content);
+      await body.evaluate(el => {
+        el.focus();
+        el.widgets = Array.from(el.querySelectorAll('.inline-img, .file-link, .note-table-block'));
+        const first = el.querySelector('.note-align-center').lastChild.firstChild;
+        const last = el.querySelector('.note-align-right').firstChild.firstChild;
+        getSelection().setBaseAndExtent(last, last.length, first, 0);
+        el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      });
+      await page.keyboard.press('Control+h');
+      await page.keyboard.press('Control+b');
+      await page.keyboard.press('Control+f');
+      if (selector === '#docContent') {
+        await page.locator('#btnDocHighlight').click();
+        await page.locator('#btnDocPreview').click();
+        await expect(page.locator('#docFind')).toBeHidden();
+      }
+      expect(await read()).toBe(content);
+      await expect(body).toBeFocused();
+      await body.evaluate(el => el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })));
+      if (selector === '#docContent') await page.locator('#btnDocHighlight').click();
+      else await page.keyboard.press('Control+h');
+      expect(await read()).toBe(cleared);
+      await page.keyboard.press('Control+z');
+      expect(await read()).toBe(content);
+      await page.keyboard.press('Control+y');
+      expect(await read()).toBe(cleared);
+      expect(await body.evaluate(el => el.widgets.length === 3 && el.widgets.every(node => el.contains(node)))).toBe(true);
+      const cell = body.locator('td').first();
+      expect(await cell.evaluate(td => readRichContent(td))).toBe('==时间==');
+      await page.keyboard.press('Control+z');
+      expect(await read()).toBe(content);
+      await cell.dblclick();
+      await expect(cell).toBeFocused();
+      await cell.evaluate(td => getSelection().selectAllChildren(td));
+      await page.keyboard.press('Control+h');
+      await expect(cell).toBeFocused();
+      expect(await cell.evaluate(td => readRichContent(td))).toBe('时间');
+      await page.keyboard.press('Control+z');
+      expect(await cell.evaluate(td => readRichContent(td))).toBe('==时间==');
+      await page.keyboard.press('Escape');
+      expect(await read()).toBe(content);
+      expect(await page.evaluate(() => saveNow())).toBe(true);
+      const note = (await ux01ReadData(ctx.userDataDir)).notes.find(item => item.id === id);
+      expect(note.content).toBe(content);
+      expect(note.tables[0].cells[0][0]).toBe('==时间==');
+      expect(note.images[0].id).toBe('p');
+      expect(note.files[0].id).toBe('f');
+    };
+    await verify(ctx.win, '#board .note-content');
+    await stableClick(ctx.win.locator('#viewDoc'));
+    await stableClick(ctx.win.locator('.doc-pick-item').first());
+    await verify(ctx.win, '#docContent');
+    expect(await ctx.win.evaluate(id => window.api.pinToDesktop(id), id)).toBe(true);
+    const detached = ctx.electronApp.windows().find(page => page.url().endsWith('id=' + id));
+    await verify(detached, '#dnText');
+    await quitKeepData(ctx.electronApp);
+    ctx = await openApp({ userDataDir: ctx.userDataDir });
+    const restored = (await ux01ReadData(ctx.userDataDir)).notes.find(item => item.id === id);
+    expect(restored.content).toBe(content);
+    // 重启后已钉桌的普通便签只在独立窗出现。
+    expect(restored.desktopPin).toBe(true);
+    const reopened = () => ctx.electronApp.windows().find(page => page.url().endsWith('id=' + id));
+    await expect.poll(() => !!reopened()).toBe(true);
+    const reopenedBody = reopened().locator('#dnText');
+    await expect(reopenedBody.locator('td')).toHaveText('时间');
+    expect(await reopenedBody.evaluate(el => readRichContent(el))).toBe(content);
   } finally { await closeApp(ctx); }
 });

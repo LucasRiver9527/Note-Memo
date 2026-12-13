@@ -276,16 +276,34 @@ function atomicReplace(filePath, contents, fsx, beforeReplace) {
 // The caller serializes complete read-modify-write operations.
 async function atomicWriteAsync(filePath, data, fs = nodeFs.promises) {
   if (!isValidDataShape(data)) return false;
-  const tmp = filePath + '.' + process.pid + '.' + Math.random().toString(36).slice(2, 10) + '.tmp';
-  try {
-    await fs.writeFile(tmp, JSON.stringify(data, null, 2), 'utf-8');
+  let contents;
+  try { contents = JSON.stringify(data, null, 2); }
+  catch { return false; }
+  return atomicReplaceAsync(filePath, contents, fs, async () => {
     const previous = await fs.readFile(filePath, 'utf-8').catch(() => null);
     if (parseStoredData(previous)) {
       await fs.copyFile(filePath, filePath + '.bak').catch(error => {
         console.error('[data-io] 生成 .bak 失败（继续写入）：', error.message);
       });
     }
-    await fs.rename(tmp, filePath);
+  });
+}
+
+async function atomicReplaceAsync(filePath, contents, fs = nodeFs.promises, beforeReplace) {
+  const tmp = filePath + '.' + process.pid + '.' + Math.random().toString(36).slice(2, 10) + '.tmp';
+  try {
+    await fs.writeFile(tmp, contents, 'utf-8');
+    await beforeReplace?.();
+    // Windows 上读取目标文件的短暂占用可能阻止替换。只重试同一临时文件的改名，
+    // 不再次轮换备份，也不移除现有存档。
+    const delays = [10, 30, 60];
+    for (let attempt = 0; ; attempt++) {
+      try { await fs.rename(tmp, filePath); break; }
+      catch (error) {
+        if (attempt >= delays.length || !CLEANUP_TRANSIENT_CODES.has(error.code)) throw error;
+        await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+      }
+    }
     return true;
   } catch (error) {
     console.error('[data-io] 原子写入失败，原文件未受影响：', error.message);
@@ -303,11 +321,13 @@ async function atomicWriteAsync(filePath, data, fs = nodeFs.promises) {
 }
 
 module.exports = {
+  atomicReplaceAsync,
   atomicWriteAsync,
   atomicWrite,
   atomicReplace,
   safeRead,
   isValidDataShape,
+  parseStoredData,
   parsesAsJson,
   stripBom,
   pruneCorruptCopies,

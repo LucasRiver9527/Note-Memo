@@ -53,6 +53,23 @@
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.55;
   }
 
+  // 同一份清单用于画布、备忘录和桌面窗口。各窗口独立绑定编辑与保存事件。
+  function checklistHtml(items, translate, locked = false) {
+    const remove = escapeHtml(translate('delete_todo'));
+    const placeholder = escapeHtml(translate('todo_ph'));
+    return `<ul class="todo-list">${items.map((it, idx) => `
+      <li class="todo-item ${it.done ? 'done' : ''}" data-idx="${idx}">
+        <input type="checkbox" ${locked ? 'disabled ' : ''}aria-label="${escapeHtml(it.text || translate('empty_item'))}" ${it.done ? 'checked' : ''} />
+        <input class="todo-text" ${locked ? 'readonly ' : ''}value="${escapeHtml(it.text)}" placeholder="${placeholder}" />
+        ${locked ? '' : `<button type="button" class="todo-del" title="${remove}" aria-label="${remove}"><svg class="ui-icon" aria-hidden="true"><use href="#ui-close"/></svg></button>`}
+      </li>`).join('')}</ul>
+      ${locked ? '' : `<button type="button" class="todo-add"><svg class="ui-icon" aria-hidden="true"><use href="#ui-plus"/></svg>${escapeHtml(translate('add_todo'))}</button>`}`;
+  }
+
+  function accentInk(accent) {
+    return contrastRatio(accent, '#ffffff') >= 4.5 ? '#ffffff' : '#000000';
+  }
+
   function autoTextColor(bg) {
     return isDarkColor(bg) ? '#ffffff' : '#2d2f38';
   }
@@ -301,6 +318,10 @@
     return toFiniteNumber(v) !== null;
   }
 
+  // 行内背景可由 Chromium 一步撤销，显示颜色仍跟随设置，存档仍使用 ==文字==。
+  // 仅接收已转义文字或本模块产生的加粗标签。
+  const highlightHtml = inner => '<span style="background-color:var(--hl-color)">' + inner + '</span>';
+
   // opts 可缺省；提供 { tr, mdOn } 时覆盖全局 _tr/_mdOn，实现按调用显式控制、无状态依赖。
   function formatInlineText(text, opts) {
     const tr = (opts && opts.tr) || _tr;
@@ -324,12 +345,12 @@
       if (!handled && mdOn) {
         let m = rest.match(/^==([^=\n]+)==/);
         if (m) {
-          out += '<mark class="hl">' + escapeHtml(m[1]) + '</mark>';
+          out += highlightHtml(escapeHtml(m[1]).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>'));
           i += m[0].length; handled = true;
         } else {
           m = rest.match(/^\*\*([^*\n]+)\*\*/);
           if (m) {
-            out += '<b>' + escapeHtml(m[1]) + '</b>';
+            out += '<b>' + escapeHtml(m[1]).replace(/==([^=\n]+)==/g, (_, inner) => highlightHtml(inner)) + '</b>';
             i += m[0].length; handled = true;
           }
         }
@@ -482,5 +503,5 @@
     return out;
   }
 
-  return { ...merge, ...gadgets, ...media, ...search, hexToRgba, luminance, contrastRatio, isDarkColor, autoTextColor, noteShadowCss, escapeHtml, refIdsOf, cleanupRefs, sortNotes, tableToMarkdown, noteToMarkdown, parseNullSeparated, hdropString, setRenderLocale, formatInlineText, inlineImgHtml, fileLinkHtml, tableBlockHtml, renderRichContent, sanitizeCss, clampInt, clampNum, isCssNumber };
+  return { ...merge, ...gadgets, ...media, ...search, hexToRgba, luminance, contrastRatio, isDarkColor, autoTextColor, accentInk, checklistHtml, noteShadowCss, escapeHtml, refIdsOf, cleanupRefs, sortNotes, tableToMarkdown, noteToMarkdown, parseNullSeparated, hdropString, setRenderLocale, formatInlineText, inlineImgHtml, fileLinkHtml, tableBlockHtml, renderRichContent, sanitizeCss, clampInt, clampNum, isCssNumber };
 });

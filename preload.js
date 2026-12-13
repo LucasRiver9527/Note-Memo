@@ -12,7 +12,7 @@ window.addEventListener('drop', (event) => {
   setTimeout(() => { if (droppedPaths === paths) droppedPaths = null; }, 0);
 }, true);
 
-contextBridge.exposeInMainWorld('api', {
+contextBridge.exposeInMainWorld('api', /** @satisfies {WorkspaceBridge & Record<string, unknown>} */ ({
   appVersion: APP_VERSION,
   loadData: () => ipcRenderer.invoke('data:load'),
   openQuickCapture: () => ipcRenderer.send('quick:show'),
@@ -29,6 +29,10 @@ contextBridge.exposeInMainWorld('api', {
   captureDraft: (data) => ipcRenderer.sendSync('data:draft', data),
   resolveRecovery: (decision) => ipcRenderer.invoke('data:recovery:resolve', decision),
   // 只读：返回 { status, corruptPath }，渲染层据此决定是否锁定保存
+  listNoteHistory: id => ipcRenderer.invoke('history:list', id),
+  configureNoteHistory: action => ipcRenderer.invoke('history:configure', action),
+  restoreNoteHistory: request => ipcRenderer.invoke('history:restore', request),
+  onHistoryWarning: cb => ipcRenderer.on('history:warning', () => cb()),
   dataHealth: () => ipcRenderer.invoke('data:health'),
   // 纵深防御：只拦明显非法的入参，不在此处判定「数据是否损坏」
   // （损坏锁由主进程 _dataStatus 与渲染层 dataLoadFailed 负责，避免误伤 migrateData 瞬态）
@@ -139,4 +143,4 @@ contextBridge.exposeInMainWorld('api', {
 
   getShortcuts: () => ipcRenderer.invoke('shortcuts:get'),
   setShortcuts: (overrides) => ipcRenderer.invoke('shortcuts:set', overrides)
-});
+}));

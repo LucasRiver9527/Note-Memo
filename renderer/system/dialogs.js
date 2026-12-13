@@ -44,7 +44,7 @@ function promptModal(title, placeholder, def) {
   });
 }
 
-function confirmModal(title, message) {
+function confirmModal(title, message, options = {}) {
   return new Promise((resolve) => {
     const opener = document.activeElement;
     const overlay = document.createElement('div');
@@ -62,10 +62,15 @@ function confirmModal(title, message) {
     overlay.appendChild(modal);
     document.body.appendChild(overlay);
     const done = (val) => { overlay.remove(); if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus(); resolve(val); };
-    $('#cmOk', modal).onclick = () => done(true);
-    $('#cmCancel', modal).onclick = () => done(false);
-    // 危险确认默认聚焦「取消」（安全项），避免打开即停在会破坏数据的确认按钮上
-    $('#cmCancel', modal).focus();
+    const ok = $('#cmOk', modal);
+    const cancel = $('#cmCancel', modal);
+    if (options.ok) ok.textContent = options.ok;
+    if (options.cancel) cancel.textContent = options.cancel;
+    if (options.primary) ok.style.removeProperty('background');
+    ok.onclick = () => done(true);
+    cancel.onclick = () => done(false);
+    // 常规危险操作默认聚焦取消。草稿弹窗的取消会丢弃内容。
+    (options.focusOk ? ok : cancel).focus();
   });
 }
 

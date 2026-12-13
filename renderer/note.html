@@ -5,10 +5,17 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: note-img:; media-src 'self' data: note-sound:;" />
   <title>Note-Memo</title>
   <link rel="stylesheet" href="note.css" />
+  <link rel="stylesheet" href="note-controls.css" />
   <link rel="stylesheet" href="gadgets.css" />
+  <link rel="stylesheet" href="motion.css" />
 </head>
 <body>
   <svg aria-hidden="true" width="0" height="0" style="position:absolute">
+    <symbol id="ui-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="ui-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="ui-cm-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="ui-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+    <symbol id="ui-unlock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0m-4 8v2"/></symbol>
     <symbol id="ui-pin" viewBox="0 0 24 24"><path d="m15 4 5 5-3 1-3 4v3l-3-3-5-5h3l4-3 1-3m-3 11-6 6"/></symbol>
     <symbol id="ui-warning" viewBox="0 0 24 24"><path d="m12 4 9 16H3zM12 10v4m0 3h.1"/></symbol>
     <symbol id="ui-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></symbol>
@@ -18,8 +25,9 @@
   </svg>
   <div id="note">
     <div class="dn-head">
-      <span class="dn-grip">⠿</span>
+      <span class="dn-grip" aria-hidden="true"></span>
       <input id="dnTitle" class="dn-title" placeholder="标题" />
+      <button id="dnLock" class="dn-btn hidden" type="button"><svg class="ui-icon" aria-hidden="true"><use href="#ui-lock"/></svg></button>
       <button id="dnUnpin" class="dn-btn" title="取消钉住（回到列表）"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-pin"/></svg></button>
     </div>
     <div id="noteSaveWarning" class="save-warning hidden"><span role="status" data-i18n="save_pending">尚未保存</span><button type="button" data-i18n="save_retry">重试保存</button></div>
@@ -39,6 +47,7 @@
   <script src="editors/text-editing.js"></script>
   <script src="table-logic.js"></script>
   <script src="board/canvas-gadgets.js"></script>
+  <script src="core/detached-save.js"></script>
   <script src="note.js"></script>
 </body>
 </html>

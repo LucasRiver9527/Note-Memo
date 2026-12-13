@@ -39,7 +39,7 @@ test('renderRichContent: 对齐包裹图片时图片仍为 inline-block（不拉
 
 test('renderRichContent: 高亮/加粗/颜色/链接正常生成', () => {
   const html = renderRichContent('==高亮== **加粗** [[c:#ff0000]]红[[/c]] www.example.com', note, { ...opts, tr: (k) => k });
-  assert.ok(html.includes('<mark class="hl">高亮</mark>'));
+  assert.ok(html.includes('<span style="background-color:var(--hl-color)">高亮</span>'));
   assert.ok(html.includes('<b>加粗</b>'));
   assert.ok(html.includes('color:#ff0000'));
   assert.ok(html.includes('note-link'));

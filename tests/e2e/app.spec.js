@@ -248,7 +248,7 @@ test('渲染：formatInlineText 生成加粗/高亮/颜色/链接', async () => 
   try {
     const out = await ctx.win.evaluate(() => formatInlineText('普通 **加粗** ==高亮== 和 [[c:#ff0000]]红[[/c]]'));
     expect(out).toContain('<b>加粗</b>');
-    expect(out).toContain('<mark class="hl">高亮</mark>');
+    expect(out).toContain('<span style="background-color:var(--hl-color)">高亮</span>');
     expect(out).toContain('<span style="color:#ff0000">红</span>');
     const link = await ctx.win.evaluate(() => formatInlineText('go www.example.com'));
     expect(link).toContain('http://www.example.com');

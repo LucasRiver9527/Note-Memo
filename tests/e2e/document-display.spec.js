@@ -1,6 +1,47 @@
 const { test, expect } = require('@playwright/test');
 const { path, fs, openApp, closeApp, v128Note, v128DocSeed } = require('./app-fixture.js');
 
+test('文档列表摘要只显示可读文字，保留原文、待办字面量和 Markdown 开关', async ({}, testInfo) => {
+  const raw = '驱蚊器so**asd**545==三十三asdadasd阿斯顿==';
+  const rich = '[[align:center]][[c:#256455]]==**周末**==[[/c]][[/align]]\n[[img:i]][[file:f]][[table:t]]';
+  const seed = v128DocSeed([
+    { ...v128Note('mixed', 0, 0, 1), title: '123asd对', content: raw, color: '#c6f4de' },
+    { ...v128Note('rich', 0, 0, 2), title: '出行计划', content: rich, tables: [{ id: 't', cells: [['**湖边**', '==步道==']] }] },
+    { ...v128Note('todo', 0, 0, 3), title: '待办', type: 'todo', items: [{ id: 'a', text: '比较 a == b 和 **字面量**' }] },
+    { ...v128Note('long', 0, 0, 4), content: '**' + '甲'.repeat(79) + '🌿尾字**' },
+    { ...v128Note('text', 0, 0, 5), content: '<b>文本</b> a == b **未闭合' }
+  ]);
+  seed.trash = [{ note: { ...v128Note('deleted', 0, 0, 1), title: '', content: raw }, deletedAt: Date.now() }];
+  const ctx = await openApp({ seed });
+  const { win } = ctx;
+  const sub = id => win.locator('.doc-pick-item[data-id="' + id + '"] .dp-sub');
+  try {
+    await expect(sub('mixed')).toHaveText('驱蚊器soasd545三十三asdadasd阿斯顿');
+    await expect(sub('rich')).toHaveText('周末 湖边 步道');
+    await expect(sub('todo')).toHaveText('比较 a == b 和 **字面量**');
+    await expect(sub('long')).toHaveText('甲'.repeat(79) + '🌿…');
+    await expect(sub('text')).toHaveText('<b>文本</b> a == b **未闭合');
+    await expect(sub('text').locator('b')).toHaveCount(0);
+    await win.screenshot({ path: testInfo.outputPath('summary.png') });
+    await sub('mixed').click();
+    await expect(win.locator('#docContent b')).toHaveText('asd');
+    await expect(win.locator('#docContent [style*="background-color"]')).toHaveText('三十三asdadasd阿斯顿');
+    await win.locator('#btnDocBack').click();
+    await expect(sub('mixed')).toHaveText('驱蚊器soasd545三十三asdadasd阿斯顿');
+    await ctx.electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(780, 620));
+    await win.evaluate(() => { state.settings.appearanceMode = 'dark'; applyTheme(); renderAll(); });
+    await expect(sub('mixed')).toBeVisible();
+    await win.screenshot({ path: testInfo.outputPath('summary-dark.png') });
+    if (await win.locator('#btnWorkspaceNav').isVisible()) await win.locator('#btnWorkspaceNav').click();
+    await win.locator('#btnWorkspaceTrash').click();
+    await expect(win.locator('#trashList .trash-title')).toHaveText('驱蚊器soasd545三十三asdadasd阿斯顿');
+    await win.keyboard.press('Escape');
+    await win.evaluate(() => { state.settings.markdown = false; renderAll(); });
+    await expect(sub('mixed')).toHaveText(raw);
+    expect(await win.evaluate(() => state.notes[0].content)).toBe(raw);
+  } finally { await closeApp(ctx); }
+});
+
 // V128-01E3: document picker automatic foreground adapts to glass/dark; explicit colors keep priority.
 test('V128-01E3 document picker automatic foreground adapts to glass/dark and preserves explicit colors', async ({}, testInfo) => {
   const seed = v128DocSeed([
@@ -439,5 +480,11 @@ test('1.3.5 长文档列表：打开远端条目后返回同一行，点击和�
     await row.press('Enter');
     await expect(win.locator('#btnDocBack')).toBeVisible();
     expect(await win.evaluate(() => docNoteId)).toBe(id);
+    // Simulate offscreen rows changing height while the document is open.
+    await win.addStyleTag({ content: '#docList .large-list > .doc-pick-item { min-height: 72px; }' });
+    await win.locator('#btnDocBack').click();
+    await expect(row).toBeFocused();
+    await expect(row).toBeInViewport();
+    await expect(row).toHaveAttribute('data-id', id);
   } finally { await closeApp(ctx); }
 });

@@ -95,7 +95,7 @@ test('待办计数明确区分未完成和全部任务，勾选及语言切换�
     await stableClick(win.locator('.sp-nav-item[data-tab="data"]'));
     await win.locator('#languageSelect').selectOption('en');
     await expect(badge).toHaveText('Open 2');
-    await expect(section).toHaveText('All tasks（3）');
+    await expect(section).toHaveText('All tasks (3)');
   } finally { await closeApp(ctx); }
 });
 

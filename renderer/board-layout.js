@@ -23,7 +23,7 @@
     newH: 200,        // 新便签默认高（nextGridPosition 用）
     maxCells: 5000,   // 网格扫描上限，防死循环
     segmentGap: 36,   // 「按分组分段」策略：各分段之间的垂直间距
-    zoomMin: 0.4,     // 画布缩放下限
+    zoomMin: 0.1,     // 画布缩放下限
     zoomMax: 2,       // 画布缩放上限
     zoomStep: 0.1,    // 画布缩放步长
     recentGroupLimit: 8 // 「最近使用分组」最多保留的数量
@@ -176,6 +176,28 @@
     return Math.max(LAYOUT.zoomMin, Math.min(LAYOUT.zoomMax, Math.round(v * 100) / 100));
   }
 
+  // 只计算视口。以 1% 向下取整，避免远端卡片因四舍五入超出可用宽高。
+  function fitNoteBounds(rects, width, height) {
+    const padding = LAYOUT.margin;
+    if (!(width > padding * 2 && height > padding * 2)) return null;
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const rect of rects) {
+      if (!(rect.w > 0 && rect.h > 0) || ![rect.x, rect.y, rect.w, rect.h].every(Number.isFinite)) continue;
+      left = Math.min(left, rect.x);
+      top = Math.min(top, rect.y);
+      right = Math.max(right, rect.x + rect.w);
+      bottom = Math.max(bottom, rect.y + rect.h);
+    }
+    if (left === Infinity) return null;
+    const scale = Math.min(1, (width - 2 * padding) / (right - left), (height - 2 * padding) / (bottom - top));
+    const zoom = clampZoom(Math.floor(scale * 100) / 100);
+    return {
+      zoom, limited: zoom > scale,
+      x: Math.max(0, ((left + right) * zoom - width) / 2),
+      y: Math.max(0, ((top + bottom) * zoom - height) / 2)
+    };
+  }
+
   // 按「最近使用」给分组排序：recentIds（最近的在前）命中的分组排到最前，其余保持原相对顺序。
   // 纯函数：输入 groups + recentIds，输出重排后的分组数组（不改动入参）。未命中 recents 时退化为原顺序。
   function orderGroupsByRecent(groups, recentIds) {
@@ -217,5 +239,5 @@
     return ids.slice(0, 3);
   }
 
-  return { LAYOUT, gridCols, overlapsAny, nextGridPosition, arrangeShelf, arrangeCompact, initPositionAll, clampZoom, orderGroupsByRecent, rectsIntersect, suggestGroupIds };
+  return { LAYOUT, gridCols, overlapsAny, nextGridPosition, arrangeShelf, arrangeCompact, initPositionAll, clampZoom, fitNoteBounds, orderGroupsByRecent, rectsIntersect, suggestGroupIds };
 }));

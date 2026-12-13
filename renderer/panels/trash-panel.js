@@ -23,7 +23,7 @@ function deleteNote(id) {
   state.trash.push({ note: n, deletedAt: Date.now() });
   closePops();
   save();
-  renderAll();
+  renderAll('cards');
   showRemovalToast([n]);
 }
 
@@ -68,7 +68,7 @@ function restoreTrashEntries(matches) {
   }
   ensureOrder();
   save();
-  renderAll();
+  renderAll('cards');
   renderTrashPanel();
   toast(t('toast_restored'));
 }
@@ -101,7 +101,7 @@ function renderTrashPanel() {
     const n = tr.note;
     const el = document.createElement('div');
     el.className = 'trash-item';
-    const title = (n.title || noteText(n) || t('untitled')).slice(0, 40);
+    const title = n.title ? n.title.slice(0, 40) : noteSummary(n, 40) || t('untitled');
     el.innerHTML = `
       <span class="trash-color" style="background:${n.color}"></span>
       <div class="trash-info">
@@ -111,7 +111,9 @@ function renderTrashPanel() {
       <button class="restore" title="${t('restore_note')}">${t('restore_note')}</button>
       <button class="del" title="${t('delete_forever')}">${t('delete')}</button>`;
     $('.restore', el).onclick = () => restoreTrashItem(n.id);
-    $('.del', el).onclick = () => deleteTrashItem(n.id);
+    $('.del', el).onclick = async () => {
+      if (await confirmModal(t('delete'), t('history_delete'))) deleteTrashItem(n.id);
+    };
     wrap.appendChild(el);
   });
 }

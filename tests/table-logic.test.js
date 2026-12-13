@@ -181,3 +181,38 @@ test('tableMerge 只拼接非空文本（空格不会因为空单元格而累积
   tableMerge(t, 0, 0, 0, 2);
   assert.strictEqual(t.cells[0][0], '甲 乙', '空单元格不应贡献多余空格');
 });
+
+test('单元格编辑只结束一次，组合输入不跳格，提交重绘后按坐标跳格', () => {
+  const { JSDOM } = require('jsdom');
+  const { editTableCell } = require('../renderer/table-logic.js');
+  const { window } = new JSDOM('<table></table><button>outside</button>');
+  const block = window.document.querySelector('table');
+  const row = '<tr><td data-r="0" data-c="0"></td><td data-r="0" data-c="1"></td></tr>';
+  block.innerHTML = row;
+  const calls = [];
+  const host = {
+    commit() { calls.push('commit'); block.innerHTML = row; },
+    move(target) { assert.equal(target, block.querySelectorAll('td')[1]); calls.push('move'); },
+    cancel() { calls.push('cancel'); },
+    finish() { calls.push('finish'); },
+  };
+  const start = () => {
+    const td = block.querySelector('td');
+    editTableCell(block, td, host);
+    return td;
+  };
+  const key = (td, key) => td.dispatchEvent(new window.KeyboardEvent('keydown', { key }));
+  const first = start();
+  first.dispatchEvent(new window.Event('compositionstart'));
+  key(first, 'Tab');
+  key(first, 'Escape');
+  assert.deepEqual(calls, []);
+  first.dispatchEvent(new window.Event('compositionend'));
+  key(first, 'Tab');
+  key(start(), 'Escape');
+  const last = start();
+  window.document.querySelector('button').dispatchEvent(new window.MouseEvent('mousedown'));
+  last.dispatchEvent(new window.Event('blur'));
+  assert.deepEqual(calls, ['commit', 'move', 'cancel', 'finish', 'commit']);
+  window.close();
+});

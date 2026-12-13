@@ -1,5 +1,6 @@
 'use strict';
 
+const { recordHistory } = require('./history-ipc.js');
 const DataIO = require('../../data-io.js');
 const { mergeDetachedEdits } = require('../../shared/note-merge.js');
 
@@ -26,14 +27,21 @@ function registerDataIpc({ ipc, store, windows, fullBackup, shortcuts, reminders
     event.returnValue = isDataLocked() ? false : store.captureDraftEdit(token, note);
   }, { role: 'main' });
   guardedOn('note:draft', (event, note) => {
+    // 即便草稿写入失败，正在进行的多窗关闭也必须知道这里还有编辑。
+    windows.markDetachedEdit(event.sender);
     event.returnValue = isDataLocked() || supersededDetached.has(event.sender) ? false : captureRecovery('note', note);
   }, { noteScoped: true });
-  guardedHandle('data:recovery:resolve', (event, decision) => queueDataWrite(() => {
+  guardedHandle('data:recovery:resolve', (event, decision) => queueDataWrite(async () => {
     if (decision !== 'restore' && decision !== 'discard') throw new Error('invalid recovery decision');
     const original = readData();
     const candidate = recoveryCandidate(original);
     if (!candidate) return { ok: false };
-    if (decision === 'restore' && !writeData(candidate, { force: true })) return { ok: false };
+    if (decision === 'restore') {
+      if (original?.noteHistory) candidate.noteHistory = original.noteHistory;
+      else delete candidate.noteHistory;
+      if (!writeData(candidate, { force: true })) return { ok: false };
+      await recordHistory(store, windows, original, candidate);
+    }
     if (!writeRecovery({ version: 1, main: null, notes: {} })) return { ok: false };
     openStartupPinned(decision === 'restore' ? candidate : original);
     return { ok: true, data: decision === 'restore' ? candidate : null };
@@ -66,6 +74,8 @@ function registerDataIpc({ ipc, store, windows, fullBackup, shortcuts, reminders
       // 独立便签窗口是它自己编辑内容的唯一写入者（note:update）。显式取消钉住
       // （desktopPin:false，例如主窗发起 unpin）时不合并，仍采用主窗版本。
       const disk = replace ? null : readData();
+      if (disk?.noteHistory) data.noteHistory = disk.noteHistory;
+      else delete data.noteHistory;
       if (disk?.settings?.windowState) {
         data.settings ||= {};
         data.settings.windowState = disk.settings.windowState;
@@ -88,6 +98,8 @@ function registerDataIpc({ ipc, store, windows, fullBackup, shortcuts, reminders
       if (!ok) {
         throw new Error(isDataLocked() ? '数据文件损坏且无可用备份，已锁定写入' : '数据写入失败');
       }
+      if (replace) store.history.reset();
+      else await recordHistory(store, windows, disk, data);
       clearRecovery('main', null, opts && opts.draftToken, data);
       if (!replace && detachedWindows.size && Array.isArray(data.notes)) {
         for (const note of data.notes) {

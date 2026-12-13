@@ -40,6 +40,7 @@ function syncZoomToolbar() {
   if (!show) wrap.classList.remove('expanded');
   const expanded = wrap.classList.contains('expanded');
   $('#ctGroup').inert = !expanded;
+  $('#btnZoomFit').disabled = !boardEls.size;
   const ratio = Math.round(boardZoom() * 100) + '%';
   const toggle = $('#ctExpand');
   const action = t(expanded ? 'canvas_zoom_toggle_close' : 'canvas_zoom_toggle');
@@ -75,6 +76,20 @@ function applyBoardZoomRatio(newRatio, anchor) {
   syncZoomToolbar();
   scheduleCanvasLinks();
   save();
+}
+
+function fitVisibleNotes() {
+  const canvas = $('#canvas');
+  // 使用当前渲染的卡片，排除搜索隐藏项、折叠分组、钉桌便签与画布背景笔迹。
+  const rects = Array.from(boardEls.values(), el => ({
+    x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight
+  }));
+  const fit = BoardLayout.fitNoteBounds(rects, canvas.clientWidth, canvas.clientHeight);
+  if (!fit) return;
+  applyBoardZoomRatio(fit.zoom);
+  // 即使缩放比例不变，也要把滚出视口的卡片带回来。
+  canvas.scrollTo(fit.x, fit.y);
+  if (fit.limited) toast(t('canvas_fit_limit'));
 }
 
 function zoomStep(dir) {
@@ -133,5 +148,5 @@ function startCanvasPan(e) {
   window.addEventListener('blur', onUp);
 }
 
-  return { boardZoom, setBoardScaledSize, syncZoomToolbar, applyBoardZoomRatio, zoomStep, zoomReset, startCanvasPan };
+  return { boardZoom, setBoardScaledSize, syncZoomToolbar, applyBoardZoomRatio, fitVisibleNotes, zoomStep, zoomReset, startCanvasPan };
 }));

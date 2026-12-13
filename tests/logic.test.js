@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 const {
-  hexToRgba, isDarkColor, autoTextColor, escapeHtml, luminance, contrastRatio,
+  hexToRgba, isDarkColor, autoTextColor, accentInk, checklistHtml, escapeHtml, luminance, contrastRatio,
   refIdsOf, cleanupRefs, sortNotes, tableToMarkdown, noteToMarkdown, referencedMedia, parseNullSeparated, hdropString,
   setRenderLocale, formatInlineText, tableBlockHtml, renderRichContent, sanitizeCss,
   clampInt, clampNum, isCssNumber,
@@ -30,6 +30,21 @@ test('contrastRatio WCAG 对比度', () => {
   assert.strictEqual(contrastRatio('#ffffff', '#ffffff'), 1);
   // 深字浅底 vs 浅字浅底
   assert.ok(contrastRatio('#2d2f38', '#f4f5fa') > contrastRatio('#ffffff', '#f4f5fa'));
+});
+
+test('待办勾选标记在浅、深与高饱和强调色上保持对比度', () => {
+  for (const color of ['#00cba4', '#f76398', '#6c5ce7', '#777777', '#000000', '#ffffff']) {
+    assert.ok(contrastRatio(color, accentInk(color)) >= 4.5, color);
+  }
+});
+
+test('共用清单将文本作为字面值，空项与操作按钮均有本地化名称', () => {
+  const html = checklistHtml([{ text: 'a"<b>&', done: true }, { text: '' }], k => T(k, 'en', I18N_MERGED));
+  assert.match(html, /aria-label="a&quot;&lt;b&gt;&amp;" checked/);
+  assert.match(html, /value="a&quot;&lt;b&gt;&amp;"/);
+  assert.match(html, /aria-label="\(empty\)"/);
+  assert.match(html, /aria-label="Delete todo"/);
+  assert.match(html, /Add todo/);
 });
 
 test('isDarkColor 判断明暗', () => {
@@ -287,7 +302,7 @@ test('formatInlineText 加粗/高亮/颜色/链接（默认 mdOn、identity 翻�
   setRenderLocale({ tr: (k) => k, mdOn: () => true });
   const out = formatInlineText('普通 **加粗** ==高亮== 和 [[c:#ff0000]]红[[/c]]');
   assert.ok(out.includes('<b>加粗</b>'));
-  assert.ok(out.includes('<mark class="hl">高亮</mark>'));
+  assert.ok(out.includes('<span style="background-color:var(--hl-color)">高亮</span>'));
   assert.ok(out.includes('<span style="color:#ff0000">红</span>'));
   const link = formatInlineText('go www.example.com');
   assert.ok(link.includes('http://www.example.com'));
@@ -307,7 +322,7 @@ test('formatInlineText 可被按调用显式覆盖（opts 优先于全局）', (
   setRenderLocale({ tr: () => 'GLOBAL', mdOn: () => true });
   // 即便全局 mdOn 已为 true，opts.mdOn=false 仍生效
   const off = formatInlineText('==不转==', { mdOn: () => false });
-  assert.ok(!off.includes('<mark'));
+  assert.strictEqual(off, '==不转==');
   // opts.tr 覆盖全局翻译器
   const t = formatInlineText('go www.example.com', { tr: () => 'X' });
   assert.ok(t.includes('"X"')); // link tooltip 用 opts.tr

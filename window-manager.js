@@ -13,6 +13,7 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
   let isQuitting = false;
   const detachedWindows = new Map();
   const detachedFlushes = new WeakMap();
+  const detachedEdits = new WeakMap();
   const approvedDetachedCloses = new WeakSet();
   let nextFlushId = 0;
   let desktopSnap = null;
@@ -318,6 +319,10 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
     finally { approvedDetachedCloses.delete(win); }
   }
 
+  function markDetachedEdit(sender) {
+    detachedEdits.set(sender, (detachedEdits.get(sender) || 0) + 1);
+  }
+
   function flushDetachedNote(win) {
     if (!win || win.isDestroyed()) return Promise.resolve(true);
     const pending = detachedFlushes.get(win);
@@ -346,11 +351,23 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
   }
 
   async function flushDetachedNotes() {
-    let savedAll = true;
-    for (const win of detachedWindows.values()) {
-      if (!(await flushDetachedNote(win))) savedAll = false;
+    // 后窗慢写时，已确认的前窗仍能输入。只复查新增或又编辑过的窗口，
+    // 补刷期间仍在输入则保留窗口，避免无限等待或带着未提交的编辑退出。
+    const checked = new Map();
+    const revision = win => detachedEdits.get(win.webContents) || 0;
+    const pending = () => [...detachedWindows.values()].filter(win =>
+      !win.isDestroyed() && checked.get(win) !== revision(win));
+    for (let pass = 0; pass < 2; pass++) {
+      let savedAll = true;
+      for (const win of pending()) {
+        if (win.isDestroyed()) continue;
+        checked.set(win, revision(win));
+        if (!(await flushDetachedNote(win))) savedAll = false;
+      }
+      if (!savedAll) return false;
+      if (!pending().length) return true;
     }
-    return savedAll;
+    return false;
   }
 
   // 显式整份替换（导入备份）成功落盘后，正在打开的独立便签仍持有被替换前的旧内容：
@@ -415,7 +432,7 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
 
   return {
     get mainWindow() { return mainWindow; },
-    detachedWindows, supersededDetached, createWindow, createDetachedWindow,
+    detachedWindows, supersededDetached, markDetachedEdit, createWindow, createDetachedWindow,
     requestCloseMainWindow, handleCloseDecision, closeDetachedNote, flushDetachedNote, flushDetachedNotes, completeDetachedFlush,
     reconcileDetachedAfterReplace, setDesktopSnapAppearance, prepareToQuit, isReadyToQuit, dispose
   };

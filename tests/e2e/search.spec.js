@@ -401,6 +401,99 @@ test('V128-01D2 group match focuses group tag without filter change; raw reminde
   } finally { await closeApp(ctx); }
 });
 
+test('V136 文档内查找不改正文或筛选，跨格式循环并恢复原生编辑', async () => {
+  const note = { ...v128Note('find', 0, 0, 1), title: '读书笔记', content: '春**天** 🐦\n' + '段落\n'.repeat(50) + '春天' };
+  const ctx = await openApp({ seed: v128DocSeed([note]) });
+  const { win } = ctx;
+  try {
+    await win.locator('#searchInput').fill('读书');
+    await stableClick(win.locator('.doc-pick-item .dp-title').first());
+    const body = win.locator('#docContent');
+    const input = win.locator('#docFindInput');
+    const count = win.locator('#docFindCount');
+    await expect(win.locator('#docChars')).toHaveText('105 字');
+    await body.evaluate(el => {
+      el.focus();
+      const range = document.createRange();
+      range.selectNodeContents(el.firstChild);
+      const selection = getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
+    const before = await body.innerHTML();
+    await win.keyboard.press('Control+f');
+    await expect(input).toBeFocused();
+    await input.fill('春天');
+    await expect(count).toHaveText('1 / 2');
+    await expect.poll(() => win.evaluate(() => CSS.highlights.get('doc-matches')?.size)).toBe(2);
+    await input.press('Shift+Enter');
+    await expect(count).toHaveText('2 / 2');
+    expect(await win.locator('#canvas').evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    await input.press('Enter');
+    await expect(count).toHaveText('1 / 2');
+    await input.press('ArrowUp');
+    await expect(count).toHaveText('2 / 2');
+    await input.press('ArrowDown');
+    await input.fill('.*');
+    await expect(count).toHaveText('0 / 0');
+    await input.press('Escape');
+    await expect(body).toBeFocused();
+    expect(await win.evaluate(() => getSelection().toString())).toBe('春');
+    expect(await body.innerHTML()).toBe(before);
+    expect(await win.evaluate(() => state.notes[0].content)).toBe(note.content);
+    await expect(win.locator('#searchInput')).toHaveValue('读书');
+    await win.keyboard.insertText('秋');
+    await expect(win.locator('#docSaved')).toBeVisible();
+    await win.keyboard.press('Control+z');
+    expect(await body.innerText()).toContain('春天');
+    const scroll = await win.locator('#canvas').evaluate(el => { el.scrollTop = 400; return el.scrollTop; });
+    expect(scroll).toBeGreaterThan(0);
+    await win.locator('#btnDocPreview').click();
+    await expect.poll(() => win.locator('#canvas').evaluate(el => el.scrollTop)).toBe(scroll);
+    await stableClick(win.locator('#btnDocFind'));
+    await input.fill('春天');
+    await expect(count).toHaveText('1 / 2');
+    await win.screenshot({ path: test.info().outputPath('doc-find.png') });
+    await stableClick(win.locator('#btnDocBack'));
+    expect(await win.evaluate(() => CSS.highlights.has('doc-matches'))).toBe(false);
+  } finally { await closeApp(ctx); }
+});
+
+test('V136 文档对齐菜单生效，写盘失败不显示已保存，重试后找回内容', async () => {
+  const ctx = await openApp({ seed: v128DocSeed([v128Note('retry', 0, 0, 1)]) });
+  const { win, electronApp } = ctx;
+  try {
+    await stableClick(win.locator('.doc-pick-item .dp-title').first());
+    const body = win.locator('#docContent');
+    await body.focus();
+    await win.keyboard.press('Control+a');
+    await win.locator('#btnDocAlign').click();
+    await win.locator('#btnDocAlignCenter').click();
+    await expect(body.locator('.note-align')).toHaveCSS('text-align', 'center');
+    await expect(win.locator('#btnDocAlign use')).toHaveAttribute('href', '#ui-cm-align-center');
+    await expect(win.locator('#docAlignPanel')).toBeHidden();
+    await win.evaluate(() => saveNow());
+    await electronApp.evaluate(({ ipcMain }) => {
+      globalThis.__docSave = ipcMain._invokeHandlers.get('data:save');
+      ipcMain.removeHandler('data:save');
+      ipcMain.handle('data:save', () => { throw new Error('simulated disk error'); });
+    });
+    await win.locator('#docTitle').fill('写盘失败时保留标题');
+    await expect(win.locator('#saveWarning')).toBeVisible();
+    await expect(win.locator('#docSaved')).toBeHidden();
+    await electronApp.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler('data:save');
+      ipcMain.handle('data:save', globalThis.__docSave);
+    });
+    await win.locator('#saveWarning button').click();
+    await expect(win.locator('#docSaved')).toBeVisible();
+    await expect(win.locator('#saveWarning')).toBeHidden();
+    const data = JSON.parse(await fs.readFile(path.join(ctx.userDataDir, 'notes-data.json'), 'utf8'));
+    expect(data.notes[0].title).toBe('写盘失败时保留标题');
+    await expect(win.locator('#docSaved')).toBeHidden();
+  } finally { await closeApp(ctx); }
+});
+
 test('V128-01D3 doc picker explains title/body/todo, locates live targets, keeps sort/order and refreshes summaries without rebuilding inputs', async () => {
   const notes = [
     { ...v128Note('dtitle', 0, 0, 1), title: 'Alpha target', content: 'ordinary body' },
@@ -558,6 +651,7 @@ test('V128-01D3 rich/table/file summaries use visible text, honest fallback, no 
     // Delete opened doc via existing behavior (original card open) returns to picker
     await pick('dcross').click();
     await expect(win.locator('.doc-editor')).toBeVisible();
+    await stableClick(win.locator('#btnDocMore'));
     await stableClick(win.locator('#btnDocDel'));
     expect(await win.evaluate(() => state.notes.some(n => n.id === 'dcross'))).toBe(false);
     // Visual evidence: legitimate query shows summaries (not empty state) in light/wide then dark/narrow/glass

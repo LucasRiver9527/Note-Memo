@@ -23,16 +23,18 @@
   // 与 logic.js 的 renderRichContent（marker -> HTML）互逆，必须保持一致。
   function readRichContent(root) {
     let out = '';
-    (root.childNodes || []).forEach((node) => {
+    // 连续输入时逐节点读取，避免给每个行内格式创建 NodeList 和回调。
+    for (let node = root.firstChild; node; node = node.nextSibling) {
       if (node.nodeType === 3) {
         out += node.textContent;
       } else if (node.nodeType === 1) {
         const tag = node.tagName;
-        if (node.classList && node.classList.contains('inline-img')) {
+        const classes = node.hasAttribute('class') ? node.classList : null;
+        if (classes?.contains('inline-img')) {
           out += '[[img:' + node.getAttribute('data-img-id') + ']]';
-        } else if (node.classList && node.classList.contains('file-link')) {
+        } else if (classes?.contains('file-link')) {
           out += '[[file:' + node.getAttribute('data-file-id') + ']]';
-        } else if (node.classList && node.classList.contains('note-table-block')) {
+        } else if (classes?.contains('note-table-block')) {
           out += '[[table:' + node.getAttribute('data-table-id') + ']]';
         } else if (tag === 'BR') {
           out += '\n';
@@ -61,7 +63,7 @@
           out += readRichContent(node);
         }
       }
-    });
+    }
     if (root && root.style && root.style.textAlign && root.style.textAlign !== '' && root.style.textAlign !== 'start' &&
         /dn-content/.test(root.className || '')) {
       return '[[align:' + root.style.textAlign + ']]' + out + '[[/align]]';

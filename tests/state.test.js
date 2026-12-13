@@ -2,6 +2,32 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const { DEFAULT_SETTINGS, DEFAULT_THEME_ID, DEFAULT_NOTE_COLOR, getSetting, migrateNote, migrateData } = require('../renderer/state.js');
 
+const { preserveContentLock, mergeDetachedEdits } = require('../shared/note-merge.js');
+
+test('锁定状态只认布尔值，组件和老数据默认可用', () => {
+  for (const note of [{}, { contentLocked: 'true' }, { contentLocked: true, gadget: { kind: 'calendar' } }]) {
+    migrateNote(note, () => 'id');
+    assert.ok(!note.contentLocked);
+  }
+  const locked = { contentLocked: true };
+  migrateNote(locked, () => 'id');
+  assert.strictEqual(locked.contentLocked, true);
+});
+
+test('撤销保留锁定内容和笔迹，解锁后旧快照不能重新上锁', () => {
+  const old = { id: 'a', x: 30, type: 'note', content: '原文' };
+  const current = { id: 'a', x: 80, contentLocked: true, type: 'todo', items: [{ text: '地图' }], ink: [{ points: [[1, 2]] }] };
+  const applied = preserveContentLock(old, current);
+  assert.equal(applied.x, 30);
+  assert.deepEqual(applied.items, current.items);
+  assert.equal(applied.type, 'todo');
+  assert.deepEqual(applied.ink, current.ink);
+  assert.ok(applied.contentLocked);
+  const unlocked = mergeDetachedEdits(current, { contentLocked: false, x: 50 });
+  assert.equal(unlocked.x, 80);
+  assert.strictEqual(preserveContentLock(applied, unlocked).contentLocked, false);
+});
+
 test('DEFAULT_SETTINGS 默认值完整且稳定', () => {
   assert.strictEqual(DEFAULT_SETTINGS.themeId, DEFAULT_THEME_ID);
   assert.strictEqual(DEFAULT_SETTINGS.noteColor, DEFAULT_NOTE_COLOR);

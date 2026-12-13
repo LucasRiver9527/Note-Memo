@@ -4,7 +4,7 @@ const { app, nativeImage, shell, clipboard } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const MediaProtocol = require('../../media-protocol.js');
-const { referencedMedia } = require('../../shared/media-references.js');
+const { retainedMedia, mediaKey } = require('../storage/media-retention.js');
 
 function clipboardImageToDataUrl() {
   const img = clipboard.readImage();
@@ -57,7 +57,7 @@ function clipboardImageToDataUrl() {
   }
 }
 
-function registerSystemIpc({ guardedHandle, readData, isDataLocked }) {
+function registerSystemIpc({ guardedHandle, readData, importingImages, hasPendingDraft, isDataLocked, history, queueDataWrite }) {
   guardedHandle('clipboard:read-text', () => clipboard.readText());
   guardedHandle('clipboard:read-image', () => clipboardImageToDataUrl());
   guardedHandle('clipboard:write-text', (e, text) => {
@@ -91,7 +91,7 @@ function registerSystemIpc({ guardedHandle, readData, isDataLocked }) {
     catch (err) { return false; }
   });
 
-  guardedHandle('media:cleanup-orphans', async () => {
+  guardedHandle('media:cleanup-orphans', () => queueDataWrite(async () => {
     try {
       // 数据不可用时必须拒绝清理：空骨架会让引用集为空，导致 images/backgrounds/fonts/sounds
       // 下所有媒体文件被 unlinkSync 永久删除（不进回收站）。即便日后从 .bak 恢复出便签数据，
@@ -100,26 +100,37 @@ function registerSystemIpc({ guardedHandle, readData, isDataLocked }) {
       if (!data || isDataLocked()) {
         return { ok: false, error: '数据文件不可用，已跳过清理以保护媒体文件' };
       }
-      const refs = referencedMedia(data);
-      let freedCount = 0, freedBytes = 0;
-      for (const dirName of ['images', 'backgrounds', 'fonts', 'sounds']) {
-        const dirPath = path.join(app.getPath('userData'), dirName);
-        if (!fs.existsSync(dirPath)) continue;
-        const keep = refs[dirName] || new Set();
+      const root = app.getPath('userData');
+      let versions;
+      try { versions = await history.mediaNotes(); }
+      catch { return { ok: false, error: 'history-unreadable' }; }
+      const { refs } = retainedMedia(root, data, versions);
+      // 读取历史期间仍可能收到同步草稿。最后一次 await 之后再检查，避免删掉仅草稿引用的媒体。
+      if (hasPendingDraft()) return { ok: false, error: 'draft-pending' };
+      // 先检查全部目录，跳过符号链接和联接点，避免进入应用数据目录之外。
+      const candidates = [];
+      for (const [dirName, keep] of Object.entries(refs)) {
+        const dirPath = path.join(root, dirName);
+        const dir = fs.lstatSync(dirPath, { throwIfNoEntry: false });
+        if (!dir?.isDirectory()) continue;
         for (const name of fs.readdirSync(dirPath)) {
-          if (keep.has(name)) continue;
+          if (keep.has(mediaKey(name))) continue;
+          if (dirName === 'images' && importingImages.has('note-img://local/' + encodeURIComponent(name))) continue;
           const fp = path.join(dirPath, name);
-          try {
-            const st = fs.statSync(fp);
-            if (st.isFile()) { freedBytes += st.size; fs.unlinkSync(fp); freedCount++; }
-          } catch (e) { /* ignore */ }
+          const st = fs.lstatSync(fp);
+          if (st.isFile()) candidates.push({ fp, size: st.size });
         }
       }
-      return { ok: true, freedCount, freedBytes };
+      let freedBytes = 0;
+      for (const { fp, size } of candidates) {
+        fs.unlinkSync(fp);
+        freedBytes += size;
+      }
+      return { ok: true, freedCount: candidates.length, freedBytes };
     } catch (err) {
       return { ok: false, error: err.message };
     }
-  });
+  }));
 
   // ---- 开机自启动 ----
   guardedHandle('startup:get', () => {

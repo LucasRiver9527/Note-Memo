@@ -56,7 +56,10 @@
 .gadget-calendar .gadget-body { scrollbar-width: thin; }
 .gadget-calendar-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
 .gadget-month { font-size: 13px; font-weight: 650; }
-.gadget-calendar-nav .ct-btn { min-height: 25px; font-size: 18px; }
+.gadget-calendar-nav .ct-btn { min-height: 25px; display: inline-grid; place-items: center; }
+.gadget-calendar-nav .ui-icon { width: 14px; height: 14px; }
+.gadget-prev .ui-icon { transform: rotate(180deg); }
+.gadget-body button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 .gadget-weekdays, .gadget-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; gap: 2px; }
 .gadget-weekdays { font-size: 10px; opacity: .72; margin-bottom: 4px; }
 .gadget-days button, .gadget-reminders button {

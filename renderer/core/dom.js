@@ -40,5 +40,9 @@
     }, action ? 5500 : 2200);
   }
 
-  return { $, $$, toast };
+  function preferredScrollBehavior() {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  }
+
+  return { $, $$, toast, preferredScrollBehavior };
 }));

@@ -40,7 +40,7 @@ async function openApp(opts) {
       return !!win;
     }).toBe(true);
     await win.waitForLoadState('domcontentloaded');
-    await win.addStyleTag({ content: '*{animation:none !important; transition:none !important;}' });
+    if (!opts?.enableMotion) await win.addStyleTag({ content: '*{animation:none !important; transition:none !important;}' });
     // 后台窗口可能暂停 rAF。初始化时更新说明先于 renderAll 打开，重开时无需等不存在的弹窗。
     await win.waitForFunction(() => window.lastRenderView || document.querySelector('#cmOk')?.getClientRects().length,
       null, { polling: 50, timeout: 10000 });

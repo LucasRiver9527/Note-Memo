@@ -77,7 +77,7 @@
     const canvas = $('#canvas');
     if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
     const note = noteId ? state.notes.find(item => item.id === noteId) : null;
-    if (!commit || (noteId && !note)) {
+    if (!commit || (noteId && !note) || note?.contentLocked) {
       path.remove();
       if (!layer.childElementCount) layer.remove();
       return;
@@ -199,7 +199,7 @@
         const hit = paths.get(event.target);
         if (!hit) return;
         const note = hit.noteId ? state.notes.find(item => item.id === hit.noteId) : null;
-        if (hit.noteId && !note) return;
+        if ((hit.noteId && !note) || note?.contentLocked) return;
         pushUndo();
         if (note) note.ink = note.ink.filter(stroke => stroke !== hit.stroke);
         else setBackgroundInk(canvasBackgroundInk().filter(stroke => stroke !== hit.stroke));
@@ -210,6 +210,7 @@
       }
       const host = event.target.closest('#board .note') || board;
       const noteId = host === board ? null : host.dataset.id;
+      if (noteId && state.notes.find(item => item.id === noteId)?.contentLocked) return;
       const stroke = { tool, color, width: Number(width.value), points: [sample(event, host)] };
       const layer = host.querySelector(':scope > .canvas-ink') || createLayer(host);
       const path = appendStroke(layer, stroke, noteId);

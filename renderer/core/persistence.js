@@ -1,22 +1,44 @@
 let saveAttempt = 0;
+/** @type {Promise<boolean> | null} */
+let pendingMainWrite = null;
+/** @type {number | false | null} */
 let pendingEditToken = null;
 
+let saveFailed = false;
+
+async function flushPendingWorkspaceSave() {
+  if (saveTimer) return saveNow();
+  if (pendingMainWrite) return pendingMainWrite;
+  return saveFailed ? saveNow() : true;
+}
+
 function showSaveWarning(visible) {
+  saveFailed = visible;
   const warning = $('#saveWarning');
   warning.classList.toggle('hidden', !visible || dataReadonly);
   $('button', warning).onclick = () => saveNow();
 }
 
+/** @param {AppData} data @param {WorkspaceSaveOptions} opts */
 function writeMainData(data, opts) {
   const attempt = ++saveAttempt;
-  return window.api.saveData(data, opts).then(() => {
-    if (attempt === saveAttempt) showSaveWarning(false);
+  pendingMainWrite = window.api.saveData(data, opts).then(() => {
+    if (attempt === saveAttempt) {
+      saveErrorShown = false;
+      showSaveWarning(false);
+      if (!saveTimer && !opts.replace) window.dispatchEvent(new Event('workspace-saved'));
+    }
     return true;
   }, (err) => {
-    reportSaveError(err);
-    if (attempt === saveAttempt && !opts.replace) showSaveWarning(true);
+    if (attempt === saveAttempt) {
+      reportSaveError(err);
+      if (!opts.replace) showSaveWarning(true);
+    } else console.error('[save] 早期写入失败：', err);
     return false;
+  }).finally(() => {
+    if (attempt === saveAttempt) pendingMainWrite = null;
   });
+  return pendingMainWrite;
 }
 
 // 保存失败提示：不静默丢数据（已尝试 toast 一次，避免每次保存都弹）
@@ -34,7 +56,8 @@ function reportSaveError(err) {
 
 function syncReadonlyExportControls() {
   ['btnExportFullBackup', 'btnExport', 'btnBackupNow', 'btnCleanupMedia'].forEach(id => {
-    $('#' + id).disabled = dataReadonly;
+    const control = document.getElementById(id);
+    if (control instanceof HTMLButtonElement) control.disabled = dataReadonly;
   });
 }
 
@@ -43,7 +66,7 @@ async function exportRecoveryFiles(event) {
   button.disabled = true;
   try {
     const result = await window.api.exportRecoveryFiles();
-    if (result.ok) {
+    if (result.ok === true) {
       toast(t(result.partial ? 'recovery_export_partial' : 'recovery_export_done') + result.path);
     } else if (!result.canceled) {
       toast(t('toast_export_fail') + result.error);
@@ -55,7 +78,7 @@ async function exportRecoveryFiles(event) {
   }
 }
 
-function enterDataReadonly() {
+function enterDataReadonly(messageKey = 'toast_data_corrupt_locked') {
   if (dataReadonly) return;
   dataReadonly = true;
   document.body.classList.add('data-readonly');
@@ -63,7 +86,7 @@ function enterDataReadonly() {
   try {
     const bar = $('#dataAlert');
     if (bar) {
-      bar.textContent = t('toast_data_corrupt_locked');
+      bar.textContent = t(messageKey);
       const recover = document.createElement('button');
       recover.type = 'button';
       recover.id = 'btnDataRecovery';
@@ -80,7 +103,7 @@ function enterDataReadonly() {
       bar.classList.remove('hidden');
     }
   } catch (_) {}
-  try { toast(t('toast_data_corrupt_locked')); } catch (_) {}
+  try { toast(t(messageKey)); } catch (_) {}
 }
 
 function exitDataReadonly() {
@@ -94,6 +117,7 @@ function exitDataReadonly() {
   } catch (_) {}
 }
 
+/** @param {WorkspaceSaveOptions & { editedNote?: Note }} [options] */
 function save({ editedNote, ...opts } = {}) {
   if (dataReadonly) return; // 损坏只读：不发起写入，避免覆盖唯一坏文件
   if (editedNote) cleanupRefs(editedNote);
@@ -103,7 +127,7 @@ function save({ editedNote, ...opts } = {}) {
   pendingEditToken = editedNote ? draftToken : null;
   if (!draftToken) reportSaveError(new Error('恢复草稿写入失败'));
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
+  saveTimer = window.setTimeout(() => {
     pendingEditToken = null;
     saveTimer = null;
     if (dataReadonly) return;
@@ -112,6 +136,7 @@ function save({ editedNote, ...opts } = {}) {
   }, 300);
 }
 
+/** @param {WorkspaceSaveOptions} [opts] */
 function saveNow(opts) {
   if (dataReadonly && !(opts && opts.force)) return Promise.resolve(false);
   clearTimeout(saveTimer);

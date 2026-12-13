@@ -73,35 +73,32 @@ function getSelectedImageSrc() {
   return null;
 }
 
-let noteEditVersion = 0;
-let savedEditVersion = 0;
+const noteSaves = createDetachedSave({
+  capture() {
+    cleanupRefs();
+    const token = window.api.captureNoteDraft(note);
+    if (!token) console.error('[note] 恢复草稿写入失败');
+    return token;
+  },
+  write(draftToken) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    return window.api.noteUpdate(note, { draftToken });
+  },
+  report: showSaveResult
+});
 
 function save() {
-  noteEditVersion++;
-  cleanupRefs();
-  const draftToken = window.api.captureNoteDraft(note);
-  if (!draftToken) console.error('[note] 恢复草稿写入失败');
+  noteSaves.changed();
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { saveNow(draftToken); }, 300);
+  saveTimer = setTimeout(saveNow, 300);
 }
 
-let noteSaveAttempt = 0;
+function saveNow() {
+  return noteSaves.flush();
+}
 
-async function saveNow(pendingToken) {
-  clearTimeout(saveTimer);
-  saveTimer = null;
-  if (!note) return true; // 尚未加载出便签时没有本窗口的待保存编辑
-  if (note.gadget) return true;
-  if (!pendingToken) cleanupRefs();
-  const draftToken = pendingToken || window.api.captureNoteDraft(note);
-  if (!draftToken) console.error('[note] 恢复草稿写入失败');
-  const version = noteEditVersion;
-  const attempt = ++noteSaveAttempt;
-  let ok = false;
-  try { ok = await window.api.noteUpdate(note, { draftToken }) === true; }
-  catch (err) { console.error('[note] 保存失败：', err); }
-  if (attempt !== noteSaveAttempt) return ok;
-  if (ok) savedEditVersion = version;
+function showSaveResult(ok) {
   const warning = $('#noteSaveWarning');
   warning.classList.toggle('hidden', ok);
   warning.querySelector('span').textContent = tr('save_pending');
@@ -114,18 +111,9 @@ async function saveNow(pendingToken) {
     unpinBtn.title = ok ? tr('unpin') : tr('toast_save_failed');
     unpinBtn.setAttribute('aria-label', unpinBtn.title);
   }
-  return ok;
 }
 
-window.api.onNoteFlush(async () => {
-  if (!note || note.gadget) return true;
-  // 防抖计时器可能已经触发但写入仍在进行。只认已成功写入的版本，
-  // 失败时保留草稿并阻止关闭，写入期间有新编辑则再刷一次。
-  while (savedEditVersion !== noteEditVersion) {
-    if (!(await saveNow())) return false;
-  }
-  return true;
-});
+window.api.onNoteFlush(() => noteSaves.flush({ closing: true }));
 
 // 富文本/表格 HTML 构建已统一到 logic.js（单一来源），此处由 logic.js 全局提供；
 // 仅在此注入本窗口翻译器与 Markdown 开关。
@@ -207,6 +195,7 @@ function getTableById(id) {
 }
 
 function insertTableAtCursor(rows, cols) {
+  if (note.contentLocked) return;
   const tbl = newTable(rows, cols, uid());
   note.tables = note.tables || [];
   note.tables.push(tbl);
@@ -546,69 +535,29 @@ function wireTables() {
 }
 
 function editCell(block, td, tbl, r, c) {
-  if (td.classList.contains('cell-editing')) return; // 已在编辑：重复 dblclick 不再叠加监听器
-  td.contentEditable = 'true';
-  td.classList.add('cell-editing');
-  td.focus();
-  let composing = false;
-  let finished = false;
-  const done = (commit, nav, endFocus) => {
-    if (finished) return; // 幂等：blur 与 mousedown 可能重复触发
-    finished = true;
-    document.removeEventListener('mousedown', onDocDown, true);
-    td.onblur = null;
-    td.onkeydown = null;
-    td.removeEventListener('compositionstart', onCompStart);
-    td.removeEventListener('compositionend', onCompEnd);
-    td.contentEditable = 'false';
-    td.classList.remove('cell-editing');
-    if (commit) {
-      tbl.cells[r][c] = readRichContent(td);
+  editTableCell(block, td, {
+    commit(cell) {
+      tbl.cells[r][c] = readRichContent(cell);
       refreshTableBlock(block);
-    } else {
+    },
+    cancel() {
       const tmp = document.createElement('div');
       tmp.innerHTML = tableBlockHtml(tbl);
-      block.innerHTML = tmp.firstChild.innerHTML;
-    }
-    if (nav) {
-      // 重渲染后按 r/c 重新定位实时节点（绝不复用旧 td）。
-      const target = findOrdinaryTableCell(block, nav.r, nav.c);
-      if (target) {
-        setActiveTable(block, { r: nav.r, c: nav.c });
-        editCell(block, target, tbl, nav.r, nav.c);
-      } else {
-        setActiveTable(block, null);
-        if (typeof block.focus === 'function') block.focus();
-      }
-      return;
-    }
-    if (endFocus || !commit) {
-      // 边界 Tab 结束编辑 / Escape 取消：聚焦「实时」表格块，避免聚焦已脱离文档的 td。
+      block.innerHTML = tmp.firstElementChild.innerHTML;
+    },
+    move(target, row, col) {
+      setActiveTable(block, { r: row, c: col });
+      editCell(block, target, tbl, row, col);
+    },
+    finish() {
       setActiveTable(block, null);
-      if (typeof block.focus === 'function') block.focus();
-    }
-  };
-  const onDocDown = (e) => { if (!td.contains(e.target)) done(true); };
-  const onCompStart = () => { composing = true; };
-  const onCompEnd = () => { composing = false; };
-  document.addEventListener('mousedown', onDocDown, true);
-  td.addEventListener('compositionstart', onCompStart);
-  td.addEventListener('compositionend', onCompEnd);
-  td.onblur = () => done(true);
-  td.onkeydown = (e) => {
-    if (composing || e.isComposing || e.keyCode === 229) return; // IME 组合态：把按键交给输入法
-    if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      e.preventDefault();
-      e.stopPropagation(); // 拥有的普通 Tab 不再冒泡给全局/自定义快捷键
-      const nav = nextOrdinaryTableRC(block, td, e.shiftKey); // 提交前记录目标 r/c
-      done(true, nav, !nav); // 无目标（边界）=> 提交并结束编辑
-      return;
-    }
-    if (e.key === 'Enter') { e.preventDefault(); TextEditing.insertLineBreak(td); }
-    else if (e.key === 'Escape') { e.preventDefault(); done(false); }
-    else if (whichShortcut(e, settings, 'editor') === 'bold') { e.preventDefault(); toggleBold(td); }
-    else if (whichShortcut(e, settings, 'editor') === 'highlight') { e.preventDefault(); toggleHighlight(td); }
-  };
+      block.focus();
+    },
+    shortcut: e => whichShortcut(e, settings, 'editor'),
+    lineBreak: TextEditing.insertLineBreak,
+    bold: toggleBold,
+    highlight: toggleHighlight,
+  });
 }
 
 function insertMarkerAtCursor(marker) {
@@ -624,6 +573,7 @@ function insertMarkerAtCursor(marker) {
 }
 
 function addImageToNote(img) {
+  if (note.contentLocked) return;
   note.images = note.images || [];
   note.images.push(img);
   insertMarkerAtCursor('[[img:' + img.id + ']]');
@@ -637,6 +587,7 @@ function insertImageReferenceAtCursor(src, w) {
 }
 
 function addFileToNote(path, isDir) {
+  if (note.contentLocked) return;
   const id = uid();
   note.files = note.files || [];
   note.files.push({ id, path, isDir });
@@ -647,7 +598,7 @@ function addFileToNote(path, isDir) {
 }
 
 let imageWarningTimer;
-function showImageWarning(error) {
+function showMediaWarning(error) {
   const warning = $('#noteImageWarning');
   warning.textContent = error;
   warning.classList.remove('hidden');
@@ -662,7 +613,7 @@ async function insertPastedFilesAtCursor(paths) {
     if (imageExts.some((e) => lower.endsWith(e))) {
       const r = await window.api.addImageFile(p);
       if (r.ok) addImageToNote({ id: uid(), src: r.url, w: 200 });
-      else showImageWarning(r.error);
+      else showMediaWarning(r.error);
     } else {
       const st = await window.api.statPath(p);
       if (st && st.exists) addFileToNote(p, !!st.isDirectory);
@@ -683,27 +634,38 @@ async function handleImagePaste(cd) {
       });
       const r = await window.api.saveNoteImage(dataUrl);
       if (r.ok) addImageToNote({ id: uid(), src: r.url, w: 200 });
-      else showImageWarning(r.error);
+      else showMediaWarning(r.error);
       return;
     }
   }
 }
 
+function toggleDesktopLock() {
+  if (!note || note.gadget) return;
+  clearSavedSelection();
+  note.contentLocked = !note.contentLocked;
+  renderBody();
+  noteSaves.changed();
+  saveNow();
+}
+
 function renderBody() {
+  const locked = !!note.contentLocked;
+  const lock = $('#dnLock');
+  lock.classList.remove('hidden');
+  lock.title = tr(locked ? 'unlock_content' : 'lock_content');
+  lock.setAttribute('aria-label', lock.title);
+  $('use', lock).setAttribute('href', locked ? '#ui-lock' : '#ui-unlock');
+  lock.onclick = toggleDesktopLock;
+  $('#dnTitle').readOnly = locked;
+  $('#note').classList.toggle('content-locked', locked);
   deselectTable();
   const body = $('#dnBody');
   if (note.type === 'todo') {
-    const items = note.items || [];
-    body.innerHTML = `<ul class="todo-list">${items.map((it, idx) => `
-      <li class="todo-item ${it.done ? 'done' : ''}" data-idx="${idx}">
-        <input type="checkbox" ${it.done ? 'checked' : ''} />
-        <input class="todo-text" value="${escapeHtml(it.text)}" placeholder="${tr('todo_ph')}" />
-        <button class="todo-del" title="${tr('delete')}">✕</button>
-      </li>`).join('')}</ul>
-      <button class="todo-add">${tr('add_todo')}</button>`;
-    wireTodo();
+    body.innerHTML = NoteLogic.checklistHtml(note.items || [], tr, locked);
+    if (!locked) wireTodo();
   } else {
-    body.innerHTML = `<div id="dnText" class="dn-content" contenteditable="true" spellcheck="false" data-placeholder="${tr('note_content')}">${renderRichContent(note.content || '', note)}</div>`;
+    body.innerHTML = `<div id="dnText" class="dn-content" contenteditable="${!locked}" spellcheck="false" data-placeholder="${tr('note_content')}">${renderRichContent(note.content || '', note)}</div>`;
     const content = $('#dnText');
     content.addEventListener('click', (e) => {
       const link = e.target.closest('a.note-link');
@@ -715,8 +677,14 @@ function renderBody() {
       const fl = e.target.closest('.file-link');
       if (fl) {
         e.stopPropagation();
-        (saveTimer ? saveNow() : Promise.resolve(true)).then((saved) => {
-          if (saved) return window.api.openFilePath(note.id, fl.dataset.fileId);
+        const fileId = fl.dataset.fileId;
+        saveNow().then(async saved => {
+          if (!saved) return;
+          if ($('#noteImageWarning').textContent === tr('attachment_failed')) $('#noteImageWarning').classList.add('hidden');
+          try {
+            if ((await window.api.openFilePath(note.id, fileId))?.ok) return;
+          } catch (err) { console.error('[attachment]', err); }
+          showMediaWarning(tr('attachment_failed'));
         });
         return;
       }
@@ -726,6 +694,7 @@ function renderBody() {
         ii.classList.add('selected');
       }
     });
+    if (locked) return;
     content.addEventListener('input', () => { note.content = readRichContent(content); save(); });
     content.addEventListener('paste', async (e) => {
       const cd = e.clipboardData || window.clipboardData;
@@ -762,7 +731,7 @@ function renderBody() {
       adjustFontSize(e.deltaY < 0 ? 1 : -1);
     }, { passive: false });
     content.addEventListener('keydown', (e) => {
-      if (e.isComposing || e.keyCode === 229) return;
+      if (e.target !== content || TextEditing.isComposing(e)) return;
       const sc = whichShortcut(e, settings, 'editor');
       if (sc === 'bold') { e.preventDefault(); toggleBold(content); }
       else if (sc === 'highlight') { e.preventDefault(); toggleHighlight(content); }
@@ -798,6 +767,7 @@ function wireTodo() {
     inp.addEventListener('input', () => {
       const idx = Number(inp.closest('.todo-item').dataset.idx);
       note.items[idx].text = inp.value;
+      inp.previousElementSibling.setAttribute('aria-label', inp.value || tr('empty_item'));
       save();
     });
   });
@@ -873,7 +843,7 @@ function showCtxMenu(e) {
     if (r) {
       const saved = await window.api.saveNoteImage(r);
       if (saved.ok) addImageToNote({ id: uid(), src: saved.url, w: 200 });
-      else showImageWarning(saved.error);
+      else showMediaWarning(saved.error);
       clearSavedSelection();
       return;
     }
@@ -963,6 +933,8 @@ function applyInlineColor(range, color) {
 async function handleNativeMenuAction(a) {
   if (!a) return;
   const action = a.action;
+  if (action === 'toggle-lock') return toggleDesktopLock();
+  if (note.contentLocked && (action === 'paste' || action === 'text-color')) return;
   if (action === 'copy') {
     const imgSrc = savedImageSrc;
     if (imgSrc) {
@@ -987,7 +959,7 @@ async function handleNativeMenuAction(a) {
     if (r) {
       const saved = await window.api.saveNoteImage(r);
       if (saved.ok) addImageToNote({ id: uid(), src: saved.url, w: 200 });
-      else showImageWarning(saved.error);
+      else showMediaWarning(saved.error);
       clearSavedSelection();
       return;
     }
@@ -1102,7 +1074,9 @@ async function init() {
   else if (settings.fontFamily && settings.fontFamily !== 'system') fam = settings.fontFamily;
   else fam = '-apple-system, "Segoe UI", "Microsoft YaHei", sans-serif';
   document.documentElement.style.setProperty('--font', fam);
-  document.documentElement.style.setProperty('--accent', settings.accent || '#6c5ce7');
+  const accent = settings.accent || '#6c5ce7';
+  document.documentElement.style.setProperty('--accent', accent);
+  document.documentElement.style.setProperty('--accent-ink', NoteLogic.accentInk(accent));
   const hl = settings.highlightColor || '#fff59d';
   document.documentElement.style.setProperty('--hl-color', hl);
   document.documentElement.style.setProperty('--hl-fg', isDark(hl) ? '#ffffff' : '#2d2f38');
@@ -1146,7 +1120,7 @@ async function init() {
   }
   title.value = note.title || '';
   title.placeholder = tr('note_title');
-  title.addEventListener('input', () => { note.title = title.value; save(); });
+  title.addEventListener('input', () => { if (note.contentLocked) return; note.title = title.value; save(); });
 
   renderBody();
 
@@ -1157,10 +1131,10 @@ async function init() {
 
   document.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    if (e.target.closest('.note-table-block')) return;
+    if (!note.contentLocked && e.target.closest('.note-table-block')) return;
     captureSelection();
     savedImageSrc = getSelectedImageSrc();
-    const action = window.api.showNativeMenu({ x: e.clientX, y: e.clientY, textColors: TEXT_COLORS, noteColors: NOTE_COLORS, noteOpacity: noteOpacityValue() });
+    const action = window.api.showNativeMenu({ locked: !!note.contentLocked, language: lang, x: e.clientX, y: e.clientY, textColors: TEXT_COLORS, noteColors: NOTE_COLORS, noteOpacity: noteOpacityValue() });
     action.then((a) => handleNativeMenuAction(a));
   });
   window.addEventListener('dragover', (e) => { e.preventDefault(); });

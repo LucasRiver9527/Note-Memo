@@ -32,9 +32,15 @@ test('UX-19A 文档工具栏：可访问命名分组、键盘预览焦点、宽�
     expect(groups.length).toBeGreaterThanOrEqual(4);
     expect(groups.every((g) => g.role === 'group' && g.name.length > 0)).toBe(true);
 
-    // 代表性可操作控件可见
-    for (const id of ['#btnDocBack', '#btnDocPreview', '#btnDocBold', '#btnDocHighlight', '#btnDocHlColor', '#btnDocAlignCenter', '#btnDocImage', '#btnDocTable', '#btnDocDesktop', '#btnDocTodo', '#btnDocGroup', '#btnDocRemind', '#btnDocColor', '#btnDocPin', '#btnDocExportMd', '#btnDocDel']) {
-      await expect(ctx.win.locator(id)).toBeVisible();
+    for (const id of ['Back', 'Preview', 'Bold', 'Highlight', 'HlColor', 'Align', 'Image', 'Table', 'Desktop', 'Find', 'ExportMd', 'More']) {
+      await expect(ctx.win.locator('#btnDoc' + id)).toBeVisible();
+    }
+    for (const [trigger, items] of [['Align', ['AlignLeft', 'AlignCenter', 'AlignRight']], ['More', ['Todo', 'Group', 'Remind', 'Color', 'Pin', 'Del']]]) {
+      const button = ctx.win.locator('#btnDoc' + trigger);
+      await button.press('Enter');
+      for (const item of items) await expect(ctx.win.locator('#btnDoc' + item)).toBeInViewport();
+      await ctx.win.keyboard.press('Escape');
+      await expect(ctx.win.locator('#btnDoc' + items[0])).toBeHidden();
     }
 
     // 键盘预览：Enter 进入、Space 退出；重建后焦点保留；contenteditable 同步；不触发全局空白/平移
@@ -45,6 +51,8 @@ test('UX-19A 文档工具栏：可访问命名分组、键盘预览焦点、宽�
     await expect(ctx.win.locator('#docContent')).toHaveAttribute('contenteditable', 'false');
     expect(await ctx.win.evaluate(() => document.activeElement && document.activeElement.id)).toBe('btnDocPreview');
 
+    await expect(ctx.win.locator('#btnDocBold, #btnDocTable, #btnDocAlign')).toHaveCount(0);
+    await expect(ctx.win.locator('#btnDocFind')).toBeVisible();
     await ctx.win.keyboard.press('Space');
     await expect(ctx.win.locator('#btnDocPreview .doc-btn-label')).toHaveText('预览');
     await expect(ctx.win.locator('#btnDocPreview')).toHaveAttribute('aria-pressed', 'false');
@@ -95,6 +103,9 @@ test('UX-19A 文档工具栏：可访问命名分组、键盘预览焦点、宽�
     expect(narrowEn.over).toBeLessThanOrEqual(1);
     expect(await ctx.win.locator('#btnDocPreview .doc-btn-label')).toHaveText('Preview');
     await ctx.win.screenshot({ path: narrowShot });
+    await stableClick(ctx.win.locator('#btnDocMore'));
+    await expect(ctx.win.locator('#btnDocDel')).toBeInViewport({ ratio: 1 });
+    await ctx.win.keyboard.press('Escape');
 
     // 待办文档变体：不得含格式/预览按钮，导出与删除仍在
     const todo = await ctx.win.evaluate(() => {

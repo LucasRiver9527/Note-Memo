@@ -10,7 +10,7 @@
     root.systemIpcBridge = fns;
     Object.keys(fns).forEach((k) => { root[k] = fns[k]; });
   }
-}(typeof self !== 'undefined' ? self : this, function () {
+}(typeof self !== 'undefined' ? self : null, function () {
   'use strict';
 
 /* ——— 全局输入监听：空格平移 / 撤销重做快捷键 / 拖入拦截 / 选区与表格失焦 ——— */
@@ -19,7 +19,7 @@ function bindGlobalInput() {
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'Space') return;
     const t = e.target;
-    if (t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]')) return;
+    if (t instanceof Element && t.closest('input, textarea, select, button, [contenteditable="true"]')) return;
     if (state.settings.viewMode !== 'board') return;
     e.preventDefault();
     spaceDown = true;
@@ -55,24 +55,26 @@ function bindGlobalInput() {
   window.addEventListener('drop', (e) => { e.preventDefault(); });
 
   document.addEventListener('mousedown', (e) => {
-    if (savedRange) return;
     const t = e.target;
-    if (!(t && t.nodeType === 1 && t.closest('.t-image, .doc-fmt-btn, .t-color'))) return;
+    if (t instanceof Element && t.closest('#btnDocFind, #docFind')) return;
+    if (savedRange && !(t instanceof Element && t.closest('.doc-fmt-btn'))) return;
+    if (!(t instanceof Element && t.closest('.t-image, .doc-fmt-btn, .t-color'))) return;
     const sel = window.getSelection();
     if (!sel || !sel.rangeCount) return;
     const node = sel.anchorNode;
     if (!node) return;
-    const content = node.nodeType === 1
+    const content = node instanceof Element
       ? node.closest('.note-content, .doc-content')
       : (node.parentElement && node.parentElement.closest('.note-content, .doc-content'));
     if (!content) return;
     savedRange = sel.getRangeAt(0).cloneRange();
     savedSelText = sel.toString();
     const noteEl = content.closest('[data-id]');
-    savedNoteId = noteEl ? noteEl.dataset.id : (docNoteId || null);
+    savedNoteId = noteEl ? noteEl.getAttribute('data-id') : (docNoteId || null);
   }, true);
 
   document.addEventListener('mousedown', (e) => {
+    if (!(e.target instanceof Element)) return;
     if (!e.target.closest('.inline-img')) {
       $$('.inline-img.selected').forEach((x) => x.classList.remove('selected'));
     }
@@ -105,6 +107,11 @@ function registerIpc() {
 
   // 关闭确认：主进程询问 → 弹主题化选择框 → 回传决定
   window.api.onCloseRequest(async (intent) => {
+    const historyDialog = document.querySelector('#noteHistory');
+    if (historyDialog instanceof HTMLDialogElement) {
+      if (historyDialog.getAttribute('aria-busy') === 'true') return window.api.replyCloseDecision('cancel');
+      historyDialog.close();
+    }
     if (intent !== 'quit' && closeDecisionResolve) {
       $('#btnCloseCancel').focus({ preventScroll: true });
       return;
@@ -155,7 +162,7 @@ function registerIpc() {
       renderAll();
       showAlarmModal(n);
       const el = document.querySelector('[data-id="' + id + '"]');
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (el) el.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'center' });
     }
   });
 
@@ -205,7 +212,7 @@ function registerIpc() {
     if (v && v !== state.settings.fontSize) {
       state.settings.fontSize = v;
       const fs = $('#fontSize');
-      if (fs) fs.value = v;
+      if (fs) fs.value = String(v);
       applyTheme();
     }
   });

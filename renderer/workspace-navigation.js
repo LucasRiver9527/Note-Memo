@@ -47,6 +47,10 @@ function returnFromNoteDetail(restoreFocus = true) {
     origin.mode === 'todo' ? '[data-goto]' : origin.more ? '.t-more' : '.note-title'
   );
   (target || $('#searchInput'))?.focus({ preventScroll: true });
+  // 长列表重建后屏外行高是估算值，原 scrollTop 不一定还能看到焦点行。
+  if (origin.mode === 'doc' && row?.closest('.large-list')) {
+    row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
 }
 
 function syncViewToggles(mode) {

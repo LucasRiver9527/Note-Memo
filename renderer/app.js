@@ -48,12 +48,12 @@ function t(key) {
   return T(key, lang);
 }
 
-// v1.3.5 用户可见更新。
+// v1.3.6 用户可见更新。
 const CHANGELOG = [
-  { zh: "切换分组和视图后，回到上次浏览的位置。关联列表支持跳转和返回，连线会尝试绕开其他便签。", en: "Return to where you left off across groups and views. Follow links and jump back, with clearer lines around nearby notes." },
-  { zh: "搜索可定位桌面便签、查看归档内容。侧栏、托盘和快捷键都能临时隐藏或显示桌面便签。", en: "Find desktop and archived notes in search. Temporarily hide or show desktop notes from the sidebar, tray or a shortcut." },
-  { zh: "删除便签后可直接撤销。待办区支持修改任务、收起已完成项，今天和逾期的提醒更醒目。", en: "Undo note deletions from the notification. Edit tasks, collapse completed items and spot today's or overdue reminders." },
-  { zh: "紧凑窗口下搜索和批量操作更省空间。加快大列表显示，减少关闭桌面便签时的重复写入。", en: "Search and batch actions fit smaller windows. Long lists load faster and closing desktop notes avoids redundant saves." }
+  { zh: "在文档里按 Ctrl+F 查找正文，按 Enter 跳到下一处。工具栏更紧凑，长文输入更流畅。", en: "Press Ctrl+F to find text in a document and Enter to jump to the next match. Enjoy a smaller toolbar and smoother typing in long notes." },
+  { zh: "在「设置 → 数据」开启历史版本后，可从便签的「更多」菜单查看、恢复或另存旧内容。", en: "Enable version history in Settings → Data, then open a note’s More menu to preview, restore or save a previous version as a copy." },
+  { zh: "锁定便签或待办清单，避免误改。在画布缩放栏点取景框，让当前便签一屏可见。", en: "Lock notes and checklists to prevent accidental edits. Use the fit button in the zoom controls to bring visible cards into view." },
+  { zh: "改进桌面便签保存和图片清理，保护刚导入和历史版本仍在使用的图片。", en: "Improved desktop note saving and protected newly imported images and images used by note history during cleanup." }
 ];
 
 const APP_VERSION = (window.api && window.api.appVersion) || '';
@@ -106,7 +106,7 @@ function noteFingerprint(n) {
     n.id, n.title || '', n.content || '',
     n.color || '', n.textColor || '', n.fontSize || '', n.fontFamily || '',
     n.pinned ? 1 : 0, n.groupId || '', n.type || '',
-    n.archived ? 1 : 0, n.preview ? 1 : 0, n.desktopPin ? 1 : 0,
+    n.archived ? 1 : 0, n.preview ? 1 : 0, n.contentLocked ? 1 : 0, n.desktopPin ? 1 : 0,
     p.x || 0, p.y || 0, n.w || 0, n.h || 0, n.z || 0,
     n.reminder ? (n.reminder.time || '') + '/' + (n.reminder.fired ? 1 : 0) : '',
     // 工具栏全局外观：变化时需重建卡片才能反映显隐/精简（否则增量渲染会复用旧 DOM）
@@ -125,8 +125,11 @@ function noteFingerprint(n) {
 // 并通过 UndoHistory.setApplier 注入，避免 L2 反向依赖。
 function applySnapshot(snap) {
   if (!snap) return;
-  state.notes = snap.notes;
-  state.trash = snap.trash;
+  const current = new Map(state.notes.map(n => [n.id, n]));
+  for (const item of state.trash) current.set(item.note.id, item.note);
+  const keepLock = n => NoteMerge.preserveContentLock(n, current.get(n.id));
+  state.notes = snap.notes.map(keepLock);
+  state.trash = snap.trash.map(item => ({ ...item, note: keepLock(item.note) }));
   state.groups = snap.groups || [];
   const orders = snap.orders || {};
   state.settings.noteOrder = orders.noteOrder || [];
@@ -141,7 +144,7 @@ function applySnapshot(snap) {
   // 排序设置 UI 与真实排序模式保持一致（设置面板排序页 / 排序面板 / 可见控制）
   if (typeof syncSettingsInputs === 'function') syncSettingsInputs();
   if (typeof renderSortPanel === 'function') renderSortPanel();
-  renderAll();
+  renderAll('cards');
   // 撤销/重做可能改变分组或回收站，刷新相应列表（若有）
   if (typeof renderGroupChips === 'function') renderGroupChips();
   if (typeof renderTrashPanel === 'function') renderTrashPanel();
@@ -275,6 +278,32 @@ function bindUI() {
 /* ============ 提示气泡（已拆分到 system/dialogs.js） ============ */
 
 /* ============ 初始化 ============ */
+async function openWorkspaceAttachment(id, fileId) {
+  if (!dataReadonly) {
+    if (!(await flushPendingWorkspaceSave())) return;
+  }
+  try {
+    if ((await window.api.openFilePath(id, fileId))?.ok) return;
+  } catch (err) { console.error('[attachment]', err); }
+  toast(t('attachment_failed'));
+}
+
+async function resolveStartupDraft() {
+  const restore = await confirmModal(t('recovery_title'), t('recovery_message'), {
+    ok: t('draft_restore'), cancel: t('draft_discard'), primary: true, focusOk: true
+  });
+  while (true) {
+    try {
+      const result = await window.api.resolveRecovery(restore ? 'restore' : 'discard');
+      if (result?.ok && (!restore || result.data)) return { restore, data: result.data };
+    } catch (err) { console.error('[recovery]', err); }
+    const retry = await confirmModal(t('draft_failed'), t('draft_retry_message'), {
+      ok: t('draft_retry'), cancel: t('draft_readonly'), primary: true
+    });
+    if (!retry) return null;
+  }
+}
+
 let workspaceMemory, linkNavigator;
 async function init(memory, links) {
   linkNavigator = links;
@@ -293,16 +322,11 @@ async function init(memory, links) {
       data = r.data || null;
       loadStatus = r.status || 'ok';
       if (r.recovery) {
-        const restore = await confirmModal(t('recovery_title'), t('recovery_message'));
-        try {
-          const resolved = await window.api.resolveRecovery(restore ? 'restore' : 'discard');
-          if (!resolved.ok) throw new Error('recovery resolve failed');
-          if (restore) { data = resolved.data; loadStatus = 'ok'; }
-        } catch (err) {
-          console.error('[recovery] 恢复草稿处理失败：', err);
-          loadStatus = 'error';
-          reportSaveError(err);
-        }
+        state.settings.language = (data || r.recovery).settings?.language === 'en' ? 'en' : 'zh';
+        applyLanguage({ refreshViews: false });
+        const resolved = await resolveStartupDraft();
+        if (!resolved) loadStatus = 'draft-pending';
+        else if (resolved.restore) { data = resolved.data; loadStatus = 'ok'; }
       }
     } else {
       data = r || null;
@@ -311,14 +335,15 @@ async function init(memory, links) {
     // 读取失败不静默：记录日志并提示（避免用户误以为数据被清空）
     console.error('[data] 读取数据失败：', err);
     loadStatus = 'error';
-    try { toast(t('toast_load_failed')); } catch (_) {}
   }
   if (data) {
     // A3：设置单一入口 + 数据迁移集中到 state.js（migrateData），就地回填默认值/版本迁移/补齐便签字段
     AppState.replaceWorkspace(migrateData(data, uid));
   }
   // 损坏且无可用备份：进入只读，防止任何写入覆盖用户仅存的坏文件（留待「导入备份」自救）
-  if (loadStatus === 'corrupt' || loadStatus === 'error') enterDataReadonly();
+  if (loadStatus === 'draft-pending') enterDataReadonly('draft_unresolved');
+  else if (loadStatus === 'error') enterDataReadonly('toast_load_failed');
+  else if (loadStatus === 'corrupt') enterDataReadonly();
 
   ensureOrder();
   initAllLayout();

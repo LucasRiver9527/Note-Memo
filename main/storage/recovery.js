@@ -109,7 +109,14 @@ function createRecovery(getUserDataPath) {
     return captureRecovery('main', { ...data, notes });
   }
 
-  return { captureRecovery, captureDraftEdit, clearRecovery, writeRecovery, recoveryCandidate };
+  function hasPendingDraft(id) {
+    const drafts = readRecovery();
+    return !drafts || !!drafts.main || (id === undefined
+      ? Object.keys(drafts.notes).length > 0
+      : Object.hasOwn(drafts.notes, id));
+  }
+
+  return { hasPendingDraft, captureRecovery, captureDraftEdit, clearRecovery, writeRecovery, recoveryCandidate };
 }
 
 module.exports = { createRecovery };

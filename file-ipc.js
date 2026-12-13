@@ -18,7 +18,7 @@ const IMAGE_SIGNATURES = {
 };
 const normalizeImageExtension = (ext) => ext === 'jpeg' ? 'jpg' : ext;
 
-function registerFileIpc({ guardedHandle, getMainWindow, readData }) {
+function registerFileIpc({ guardedHandle, getMainWindow, readData, importingImages }) {
   function dialogText(zh, en) {
     return readData()?.settings?.language === 'en' ? en : zh;
   }
@@ -34,17 +34,21 @@ function registerFileIpc({ guardedHandle, getMainWindow, readData }) {
     await fs.promises.mkdir(imgDir, { recursive: true });
     const name = 'img-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext;
     const dest = path.join(imgDir, name);
-    const file = await fs.promises.open(dest, 'wx');
+    const url = 'note-img://local/' + encodeURIComponent(name);
+    importingImages.add(url);
+    let file;
     try {
+      file = await fs.promises.open(dest, 'wx');
       try { await file.writeFile(data); }
       finally { await file.close(); }
     } catch (error) {
-      await fs.promises.unlink(dest).catch(cleanupError => {
+      importingImages.delete(url);
+      if (file) await fs.promises.unlink(dest).catch(cleanupError => {
         if (cleanupError.code !== 'ENOENT') console.warn('[note-image] Could not clean up incomplete image:', cleanupError);
       });
       throw error;
     }
-    return { ok: true, url: 'note-img://local/' + encodeURIComponent(name) };
+    return { ok: true, url };
   }
 
   async function importNoteImage(src) {

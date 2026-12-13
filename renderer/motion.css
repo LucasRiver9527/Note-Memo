@@ -1,0 +1,47 @@
+/* Shared by the workspace and detached notes. Avoid transform on positioned
+   controls: menus are measured at open time and the toast is centered by it. */
+:root {
+  --motion-quick: 120ms;
+  --motion-normal: 160ms;
+  --motion-ease: cubic-bezier(.2, .75, .3, 1);
+}
+
+@keyframes surface-appear { from { opacity: .42; } }
+@keyframes surface-rise { from { opacity: .3; translate: 0 4px; } }
+@keyframes card-appear { from { opacity: 0; } }
+@keyframes card-retire { to { opacity: 0; scale: .96; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.color-pop, .ctx-menu, .doc-popup:popover-open, .tb-more-menu, .cm-submenu, #batchBar) {
+    animation: surface-appear var(--motion-quick) var(--motion-ease);
+  }
+  :is(#settingsPanel .sp-tab, #reminderModal, #changelogModal, #alarmModal,
+      #closeModal, #noteHistory[open], #toast) {
+    animation: surface-rise var(--motion-normal) var(--motion-ease);
+  }
+  .note.card-appear:not(.dragging) {
+    animation: card-appear var(--motion-normal) var(--motion-ease);
+  }
+  .card-retire {
+    position: absolute;
+    border-radius: var(--note-radius, 12px);
+    opacity: calc(.52 * var(--note-opacity, 1));
+    pointer-events: none;
+    animation: card-retire var(--motion-quick) var(--motion-ease) forwards;
+  }
+  :is(.ctx-menu .cm-row, .ctx-menu .cm-item, .doc-popup button, .batch-btn, .sp-nav-item, .sp-btn.ghost, .workspace-nav-fixed button,
+      #noteHistory button, #toast button) {
+    transition: background-color var(--motion-quick) ease, border-color var(--motion-quick) ease,
+      color var(--motion-quick) ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .card-retire { display: none; }
+  .tb-btn:hover, .swatch:hover { transform: none !important; }
+}

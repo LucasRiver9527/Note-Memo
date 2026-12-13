@@ -23,6 +23,18 @@
   <a href="https://github.com/LucasRiver9527/Note-Memo/issues">Send feedback</a>
 </p>
 
+## What's new in 1.3.6
+
+Press **Ctrl+F** to find text in the open document. Use **Enter** or **Shift+Enter** to move between matches and **Esc** to return to editing. Your workspace search stays in place.
+
+![Find in a document with the first of three matches for “lakeside” selected](./docs/images/find-en.png)
+
+- **Recover an earlier draft.** Turn on version history in **Settings → Data**. After your next saved edit, open **More → Version history** on the note. Preview an earlier version or save a copy to keep both.
+- **Prevent accidental edits.** Lock notes and checklists while keeping search, copy and desktop pinning available. Locking does not encrypt notes or prevent deletion.
+- **Find scattered cards.** Expand the zoom controls at the top right of the board and click the fit icon. The view adjusts without rearranging your cards.
+
+Version history is local and off by default. It keeps up to 20 versions per note for up to 30 days, with a 50 MiB limit for the history index. Full backups and JSON exports exclude history. Importing or restoring a workspace makes its previous history inaccessible.
+
 ## What's new in 1.3.5
 
 The examples below show version 1.3.5. See [GitHub Releases](https://github.com/LucasRiver9527/Note-Memo/releases/latest) for the current stable download.
