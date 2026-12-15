@@ -13,7 +13,7 @@
     $('#settingsPanel').classList.contains('hidden');
 
   function canLinkCanvasNotes() {
-    return boardIsAvailable() && !multiSelect && !filter.archive && !dataReadonly && state.notes.filter(note => !note.gadget && boardEls.has(note.id)).length >= 2;
+    return boardIsAvailable() && !multiSelect && !filter.archive && !dataReadonly && boardEls.size >= 2;
   }
 
   function stopLinking() {
@@ -35,7 +35,6 @@
     $('#canvasLinkPrompt').classList.toggle('hidden', !active);
     $('#board').classList.toggle('canvas-linking', active);
     for (const [id, el] of boardEls) {
-      if (el.classList.contains("canvas-gadget")) continue;
       el.classList.toggle('link-source', active && id === sourceId);
       if (active) el.tabIndex = 0;
       else if (el.tabIndex === 0) el.removeAttribute('tabindex');
@@ -52,7 +51,7 @@
     sourceId = startId;
     cursor = null;
     syncCanvasLinks();
-    const start = startId ? boardEls.get(startId) : [...boardEls.values()].find(el => !el.classList.contains("canvas-gadget"));
+    const start = startId ? boardEls.get(startId) : boardEls.values().next().value;
     start.focus({ preventScroll: true });
   }
 
@@ -239,7 +238,7 @@
     const canvas = $('#canvas');
     $('#btnCanvasLinkExit').onclick = stopLinking;
     $('#btnCanvasLink').onclick = () => { if (active) stopLinking(); else startCanvasLink(); };
-    const noteId = event => event.target.closest?.('#board .note:not(.canvas-gadget)')?.dataset.id || null;
+    const noteId = event => event.target.closest?.('#board .note')?.dataset.id || null;
     canvas.addEventListener('pointerdown', event => {
       if (!active || event.button !== 0 || spaceDown) return;
       event.preventDefault();

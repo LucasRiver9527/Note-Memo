@@ -29,6 +29,7 @@ function applyTheme() {
   const accent = s.accent || preset.accent;
   const root = document.documentElement;
 
+  root.style.setProperty('--control-scheme', light ? 'light' : 'dark');
   root.style.setProperty('--bg', bg);
   root.style.setProperty('--bg-soft', light ? 'rgba(0,0,0,0.045)' : 'rgba(255,255,255,0.06)');
   root.style.setProperty('--border', light ? 'rgba(0,0,0,0.09)' : 'rgba(255,255,255,0.09)');

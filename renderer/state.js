@@ -216,6 +216,7 @@
     DEFAULT_NOTE_COLOR,
     CURRENT_VERSION,
     getSetting,
+    normalizeInk,
     migrateNote,
     migrateData,
     pruneNoteLinks

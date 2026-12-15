@@ -89,3 +89,20 @@ test('关联数覆盖双向关系，忽略缺失目标与自身', async () => {
     { id: 'second', links: [{ targetId: 'first' }] }
   ])], [['first', 2], ['second', 2]]);
 });
+
+test('临时隐藏经过空场景时保持，返回时只恢复当前场景成员', () => {
+  const make = () => Object.assign(new EventEmitter(), {
+    visible: true, isVisible() {return this.visible;}, isDestroyed:()=>false, isMinimized:()=>false,
+    hide() {this.visible=false;}, showInactive(){this.visible=true;this.emit('show');}
+  });
+  const a=make(), b=make(), changes=[];
+  const ctl=createDesktopVisibility(new Map([['a',a],['b',b]]), value=>changes.push(value));
+  ctl.toggle();
+  ctl.switchTo(new Set());
+  assert.equal(ctl.isHidden(),true);
+  ctl.switchTo(new Set(['b']));
+  assert.equal(b.visible,false);
+  ctl.toggle();
+  assert.deepEqual([a.visible,b.visible],[false,true]);
+  assert.deepEqual(changes,[true,false]);
+});

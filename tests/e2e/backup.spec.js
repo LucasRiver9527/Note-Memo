@@ -25,8 +25,8 @@ test('完整备份：设置页导出后迁移到新数据目录，可恢复媒�
     return wav;
   }
   const openBackupPage = async (ctx) => {
-    await stableClick(ctx.win.locator('#btnSettings'));
-    await stableClick(ctx.win.locator('.sp-nav-item[data-tab="backup"]'));
+    await ctx.win.locator('#btnSettings').click();
+    await ctx.win.locator('.sp-nav-item[data-tab="backup"]').click();
     await expect(ctx.win.locator('#btnExportFullBackup')).toBeVisible();
   };
   const data = {

@@ -1239,15 +1239,15 @@ body.data-readonly #board { pointer-events: none; }
 .todo-line .tl-flag.today { background: var(--accent-soft); color: color-mix(in srgb, var(--accent) 40%, var(--fg)); }
 .todo-line .tl-flag.overdue { background: rgba(229,72,77,.12); color: color-mix(in srgb, #e5484d 68%, var(--fg)); }
 .todo-line .tl-actions { display: flex; gap: 2px; }
-.todo-line :is(.tl-edit, .tl-del) {
+.todo-line :is(.tl-edit, .tl-del, .tl-focus) {
   background: transparent; border: 0; color: var(--fg-dim); cursor: pointer; border-radius: 6px;
   width: 26px; height: 26px; display: inline-grid; place-items: center; padding: 0;
 }
-.todo-line :is(.tl-edit, .tl-del) .ui-icon { width: 14px; height: 14px; }
+.todo-line :is(.tl-edit, .tl-del, .tl-focus) .ui-icon { width: 14px; height: 14px; }
 @media (hover: hover) {
-  .todo-line:not(:hover, :focus-within) :is(.tl-edit, .tl-del) { opacity: 0; }
+  .todo-line:not(:hover, :focus-within) :is(.tl-edit, .tl-del, .tl-focus) { opacity: 0; }
 }
-.todo-line .tl-edit:hover { background: var(--bg-soft); color: var(--fg); }
+.todo-line .tl-focus:hover, .todo-line .tl-edit:hover { background: var(--bg-soft); color: var(--fg); }
 .todo-line .tl-del:hover { background: rgba(229,72,77,.12); color: #e5484d; }
 .todo-empty { text-align: center; color: color-mix(in srgb, var(--fg-dim) 70%, var(--fg)); font-size: 13px; padding: 26px 0; }
 .todo-empty .ui-icon { width: 1em; height: 1em; vertical-align: -0.14em; }

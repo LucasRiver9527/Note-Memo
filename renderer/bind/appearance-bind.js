@@ -219,7 +219,9 @@ function bindAppearance() {
     const val = $('#reminderInput').value;
     const n = state.notes.find((x) => x.id === reminderNoteId);
     if (n && val) {
-      n.reminder = { enabled: true, time: new Date(val).toISOString(), fired: false };
+      const reminder = readReminder();
+      if (!reminder) return;
+      n.reminder = reminder;
       n.updatedAt = Date.now();
       save();
       renderAll();

@@ -21,25 +21,15 @@ function openReminder(n) {
   reminderNoteId = n.id;
   $('#reminderTitle').textContent = n.title || t('set_todo_time');
   const input = $('#reminderInput');
-  const preview = $('#reminderTimePreview');
-  const updatePreview = () => {
-    const date = new Date(input.value);
-    const valid = Number.isFinite(date.getTime());
-    $('#btnReminderSave').disabled = !valid;
-    preview.textContent = valid ? new Intl.DateTimeFormat(
-      state.settings.language === 'en' ? 'en' : 'zh-CN',
-      { dateStyle: 'full', timeStyle: 'short', hourCycle: 'h23' }
-    ).format(date) : '';
-  };
   const setTime = (date) => {
     const pad = (value) => String(value).padStart(2, '0');
     input.value = `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-    updatePreview();
+    input.oninput?.();
   };
   const inMinutes = (minutes) => new Date(Date.now() + minutes * 60_000);
+  input.oninput = null;
   const current = new Date(n.reminder?.time || NaN);
   setTime(Number.isFinite(current.getTime()) ? current : inMinutes(60));
-  input.oninput = updatePreview;
   $('#reminderInFifteen').onclick = () => setTime(inMinutes(15));
   $('#reminderInHour').onclick = () => setTime(inMinutes(60));
   const todayEvening = $('#reminderTodayEvening');
@@ -61,6 +51,7 @@ function openReminder(n) {
     tomorrow.setHours(9, 0, 0, 0);
     setTime(tomorrow);
   };
+  setupRepeatEditor(n);
   $('#reminderOverlay').classList.remove('hidden');
 }
 
@@ -164,7 +155,12 @@ function previewReminderSound() {
 /* ============ 闹铃提醒弹窗 ============ */
 // （alarmNoteId 见 core/app-state.js）
 
+const pendingAlarms = [];
 function showAlarmModal(n) {
+  if (alarmNoteId) {
+    if (alarmNoteId !== n.id && !pendingAlarms.includes(n.id)) pendingAlarms.push(n.id);
+    return;
+  }
   alarmNoteId = n && n.id;
   const title = n.title || t('untitled');
   const body = n.type === 'todo'
@@ -179,13 +175,18 @@ function dismissAlarm() {
   alarmNoteId = null;
   stopAlarm();
   $('#alarmOverlay').classList.add('hidden');
+  while (pendingAlarms.length) {
+    const id = pendingAlarms.shift();
+    const next = state.notes.find(item=>item.id===id && item.reminder?.enabled);
+    if (next) { showAlarmModal(next); break; }
+  }
 }
 
 // 稍后再响：把当前闹铃的提醒重新武装为「minutes 分钟后」，关闭弹窗并让主进程重新调度。
 function snoozeAlarm(minutes) {
   const n = state.notes.find((x) => x.id === alarmNoteId);
   if (n && n.reminder) {
-    n.reminder = { enabled: true, time: new Date(Date.now() + minutes * 60000).toISOString(), fired: false };
+    n.reminder = { ...n.reminder, enabled: true, time: new Date(Date.now() + minutes * 60000).toISOString(), fired: false };
     n.updatedAt = Date.now();
     save();
     renderAll();

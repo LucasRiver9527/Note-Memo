@@ -52,7 +52,7 @@ function wireCommon(el, n) {
   const todoTexts = $$('.todo-text', el);
 
   el.addEventListener('contextmenu', (e) => {
-    if (e.target.closest('button')) return;
+    if (e.target.closest('button') && !e.target.closest('.canvas-gadget .gadget-body')) return;
     showNoteContextMenu(e, n);
   });
   const checkboxes = $$('.todo-item input[type=checkbox]', el);

@@ -154,14 +154,16 @@ function registerIpc() {
     if (alarmNoteId === id) dismissAlarm();
     if (docNoteId !== id || !docPickerReturn) openNoteDetail(id);
   });
-  window.api.onReminderFired((id) => {
+  window.api.onReminderFired((id, at) => {
     const n = state.notes.find((x) => x.id === id);
-    if (n && n.reminder) {
-      n.reminder.fired = true;
-      save();
+    if (n?.reminder?.enabled && !n.reminder.fired && (!at || n.reminder.time === at)) {
+      const next = Recurrence.next(n.reminder, Date.now());
+      if (next) n.reminder.time = next;
+      else n.reminder.fired = true;
+      void saveNow();
       renderAll();
       showAlarmModal(n);
-      const el = document.querySelector('[data-id="' + id + '"]');
+      const el = document.querySelector('[data-id="' + CSS.escape(id) + '"]');
       if (el) el.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'center' });
     }
   });

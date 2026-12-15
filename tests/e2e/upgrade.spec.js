@@ -151,15 +151,15 @@ test('1.3.4 钉窗：不同便签各自恢复位置和大小，窗口位置与�
   } finally { await closeApp(reopened || ctx); }
 });
 
-test('1.3.6 更新说明使用已经保存的应用语言', async () => {
-  const ctx = await openApp({ seed: { settings: { language: 'en', lastSeenVersion: '1.3.5' },
+test('1.3.7 更新说明使用已经保存的应用语言', async () => {
+  const ctx = await openApp({ seed: { settings: { language: 'en', lastSeenVersion: '1.3.6' },
     notes: [{ id: 'one', title: 'One', content: 'A', type: 'note' }], groups: [], trash: [] }, expectRecovery: true });
   try {
     const page = ctx.win;
     await expect(page.locator('#changelogOverlay')).toBeVisible();
     await expect(page.locator('#changelogOverlay [data-i18n="changelog_title"]')).toHaveText("What's New");
     await expect(page.locator('#clVersion')).toHaveText('v' + EXPECTED_VERSION);
-    await expect(page.locator('#changelogList')).toContainText('Enable version history');
+    await expect(page.locator('#changelogList')).toContainText('Repeat reminders');
     await expect(page.locator('#btnChangelogClose')).toHaveText('Got it', { ignoreCase: true });
     await page.locator('#btnChangelogClose').click();
     await expect(page.locator('#workspaceCount')).toHaveText('1 note');

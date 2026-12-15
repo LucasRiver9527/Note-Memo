@@ -22,6 +22,27 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
   const supersededDetached = new WeakSet();
 
 
+  let activeScene = '';
+  let selectedNotes;
+  const layoutKey = id => activeScene ? JSON.stringify([activeScene,id]) : id;
+  function switchScene(scene, ids, desktop) {
+    // Save the outgoing layout before switching keys, including first-time positions.
+    for (const [id, win] of detachedWindows) {
+      if (!selectedNotes || selectedNotes.has(id)) changedDetachedWindows.set(id,win);
+    }
+    persistDetachedBounds();
+    const switching = activeScene !== scene;
+    activeScene = scene;
+    const previous = selectedNotes;
+    selectedNotes = ids && new Set(ids);
+    for (const [id, win] of detachedWindows) {
+      if (win.notePinPending || win.isDestroyed() || (selectedNotes && !selectedNotes.has(id))) continue;
+      if (!switching && (!previous || previous.has(id))) continue;
+      const saved = loadDetachedBounds().get(layoutKey(id)) || win.getNormalBounds();
+      win.setBounds(resolveWindowBounds(screen, saved, {defaultWidth:300,defaultHeight:240,minWidth:220,minHeight:150}));
+    }
+    desktop.switchTo(selectedNotes);
+  }
   let detachedBoundsById;
   let detachedBoundsTimer;
   let detachedBoundsDirty = false;
@@ -46,9 +67,9 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
       if (win.isDestroyed() || win.isMinimized() || win.notePinPending || win.suppressUnpin) continue;
       const bounds = win.getNormalBounds();
       const saved = loadDetachedBounds();
-      const previous = saved.get(id);
+      const previous = saved.get(layoutKey(id));
       if (previous && Object.keys(bounds).every(key => bounds[key] === previous[key])) continue;
-      saved.set(id, bounds);
+      saved.set(layoutKey(id), bounds);
       detachedBoundsDirty = true;
     }
     changedDetachedWindows.clear();
@@ -214,7 +235,7 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
     const defaultHeight = gadget?.kind === 'calendar' ? 380 : 240;
     const minWidth = 220;
     const minHeight = 150;
-    const saved = loadDetachedBounds().get(noteId);
+    const saved = loadDetachedBounds().get(layoutKey(noteId)) || loadDetachedBounds().get(noteId);
     const bounds = saved ? resolveWindowBounds(screen, saved, { defaultWidth: 300, defaultHeight, minWidth, minHeight }) :
       { width: 300, height: defaultHeight };
     /** @type {DetachedNoteWindow} */
@@ -227,7 +248,7 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
       backgroundColor: '#00000000',
       resizable: true,
       alwaysOnTop: true,
-      show: !pendingPin,
+      show: !pendingPin && (!selectedNotes || selectedNotes.has(noteId)),
       skipTaskbar: false,
       hasShadow: true,
       icon: path.join(__dirname, 'assets', 'icon.png'),
@@ -432,7 +453,7 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
 
   return {
     get mainWindow() { return mainWindow; },
-    detachedWindows, supersededDetached, markDetachedEdit, createWindow, createDetachedWindow,
+    switchScene, detachedWindows, supersededDetached, markDetachedEdit, createWindow, createDetachedWindow,
     requestCloseMainWindow, handleCloseDecision, closeDetachedNote, flushDetachedNote, flushDetachedNotes, completeDetachedFlush,
     reconcileDetachedAfterReplace, setDesktopSnapAppearance, prepareToQuit, isReadyToQuit, dispose
   };

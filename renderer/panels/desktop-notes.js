@@ -83,6 +83,7 @@
 
     const notes = desktopNotes();
     syncVisibility(temporarilyHidden, notes.length);
+    const activeScene = renderSceneBar(notes);
     const count = $('#desktopNotesCount');
     if (count) count.textContent = String(notes.length);
 
@@ -92,6 +93,7 @@
     list.textContent = '';
     notes.forEach((n) => {
       const b = noteRow(n, 'dn-row', t('search_desktop'), 'locate');
+      if (activeScene && !activeScene.ids.includes(n.id)) b.classList.add('outside-scene');
       b.addEventListener('click', () => { revealDesktopNote(n.id); });
       list.appendChild(b);
     });

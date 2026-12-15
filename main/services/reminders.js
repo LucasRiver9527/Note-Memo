@@ -1,6 +1,7 @@
 'use strict';
 
 const { Notification } = require('electron');
+const { valid: repeats } = require('../../shared/recurrence');
 const path = require('node:path');
 
 const reminderTextSegments = new Intl.Segmenter();
@@ -22,12 +23,16 @@ function reminderPreview(text, limit) {
 
 function createReminders({ readData, windows, showWindow }) {
   let reminderTimer;
+  let ready = false;
   let flashTimer;
   let scheduled;
   const recentlyFired = new Map();
+  // A sleep can span multiple distinct deadlines, although only the first owns a timer.
+  let armed = new Map();
 
   function sync(notes = []) {
     let next;
+    const pending = new Map();
     const now = Date.now();
     for (const note of notes) {
       const reminder = note.reminder;
@@ -38,10 +43,12 @@ function createReminders({ readData, windows, showWindow }) {
       if (recentlyFired.get(note.id) === reminder.time) continue;
       const at = new Date(reminder.time).getTime();
       if (!Number.isFinite(at)) continue;
-      // 同一时间到期的多个提醒要依次送达，启动时跳过历史过期项目。
-      if (at <= now && at !== scheduled?.at) continue;
+      // Keep one-time reminders that were pending before sleep, not old imported ones.
+      if (at <= now && armed.get(note.id) !== at && !(ready && repeats(reminder))) continue;
+      pending.set(note.id, at);
       if (!next || at < next.at) next = { note, at };
     }
+    armed = pending;
     const unchanged = next && next.at === scheduled?.at && reminderTimer;
     scheduled = next;
     if (unchanged) return;
@@ -51,6 +58,7 @@ function createReminders({ readData, windows, showWindow }) {
     reminderTimer = setTimeout(() => {
       reminderTimer = null;
       if (scheduled.at > Date.now()) return sync(readData()?.notes);
+      if (!ready) return;
       fireReminder(scheduled.note);
     }, delay);
   }
@@ -94,7 +102,7 @@ function createReminders({ readData, windows, showWindow }) {
       flashTimer = setTimeout(() => {
         if (windows.mainWindow && !windows.mainWindow.isDestroyed()) windows.mainWindow.flashFrame(false);
       }, 4000);
-      windows.mainWindow.webContents.send('reminder:fired', note.id);
+      windows.mainWindow.webContents.send('reminder:fired', note.id, note.reminder.time);
       // 播报闹铃声音：把声音设置传给渲染进程播放（preload 监听 reminder:sound）
       windows.mainWindow.webContents.send('reminder:sound', {
         enabled: !!currentSettings.reminderSound,
@@ -110,8 +118,15 @@ function createReminders({ readData, windows, showWindow }) {
     clearTimeout(reminderTimer);
     clearTimeout(flashTimer);
     recentlyFired.clear();
+    armed.clear();
   }
-  return { sync, dispose };
+  function resume() {
+    if (!ready) return;
+    clearTimeout(reminderTimer);
+    reminderTimer = null;
+    sync(readData()?.notes);
+  }
+  return { sync, dispose, resume, ready() { ready = true; sync(readData()?.notes); } };
 }
 
 module.exports = { createReminders, reminderPreview };

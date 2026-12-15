@@ -104,9 +104,12 @@ contextBridge.exposeInMainWorld('api', /** @satisfies {WorkspaceBridge & Record<
 
   onCreateNote: (cb) => ipcRenderer.on('note:create', () => cb()),
   onAlwaysOnTop: (cb) => ipcRenderer.on('window:always-on-top', (e, flag) => cb(flag)),
-  onReminderFired: (cb) => ipcRenderer.on('reminder:fired', (e, id) => cb(id)),
+  remindersReady: () => ipcRenderer.send('reminder:ready'),
+  onReminderFired: (cb) => ipcRenderer.on('reminder:fired', (e, id, at) => cb(id, at)),
   onReminderOpen: (cb) => ipcRenderer.on('reminder:open', (e, id) => cb(id)),
   onReminderSound: (cb) => ipcRenderer.on('reminder:sound', (e, info) => cb(info)),
+  desktopScene: action => ipcRenderer.invoke('scenes:action', action),
+  onDesktopScenes: cb => ipcRenderer.on('scenes:changed', (_,state)=>cb(state)),
   desktopNotesHidden: () => ipcRenderer.invoke('note:visibility:get'),
   toggleDesktopNotes: () => ipcRenderer.invoke('note:visibility:toggle'),
   onDesktopVisibility: (cb) => ipcRenderer.on('note:visibility', (_, hidden) => cb(hidden)),

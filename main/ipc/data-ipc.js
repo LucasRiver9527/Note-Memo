@@ -1,6 +1,7 @@
 'use strict';
 
 const { recordHistory } = require('./history-ipc.js');
+const { isDeepStrictEqual } = require('node:util');
 const DataIO = require('../../data-io.js');
 const { mergeDetachedEdits } = require('../../shared/note-merge.js');
 
@@ -20,6 +21,7 @@ function registerDataIpc({ ipc, store, windows, fullBackup, shortcuts, reminders
       recovery: recoveryCandidate(data) };
   }));
 
+  guardedOn('reminder:ready', () => reminders.ready(), { role: 'main' });
   guardedOn('data:draft', (event, data) => {
     event.returnValue = isDataLocked() ? false : captureRecovery('main', data);
   }, { role: 'main' });
@@ -80,9 +82,9 @@ function registerDataIpc({ ipc, store, windows, fullBackup, shortcuts, reminders
         data.settings ||= {};
         data.settings.windowState = disk.settings.windowState;
       }
-      if (!replace && detachedWindows.size && Array.isArray(data.notes)) {
-        if (disk && Array.isArray(disk.notes)) {
-          const diskById = new Map(disk.notes.filter(Boolean).map((n) => [n.id, n]));
+      const diskById = !replace && detachedWindows.size && Array.isArray(disk?.notes)
+        ? new Map(disk.notes.filter(Boolean).map(n => [n.id,n])) : null;
+      if (diskById && Array.isArray(data.notes)) {
           data.notes = data.notes.map((n) => {
             if (!n || !detachedWindows.has(n.id) || n.desktopPin === false) return n;
             const diskNote = diskById.get(n.id);
@@ -90,7 +92,6 @@ function registerDataIpc({ ipc, store, windows, fullBackup, shortcuts, reminders
             if (n.gadget && diskNote.gadget?.kind === n.gadget.kind) return { ...n, gadget: diskNote.gadget };
             return mergeDetachedEdits(n, diskNote);
           });
-        }
       }
       const write = () => writeData(data, opts);
       const ok = backupToken ? fullBackup.commit(e.sender, backupToken, write) :
@@ -103,8 +104,15 @@ function registerDataIpc({ ipc, store, windows, fullBackup, shortcuts, reminders
       clearRecovery('main', null, opts && opts.draftToken, data);
       if (!replace && detachedWindows.size && Array.isArray(data.notes)) {
         for (const note of data.notes) {
-          const win = note?.gadget && detachedWindows.get(note.id);
-          if (win && !win.isDestroyed()) win.webContents.send('note:changed', note);
+          const win = note && detachedWindows.get(note.id);
+          if (!win || win.isDestroyed()) continue;
+          const prev = diskById?.get(note.id);
+          if (note.gadget) win.webContents.send('note:changed', note);
+          else if ((prev?.ink?.length || note.ink?.length) &&
+              (prev?.w !== note.w || prev?.h !== note.h ||
+                !isDeepStrictEqual(prev?.ink, note.ink))) {
+            win.webContents.send('note:changed', { id: note.id, ink: note.ink || [], w: note.w, h: note.h });
+          }
         }
       }
 

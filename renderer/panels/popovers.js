@@ -361,6 +361,15 @@ function showNoteContextMenu(e, n) {
   const fnExportMd = () => exportNoteAsMarkdown(n);
   // ★ 删除：始终一级，保持原有调用链（deleteNote 内含存在性校验 / pushUndo / desktopPin 解绑 / 入回收站）
   const fnDelete = () => deleteNote(n.id);
+  const triggerElement = e.currentTarget || e.target;
+  const addLinkActions = () => {
+    if (canLinkCanvasNotes() && boardEls.has(n.id)) {
+      addItem('link', t('canvas_link'), () => startCanvasLink(n.id));
+    }
+    if (!dataReadonly && canvasRelationsFor(n.id).length) {
+      addItem('memo', t('canvas_link_manage'), () => openCanvasRelations(n.id, triggerElement));
+    }
+  };
 
   /* —— 菜单体构建：mode 变化时整块重建 ——
      ⚠️ 重建时不得调用 closePops()（会关闭菜单）或 clearSavedSelection()（会清空已捕获的选区），
@@ -440,12 +449,7 @@ function showNoteContextMenu(e, n) {
     addItem('archive', t(n.archived ? 'note_unarchive' : 'note_archive'), fnArchive, false, null, noteHost);
     addSep();
 
-    if (canLinkCanvasNotes() && boardEls.has(n.id)) {
-      addItem('link', t('canvas_link'), () => startCanvasLink(n.id));
-    }
-    if (!dataReadonly && canvasRelationsFor(n.id).length) {
-      addItem('link', t('canvas_link_manage'), () => openCanvasRelations(n.id, e.currentTarget || e.target));
-    }
+    addLinkActions();
     if (!docNoteId && ['board', 'memo'].includes(state.settings.viewMode)) {
       addItem('doc', t('open_detail'), () => openNoteDetail(n.id, e.target));
     }
@@ -468,6 +472,8 @@ function showNoteContextMenu(e, n) {
     addItem('folder', t('add_to_group'), () => openGroupPop(noteAnchor(n), n));
     addItem('color', t('color'), fnColor);
     addItem('archive', t(n.archived ? 'note_unarchive' : 'note_archive'), fnArchive);
+    addSep();
+    addLinkActions();
     addSep();
     addItem('trash', t('delete'), fnDelete, true);
     positionMenu();

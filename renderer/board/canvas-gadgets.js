@@ -76,7 +76,7 @@
       },
       notes: () => state.notes,
       language: state.settings.language,
-      openNote: openNoteDetail
+      openNote: (id, anchor) => state.notes.find(n=>n.id===id)?.desktopPin ? revealDesktopNote(id) : openNoteDetail(id, anchor)
     });
   }
 
@@ -281,7 +281,20 @@
       mark.setAttribute('aria-pressed', String(!!entry?.marked));
       const monthIndex = month.getMonth(), year = month.getFullYear();
       const rows = controls.notes().filter(note => !note.archived && !note.gadget && note.reminder?.enabled && note.reminder.time)
-        .map(note => [note, new Date(note.reminder.time)])
+        .flatMap(note => {
+          const r = note.reminder;
+          if (!Recurrence.valid(r)) return [[note, new Date(r.time)]];
+          const boundary = +new Date(year,monthIndex+1,1);
+          const dates = [];
+          let at = +new Date(r.time);
+          const start = +new Date(year,monthIndex,1);
+          if (at < start) at = Date.parse(Recurrence.next(r,start-1));
+          while (at < boundary && dates.length < 31) {
+            dates.push([note,new Date(at)]);
+            at = Date.parse(Recurrence.next(r,at));
+          }
+          return dates;
+        })
         .filter(([, date]) => date.getFullYear() === year && date.getMonth() === monthIndex)
         .sort((a, b) => a[1] - b[1]);
       const prefix = selectedKey.slice(0, 7);

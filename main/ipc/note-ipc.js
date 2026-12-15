@@ -5,11 +5,12 @@ const { BrowserWindow, Menu, nativeImage } = require('electron');
 const { mergeDetachedEdits } = require('../../shared/note-merge.js');
 const { applyGadgetAction } = require('../../shared/gadget-actions.js');
 
-function registerNoteIpc({ ipc, store, windows, reminders, desktop }) {
+function registerNoteIpc({ ipc, store, windows, reminders, desktop, scenes }) {
   const { guardedHandle, guardedOn, classifyRendererSource } = ipc;
   const { readData, writeDataAsync, queueDataWrite, clearRecovery } = store;
   const { detachedWindows, supersededDetached, createDetachedWindow, flushDetachedNote, flushDetachedNotes } = windows;
   // 桌面便签（独立窗口）
+  guardedHandle('scenes:action', (_, action) => scenes.dispatch(action), {role:'main'});
   guardedHandle('note:visibility:get', desktop.isHidden, { role: 'main' });
   guardedHandle('note:visibility:toggle', desktop.toggle, { role: 'main' });
   const pendingPins = new Set();
@@ -40,6 +41,7 @@ function registerNoteIpc({ ipc, store, windows, reminders, desktop }) {
         note.desktopPin = true;
         if (!(await writeDataAsync(data))) return false;
         win.notePinPending = false;
+        try { scenes.pin(id); } catch (err) { console.warn('[scene] pin',err); }
         return true;
       });
     } catch (err) {

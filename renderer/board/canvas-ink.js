@@ -35,16 +35,7 @@
   }
 
   function appendStroke(layer, stroke, noteId) {
-    const path = svg('path');
-    path.setAttribute('stroke', stroke.color === 'auto' ? 'currentColor' : stroke.color);
-    path.setAttribute('stroke-width', stroke.width);
-    if (stroke.tool === 'marker') path.classList.add('ink-marker');
-    const [x, y] = stroke.points[0];
-    path.setAttribute('d', 'M ' + x + ' ' + y + ' l .01 0');
-    if (stroke.points.length > 1) {
-      path.setAttribute('d', 'M ' + stroke.points.map(point => point.join(' ')).join(' L '));
-    }
-    layer.append(path);
+    const path = NoteInk.append(layer, stroke);
     paths.set(path, { stroke, noteId });
     return path;
   }

@@ -48,12 +48,12 @@ function t(key) {
   return T(key, lang);
 }
 
-// v1.3.6 用户可见更新。
+// v1.3.7 用户可见更新。
 const CHANGELOG = [
-  { zh: "在文档里按 Ctrl+F 查找正文，按 Enter 跳到下一处。工具栏更紧凑，长文输入更流畅。", en: "Press Ctrl+F to find text in a document and Enter to jump to the next match. Enjoy a smaller toolbar and smoother typing in long notes." },
-  { zh: "在「设置 → 数据」开启历史版本后，可从便签的「更多」菜单查看、恢复或另存旧内容。", en: "Enable version history in Settings → Data, then open a note’s More menu to preview, restore or save a previous version as a copy." },
-  { zh: "锁定便签或待办清单，避免误改。在画布缩放栏点取景框，让当前便签一屏可见。", en: "Lock notes and checklists to prevent accidental edits. Use the fit button in the zoom controls to bring visible cards into view." },
-  { zh: "改进桌面便签保存和图片清理，保护刚导入和历史版本仍在使用的图片。", en: "Improved desktop note saving and protected newly imported images and images used by note history during cleanup." }
+  { zh: "画在便签上的涂鸦会一起钉到桌面，调整窗口大小时也会跟着缩放。", en: "Drawings on a note now stay visible when pinned and scale with the desktop window." },
+  { zh: "展开「桌面便签」，创建工作或生活场景。可在托盘切换，每个场景单独记住窗口布局。", en: "Create scenes under Desktop notes and switch from the tray. Each scene remembers its window layout." },
+  { zh: "按天、工作日、周、月或自定义天数重复提醒，也可以跳过、推迟或暂停。", en: "Repeat reminders daily, on weekdays, weekly, monthly or every few days. Skip, postpone or pause them." },
+  { zh: "按时间筛选待办，从任务直接开始专注。在画布上关联组件，日历也能看到重复提醒。", en: "Filter tasks by time and start focus sessions from a task. Link widgets on the canvas and see recurring dates in Calendar." }
 ];
 
 const APP_VERSION = (window.api && window.api.appVersion) || '';
@@ -108,7 +108,7 @@ function noteFingerprint(n) {
     n.pinned ? 1 : 0, n.groupId || '', n.type || '',
     n.archived ? 1 : 0, n.preview ? 1 : 0, n.contentLocked ? 1 : 0, n.desktopPin ? 1 : 0,
     p.x || 0, p.y || 0, n.w || 0, n.h || 0, n.z || 0,
-    n.reminder ? (n.reminder.time || '') + '/' + (n.reminder.fired ? 1 : 0) : '',
+    n.reminder?.enabled ? (n.reminder.time || '') + '/' + (n.reminder.fired ? 1 : 0) : '',
     // 工具栏全局外观：变化时需重建卡片才能反映显隐/精简（否则增量渲染会复用旧 DOM）
     state.settings.noteToolbarCompact !== false ? 'c' : 'f',
     (state.settings.noteToolbarHidden || []).join(','),
@@ -127,9 +127,18 @@ function applySnapshot(snap) {
   if (!snap) return;
   const current = new Map(state.notes.map(n => [n.id, n]));
   for (const item of state.trash) current.set(item.note.id, item.note);
-  const keepLock = n => NoteMerge.preserveContentLock(n, current.get(n.id));
-  state.notes = snap.notes.map(keepLock);
-  state.trash = snap.trash.map(item => ({ ...item, note: keepLock(item.note) }));
+  function restoreNote(n) {
+    const live = current.get(n.id);
+    const restored = NoteMerge.preserveContentLock(n, live);
+    // Moving a card back must not rewind the next occurrence or undo a pause.
+    // Explicitly clearing a reminder remains undoable (one side has no rule).
+    if (live?.reminder?.repeat && restored.reminder?.repeat) {
+      return { ...restored, reminder: { ...live.reminder } };
+    }
+    return restored;
+  }
+  state.notes = snap.notes.map(restoreNote);
+  state.trash = snap.trash.map(item => ({ ...item, note: restoreNote(item.note) }));
   state.groups = snap.groups || [];
   const orders = snap.orders || {};
   state.settings.noteOrder = orders.noteOrder || [];
@@ -379,5 +388,6 @@ async function init(memory, links) {
   setInterval(() => purgeTrash(), 60 * 60 * 1000);
 
   registerIpc();
+  if (!dataReadonly) window.api.remindersReady();
   enableQuickCapture();
 }

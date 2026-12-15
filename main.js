@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, protocol, net } = require('electron');
+const { app, BrowserWindow, globalShortcut, protocol, net, powerMonitor } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -96,7 +96,14 @@ const desktop = createDesktopVisibility(windows.detachedWindows, hidden => {
   if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('note:visibility', hidden);
   tray.refresh();
 });
-const tray = createTrayController({ windows, showWindow, toggleWindow, desktop });
+const scenes = require('./main/windows/desktop-scenes').createScenes({
+  file: () => path.join(app.getPath('userData'), 'desktop-scenes.json'), windows, desktop,
+  changed: state => {
+    tray.refresh();
+    windows.mainWindow?.webContents.send('scenes:changed', state);
+  }
+});
+const tray = createTrayController({ windows, showWindow, toggleWindow, desktop, scenes });
 const updater = createUpdater({ windows, tray });
 const reminders = createReminders({ readData, windows, showWindow });
 const quickCapture = createQuickCapture({
@@ -124,7 +131,7 @@ function setupIpc() {
   const ipc = createIpcGuard({ windows, quickCapture, mainPage: APP_MAIN_PAGE, notePage: APP_NOTE_PAGE });
   const { guardedHandle, guardedOn } = ipc;
   registerDataIpc({ ipc, store, windows, fullBackup, shortcuts, reminders, tray, openStartupPinned });
-  registerNoteIpc({ ipc, store, windows, reminders, desktop });
+  registerNoteIpc({ ipc, store, windows, reminders, desktop, scenes });
   registerHistoryIpc({ ipc, store, windows });
   registerSystemIpc({ guardedHandle, readData, importingImages: store.importingImages, hasPendingDraft: store.hasPendingDraft, isDataLocked: store.isDataLocked, history: store.history, queueDataWrite });
   registerFileIpc({ guardedHandle, importingImages: store.importingImages, getMainWindow: () => windows.mainWindow, readData });
@@ -157,6 +164,10 @@ if (!gotLock) {
       }));
     }
 
+    scenes.load();
+    const layout = scenes.get();
+    windows.switchScene(layout.active,layout.scenes.find(s=>s.id===layout.active)?.ids,desktop);
+    powerMonitor.on('resume',reminders.resume);
     setupIpc();
     const initial = readData();
     createWindow(initial);
@@ -189,6 +200,7 @@ if (!gotLock) {
     }
     quickCapture.dispose();
     fullBackup.dispose();
+    powerMonitor.removeListener('resume',reminders.resume);
     reminders.dispose();
     tray.dispose();
     windows.dispose();

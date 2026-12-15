@@ -106,7 +106,10 @@ function navigateToLinkedNote(id, anchor) {
   const note = state.notes.find(n => n.id === id);
   if (!note) return;
   if (note.desktopPin) return revealDesktopNote(id);
-  if (isGroupCollapsed(note.groupId)) return openNoteDetail(id, anchor);
+  if (isGroupCollapsed(note.groupId)) {
+    if (!note.gadget) return openNoteDetail(id, anchor);
+    toggleGroupCollapse(note.groupId);
+  }
   const canvas = $('#canvas');
   linkOrigin ||= {
     note: state.notes.find(n => n.id === anchor.closest('.note').dataset.id),

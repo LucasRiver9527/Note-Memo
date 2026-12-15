@@ -87,12 +87,42 @@ function createEmptyTodoNote() {
 }
 
 let hideCompleted = false;
+let timeFilter = 'all';
+function focusTask(id, itemId) {
+  const note = state.notes.find(n=>n.id===id);
+  const item = note?.items.find(i=>i.id===itemId);
+  if (!item || item.done || dataReadonly || multiSelect || note.archived) return;
+  let timer = state.notes.find(n=>!n.archived && n.gadget?.kind==='timer' && n.focusItemId===itemId &&
+    n.links?.some(link=>link.targetId===id));
+  if (filter.group !== 'all') filter.group = note.groupId || 'ungrouped';
+  prepareNewNoteVisibility();
+  setViewMode('board');
+  if (timer) {
+    if (isGroupCollapsed(timer.groupId)) toggleGroupCollapse(timer.groupId);
+    if (timer.groupId !== note.groupId) filter.group = 'all';
+    const g = timer.gadget;
+    if (!(g.endAt>Date.now())) {
+      if (timer.desktopPin) sendGadgetAction(timer.id,{type:'start'});
+      else {
+        g.endAt = Date.now() + (g.endAt ? g.minutes*60000 : g.remaining || g.minutes*60000);
+        save();
+      }
+    }
+    renderAll();
+  } else {
+    timer = createNote(null, null, {kind:'timer', minutes:25, remaining:1500000, endAt:Date.now()+1500000, text:item.text.slice(0,2000)},
+      {focusItemId:item.id, links:[{targetId:note.id,label:''}]});
+  }
+  renderGroupChips();
+  boardEls.get(timer.id)?.scrollIntoView({block:'center',inline:'center'});
+  highlightLinkedCard(timer.id);
+}
 
 function taskTime(note) {
   const reminder = note.reminder;
   if (!reminder?.enabled || !reminder.time) return '';
   const at = new Date(reminder.time);
-  const late = !reminder.fired && at.getTime() < Date.now();
+  const late = at.getTime() < Date.now();
   const today = at.toDateString() === new Date().toDateString();
   return `<span class="tl-flag ${late ? 'overdue' : today ? 'today' : ''}">${late ? t('overdue') + ' · ' : ''}${formatDate(reminder.time)}</span>`;
 }
@@ -108,6 +138,7 @@ function renderTodoView(visible, query) {
   query = query || '';
   visible = visible || [];
 
+  const now = Date.now();
   const todoEntries = [];
   getSortedNotes(visible).forEach((n) => {
     if (n.type === 'todo') {
@@ -115,13 +146,14 @@ function renderTodoView(visible, query) {
       // V128-01E1：标题与分组各自独立匹配，避免 title+group 拼接产生跨字段短语假命中。
       const noteMatch = !query || [n.title || '', group ? group.name : ''].some((f) => f.toLowerCase().includes(query));
       (n.items || []).filter((it) => noteMatch || (it.text || '').toLowerCase().includes(query))
-        .forEach((it) => todoEntries.push({ note: n, item: it }));
+        .filter(it=>Recurrence.matches(timeFilter,n,it.done,now)).forEach((it) => todoEntries.push({ note: n, item: it }));
     }
   });
   const openCount = todoEntries.filter((e) => !e.item.done).length;
 
   const remindEntries = visible
-    .filter((n) => n.reminder && n.reminder.enabled && n.reminder.time)
+    .filter(n => n.reminder?.time && (n.reminder.enabled || n.reminder.repeat) && timeFilter !== 'done' &&
+      Recurrence.matches(timeFilter,n,false,now) && !(timeFilter !== 'all' && n.type==='todo' && n.items?.length))
     .filter((n) => {
       if (!query) return true;
       const group = state.groups.find((g) => g.id === n.groupId);
@@ -138,9 +170,11 @@ function renderTodoView(visible, query) {
   html += `<div class="todo-panel-head"><h3>${t('todo_items')}</h3><span class="count">${t('todo_open_count')} ${openCount}</span></div>
     <div class="todo-add-box"><input id="todoQuickInput" type="text" placeholder="${t('add_todo_ph')}" /><button class="sp-btn" id="btnQuickAdd" style="width:auto;padding:0 18px">${t('add')}</button></div>`;
 
+  html += '<div class="task-filter" role="group" aria-label="'+t('todo_when')+'">'+
+    ['all','today','future','late','done'].map(mode=>'<button type="button" data-when="'+mode+'" aria-pressed="'+(mode===timeFilter)+'">'+t('todo_filter_'+mode)+'</button>').join('')+'</div>';
   const countLabel = count => state.settings.language === 'en' ? ` (${count})` : `（${count}）`;
   const doneCount = todoEntries.length - openCount;
-  const collapsible = doneCount > 0 && !query;
+  const collapsible = doneCount > 0 && !query && timeFilter !== "done";
   html += `<div class="todo-section items"><div class="todo-section-heading"><h4>${t('todo_all_items')}${countLabel(todoEntries.length)}</h4>`;
   if (collapsible) {
     html += `<button type="button" id="toggleCompleted" aria-expanded="${!hideCompleted}">${t(hideCompleted ? 'todo_show_done' : 'todo_hide_done').replace('{n}', doneCount)}
@@ -149,7 +183,7 @@ function renderTodoView(visible, query) {
   html += '</div>';
 
   if (todoEntries.length === 0) {
-    html += `<div class="todo-empty">${t('no_todos')}</div>`;
+    html += `<div class="todo-empty">${t(timeFilter === 'all' ? 'no_todos' : 'todo_empty_filter')}</div>`;
   } else {
     todoEntries.forEach(({ note, item }) => {
       const group = state.groups.find((g) => g.id === note.groupId);
@@ -164,12 +198,13 @@ function renderTodoView(visible, query) {
           </div>
         </div>
         ${taskTime(note)}
-        <div class="tl-actions">${note.contentLocked ? `<button class="tl-unlock" title="${t('unlock_content')}" aria-label="${t('unlock_content')}"><svg class="ui-icon" aria-hidden="true"><use href="#ui-lock"/></svg></button>` : taskAction('tl-edit', 'pen', 'todo_edit_item') + taskAction('tl-del', 'close', 'delete_todo')}</div>
+        <div class="tl-actions">${!item.done && !note.archived && !dataReadonly ? taskAction('tl-focus','play','todo_focus') : ''}${note.contentLocked ? `<button class="tl-unlock" title="${t('unlock_content')}" aria-label="${t('unlock_content')}"><svg class="ui-icon" aria-hidden="true"><use href="#ui-lock"/></svg></button>` : taskAction('tl-edit', 'pen', 'todo_edit_item') + taskAction('tl-del', 'close', 'delete_todo')}</div>
       </div>`;
     });
   }
   html += '</div>';
 
+  if (timeFilter === "all" || remindEntries.length) {
   html += `<div class="todo-section remind${remindEntries.length ? '' : ' no-reminders'}"><h4>${t('time_todos')}${countLabel(remindEntries.length)}</h4>`;
   if (remindEntries.length === 0) {
     html += `<div class="todo-empty">${escapeHtml(t('no_reminders')).replace('{icon}', '<svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-clock"/></svg>')}</div>`;
@@ -185,18 +220,27 @@ function renderTodoView(visible, query) {
           </div>
         </div>
         ${taskTime(note)}
+        <button type="button" class="tl-rule">${note.reminder.enabled ? t('repeat_'+(Recurrence.valid(note.reminder)?note.reminder.repeat:'once')) : t('repeat_paused')}</button>
         ${taskAction('tl-del', 'close', 'clear_time', 'data-remind-clear="' + escapeHtml(note.id) + '"')}
       </div>`;
     });
   }
   html += '</div>';
 
+  }
   list.innerHTML = html;
   wireTodoView();
   return todoEntries.length + remindEntries.length;
 }
 
 function wireTodoView() {
+  for (const btn of $$('.task-filter button')) btn.onclick = () => {
+    const draft = $('#todoQuickInput').value;
+    timeFilter = btn.dataset.when;
+    renderAll();
+    $('#todoQuickInput').value = draft;
+    $('.task-filter [aria-pressed=true]')?.focus({preventScroll:true});
+  };
   const toggle = $('#toggleCompleted');
   if (toggle) toggle.onclick = () => {
     const draft = $('#todoQuickInput').value;
@@ -210,6 +254,7 @@ function wireTodoView() {
   const addTodo = () => {
     const text = qinput ? qinput.value.trim() : '';
     if (!text) return;
+    timeFilter = 'all';
     createTodoNote(text);
     qinput.value = '';
     renderAll();
@@ -220,6 +265,10 @@ function wireTodoView() {
 
   $$('#todoList .todo-line').forEach((line) => {
     const noteId = line.dataset.note;
+    const focus = $('.tl-focus',line);
+    if (focus) focus.onclick = ()=>focusTask(noteId,line.dataset.item);
+    const rule = $('.tl-rule',line);
+    if (rule) rule.onclick = ()=>openReminder(state.notes.find(n=>n.id===noteId));
     const cb = $('input[type=checkbox]', line);
     const unlock = $('.tl-unlock', line);
     if (unlock) unlock.onclick = () => {
@@ -254,9 +303,17 @@ function wireTodoView() {
     const del = $('.tl-del', line);
     if (del) {
       if (del.dataset.remindClear) {
-        del.onclick = () => {
+        del.onclick = async () => {
           const n = state.notes.find((x) => x.id === noteId);
-          if (n) { pushUndo(); n.reminder = null; n.updatedAt = Date.now(); save(); renderAll(); }
+          if (!n?.reminder || dataReadonly) return;
+          const rule = n.reminder;
+          if (Recurrence.valid(rule) && !(await confirmModal(t('repeat_clear'), t('repeat_clear_info')))) return;
+          if (dataReadonly || !state.notes.includes(n) || rule !== n.reminder) return;
+          pushUndo();
+          n.reminder = null;
+          n.updatedAt = Date.now();
+          save();
+          renderAll();
         };
       } else {
         del.onclick = () => {

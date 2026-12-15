@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="gadgets.css" />
   <link rel="stylesheet" href="panels/workspace-controls.css" />
   <link rel="stylesheet" href="motion.css" />
+  <link rel="stylesheet" href="organizer.css" />
 </head>
 <body>
   <svg class="ui-icon-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -122,6 +123,11 @@
         <button type="button" id="btnDesktopVisibility" class="dn-visibility hidden"><svg class="ui-icon" aria-hidden="true"><use href="#ui-eye"/></svg></button>
       </summary>
       <div class="dn-body">
+        <div id="sceneBar" class="hidden">
+          <select id="sceneSelect"></select>
+          <button type="button" id="sceneEdit"><svg class="ui-icon" aria-hidden="true"><use href="#ui-pen"/></svg></button>
+          <button type="button" id="sceneNew"><svg class="ui-icon" aria-hidden="true"><use href="#ui-plus"/></svg></button>
+        </div>
         <div id="desktopNotesList" class="dn-list" role="group" data-i18n-aria-label="desktop_notes" aria-label="桌面便签"></div>
         <div id="desktopNotesEmpty" class="dn-empty" data-i18n="desktop_notes_empty">没有钉在桌面的便签</div>
       </div>
@@ -804,6 +810,7 @@
           <button type="button" class="sp-btn ghost" id="reminderTodayEvening" data-i18n="reminder_today_evening">今天 18:00</button>
           <button type="button" class="sp-btn ghost" id="reminderTomorrow" data-i18n="reminder_tomorrow">明早 9 点</button>
         </div>
+        <div id="repeatEditor"></div>
         <p id="reminderTimePreview" aria-live="polite"></p>
       </div>
       <footer>
@@ -871,6 +878,7 @@
   </div>
 
   <script src="core/i18n.js"></script>
+  <script src="../shared/recurrence.js"></script>
   <script src="../shared/note-merge.js"></script>
   <script src="../shared/gadget-actions.js"></script>
   <script src="../shared/media-references.js"></script>
@@ -879,6 +887,7 @@
   <script src="core/dom.js"></script>
   <script src="../shared/shortcuts.js"></script>
   <script src="state.js"></script>
+  <script src="core/note-ink.js"></script>
   <script src="core/app-state.js"></script>
   <script src="core/undo-history.js"></script>
   <script src="board-layout.js"></script>
@@ -912,10 +921,12 @@
   <script src="panels/trash-panel.js"></script>
   <script src="panels/batch-select.js"></script>
   <script src="panels/sort-panel.js"></script>
+  <script src="panels/scenes.js"></script>
   <script src="panels/desktop-notes.js"></script>
   <script src="panels/filter-status.js"></script>
   <script src="system/arrange.js"></script>
   <script src="system/shortcuts-panel.js"></script>
+  <script src="system/repeat-editor.js"></script>
   <script src="system/alarm.js"></script>
   <script src="system/dialogs.js"></script>
   <script src="system/ipc-bridge.js"></script>

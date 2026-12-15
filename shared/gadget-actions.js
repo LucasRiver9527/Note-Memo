@@ -12,7 +12,8 @@
         return true;
       }
       const total = gadget.minutes * 60000;
-      if (action.type === 'toggle') {
+      if (action.type === 'start' && gadget.endAt > now) return true;
+      if (action.type === 'toggle' || action.type === 'start') {
         const remaining = gadget.endAt ? Math.max(0, Math.min(total, gadget.endAt - now)) : gadget.remaining;
         if (gadget.endAt && remaining > 0) {
           gadget.remaining = remaining;

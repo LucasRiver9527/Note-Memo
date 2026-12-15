@@ -23,6 +23,13 @@
   <a href="https://github.com/LucasRiver9527/Note-Memo/issues">Send feedback</a>
 </p>
 
+## What's new in 1.3.7
+
+- **Pin a sketch.** Strokes that start on a card stay with it and scale proportionally when you resize the desktop window. Unpin the note to edit the drawing on the canvas. Strokes that start on the canvas stay there.
+- **Set a recurring reminder.** Choose a schedule below the date and time. Skip or delay one occurrence, or pause the series. A reminder set for the 31st uses the last day of shorter months and returns to the 31st when possible.
+- **Start a focus session.** Filter tasks by time or completion and click the play icon next to an open task. The canvas calendar shows recurring reminders. To link a calendar and a timer, open the first card’s **…** menu, choose **Link notes**, then click the other card. Use **Manage links** to label or remove the connection.
+- **Switch desktop scenes.** Expand Desktop notes to group pinned notes into scenes. Switch from the sidebar or system tray. Scenes and window layouts stay on this device and are excluded from full backups.
+
 ## What's new in 1.3.6
 
 Press **Ctrl+F** to find text in the open document. Use **Enter** or **Shift+Enter** to move between matches and **Esc** to return to editing. Your workspace search stays in place.

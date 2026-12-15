@@ -26,7 +26,8 @@ interface WorkspaceBridge {
   downloadUpdate(): Promise<UpdateResult>
   quitAndInstall(): Promise<UpdateResult>
   onReminderOpen: Subscription<string>
-  onReminderFired: Subscription<string>
+  remindersReady(): void
+  onReminderFired(cb: (id: string, at?: number | string) => void): void
   onReminderSound: Subscription<AlarmSound>
   onNoteChanged: Subscription<Note>
   onNoteUnpinned: Subscription<string>
@@ -76,3 +77,4 @@ declare function renderTrashPanel(): void
 declare function showRemovalToast(notes: Note[]): void
 declare function playReminderSound(sound: AlarmSound): void
 declare function applyTheme(): void
+declare const Recurrence: typeof import('./shared/recurrence');
