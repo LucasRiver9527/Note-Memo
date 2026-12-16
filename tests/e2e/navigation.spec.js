@@ -374,6 +374,7 @@ test('UX-20A 摘要随取消钉桌/删除/成功导入刷新，陈旧行 API 拒
     await w1.locator('#dnUnpin').click();
     await expect.poll(async () => ctx.win.locator('.dn-row').count()).toBe(1);
     await expect(ctx.win.locator('#desktopNotesCount')).toHaveText('1');
+    await expect(ctx.win.locator('#recentUnpinned')).toBeVisible();
 
     // 删除剩余钉桌便签 -> 空态 + 计数 0；陈旧 id 拒绝
     const remainingId = await ctx.win.evaluate(() => (state.notes.find((n) => n.desktopPin) || {}).id);
@@ -404,6 +405,8 @@ test('UX-20A 摘要随取消钉桌/删除/成功导入刷新，陈旧行 API 拒
     await expect.poll(async () => ctx.win.locator('#desktopNotesCount').textContent()).toBe('1');
     await expect(ctx.win.locator('.dn-row')).toHaveCount(1);
     await expect(ctx.win.locator('.dn-row')).toHaveText(importedTitle);
+    await expect(ctx.win.locator('#recentUnpinned')).toBeHidden();
+    expect(await ctx.win.evaluate(() => localStorage.getItem('note-memo.recent-unpinned.v1'))).toBeNull();
     // 导入的钉桌便签窗口由成功替换路径重开
     await expect.poll(async () => (await ctx.electronApp.windows()).filter((w) => w.url().includes('note.html')).length).toBe(1);
     // 旧（已删除）id 拒绝；导入的新钉桌 id 可安全唤起（复用窗口、不写盘）

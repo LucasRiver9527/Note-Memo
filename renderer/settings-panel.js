@@ -66,7 +66,10 @@ function applyTheme() {
   window.api.setAlwaysOnTop(!!s.alwaysOnTop);
 
   const pinBtn = $('#btnPin');
-  if (pinBtn) pinBtn.classList.toggle('active', !!s.alwaysOnTop);
+  if (pinBtn) {
+    pinBtn.classList.toggle('active', !!s.alwaysOnTop);
+    pinBtn.setAttribute('aria-pressed', String(!!s.alwaysOnTop));
+  }
 
   document.body.classList.toggle('light-mode', light);
   applyTodoStyle();
@@ -529,6 +532,7 @@ function applyLanguage({ refreshViews = true } = {}) {
   $$('[data-i18n-aria-label]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel)); });
   $$('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
   const ls = $('#languageSelect');
+  syncCaptureShortcut();
   if (ls) ls.value = lang;
   // 开机自启动为系统级设置，读取实际注册表状态回填开关
   window.api.getAutoLaunch().then((r) => {

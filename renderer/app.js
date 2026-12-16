@@ -48,12 +48,13 @@ function t(key) {
   return T(key, lang);
 }
 
-// v1.3.7 用户可见更新。
+// v1.3.8 用户可见更新。
 const CHANGELOG = [
-  { zh: "画在便签上的涂鸦会一起钉到桌面，调整窗口大小时也会跟着缩放。", en: "Drawings on a note now stay visible when pinned and scale with the desktop window." },
-  { zh: "展开「桌面便签」，创建工作或生活场景。可在托盘切换，每个场景单独记住窗口布局。", en: "Create scenes under Desktop notes and switch from the tray. Each scene remembers its window layout." },
-  { zh: "按天、工作日、周、月或自定义天数重复提醒，也可以跳过、推迟或暂停。", en: "Repeat reminders daily, on weekdays, weekly, monthly or every few days. Skip, postpone or pause them." },
-  { zh: "按时间筛选待办，从任务直接开始专注。在画布上关联组件，日历也能看到重复提醒。", en: "Filter tasks by time and start focus sessions from a task. Link widgets on the canvas and see recurring dates in Calendar." }
+  { zh: "选中关联线后按 Delete 解除关联。右键可以改名或反转方向，误删也能撤销。", en: "Select a link and press Delete to remove it. Right-click to rename or reverse it. You can undo removals." },
+  { zh: "画布搜索时按 Enter 或 Shift+Enter 逐条定位。沿关联跳转后，可以返回原来的搜索和位置。", en: "Use Enter or Shift+Enter in canvas search. Follow a link and return to the same spot." },
+  { zh: "速记直接写正文，选好颜色和分组后按 Ctrl+Enter 保存。钉桌失败可单独重试。", en: "Pick a color and group in Quick Capture. Press Ctrl+Enter to save. Retry pinning without duplicates." },
+  { zh: "在「桌面便签」里找回最近取消钉桌的便签。调整卡片大小时显示宽高，按 Esc 取消。", en: "Find recently unpinned notes under Desktop notes. Press Esc to cancel a resize." },
+  { zh: "拖动与列表刷新更快。用 3,000 张模拟便签测试，连打 12 个字符，草稿写入量减少约 92%。", en: "In a test with 3,000 notes, typing 12 characters wrote about 92% fewer draft bytes." }
 ];
 
 const APP_VERSION = (window.api && window.api.appVersion) || '';

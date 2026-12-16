@@ -1,6 +1,7 @@
 // 由主进程调用工作区当前状态。速记窗不持有整份存档，也不改变当前筛选或视图。
 function enableQuickCapture() {
   const hiddenCaptures = new Set();
+  let retryNote = null;
   function showCaptureNotice() {
     if (!hiddenCaptures.size) return;
     const stillHidden = state.notes.some(note => hiddenCaptures.has(note.id) && isHiddenByWorkspaceSearch(note));
@@ -16,12 +17,22 @@ function enableQuickCapture() {
         language: state.settings.language,
         light: isLightTheme(),
         accent: state.settings.accent || preset.accent,
+        defaultColor: defaultNoteColor(),
+        colors: NOTE_COLORS.slice(7, 13),
         groups: state.groups.map(({ id, name }) => ({ id, name }))
       };
     },
 
-    async save({ id, title, content, groupId, pin }) {
+    async save({ id, title, content, groupId, color, pin, retryPin }) {
       if (dataReadonly) return 'readonly';
+      if (retryPin) {
+        const note = state.notes.find(item => item.id === id);
+        if (!note || note !== retryNote || note.archived) return 'missing';
+        if (!note.desktopPin && !(await pinNoteToDesktop(note))) return 'unpinned';
+        retryNote = null;
+        return 'saved';
+      }
+      retryNote = null;
 
       const group = state.groups.find((item) => item.id === groupId);
       const normalizedGroupId = group?.id || null;
@@ -40,7 +51,7 @@ function enableQuickCapture() {
           Object.assign(note, pos, { groupId: normalizedGroupId });
         }
       }
-      Object.assign(note, { title, content, updatedAt: Date.now() });
+      Object.assign(note, { title, content, color: color || defaultNoteColor(), updatedAt: Date.now() });
       ensureOrder();
       const saved = await saveNow();
       renderAll();
@@ -51,15 +62,15 @@ function enableQuickCapture() {
           if (await window.api.pinToDesktop(id)) {
             note.desktopPin = true;
             renderAll();
-          } else {
-            return 'unpinned';
+            return 'saved';
           }
         } catch (err) {
           console.error('[quick-capture] 钉桌失败：', err);
-          return 'unpinned';
         }
+        retryNote = note;
+        return 'unpinned';
       }
-      if (!pin && isHiddenByWorkspaceSearch(note)) {
+      if (isHiddenByWorkspaceSearch(note)) {
         hiddenCaptures.add(id);
         if (await window.api.isWorkspaceVisible().catch(() => false)) showCaptureNotice();
       }

@@ -2,6 +2,7 @@ const { app, dialog } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { atomicWrite } = require('./data-io.js');
+const { EDIT_FILE } = require('./main/storage/recovery.js');
 
 function createBackupIpc({ readData, queueDataWrite, getMainWindow, flushDetachedNotes }) {
   let staged = null;
@@ -50,7 +51,7 @@ function createBackupIpc({ readData, queueDataWrite, getMainWindow, flushDetache
         const output = await fs.promises.mkdtemp(path.join(selection.filePaths[0], 'Note-Memo-recovery-'));
         let copied = 0;
         let failed = 0;
-        for (const name of ['notes-data.json', 'notes-data.json.bak', 'notes-recovery.json']) {
+        for (const name of ['notes-data.json', 'notes-data.json.bak', 'notes-recovery.json', EDIT_FILE]) {
           const source = path.join(userDir(), name);
           try {
             if (!(await fs.promises.lstat(source)).isFile()) {

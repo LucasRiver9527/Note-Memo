@@ -42,12 +42,36 @@
         Math.max(0, Math.round((event.clientX - rect.left) / zoom)),
         Math.max(0, Math.round((event.clientY - rect.top) / zoom)));
     }, true);
-    setInterval(() => {
-      for (const card of document.querySelectorAll('#board .gadget-timer[data-running]')) card.__refreshGadget();
-    }, 250);
-    setInterval(() => {
-      for (const card of document.querySelectorAll("#board .gadget-calendar")) card.__refreshGadget();
-    }, 60000);
+  }
+
+  // Both workspace and desktop cards derive time from endAt. Hidden windows
+  // can stop painting without pausing a session or changing saved state.
+  let calendarTick, windowHidden = false;
+  const hidden = () => windowHidden || document.hidden;
+  function scheduleCalendars() {
+    if (calendarTick || hidden()) return;
+    calendarTick = setTimeout(refreshCalendars, 60000);
+  }
+
+  function refreshCalendars() {
+    clearTimeout(calendarTick);
+    calendarTick = null;
+    if (hidden()) return;
+    const cards = document.querySelectorAll('.gadget-calendar');
+    for (const card of cards) card.__refreshGadget();
+    if (cards.length) scheduleCalendars();
+  }
+
+  function syncVisibility() {
+    refreshCalendars();
+    for (const card of document.querySelectorAll('.gadget-timer[data-running]')) card.__refreshGadget();
+  }
+  document.addEventListener('visibilitychange', syncVisibility);
+  if (document.getElementById('dnBody')) {
+    window.api.onDesktopVisibility(value => {
+      windowHidden = value;
+      syncVisibility();
+    });
   }
 
   function syncCanvasGadgets() {
@@ -95,8 +119,24 @@
   function mountGadgetContent(card, body, note, controls) {
     body.classList.add('gadget-body');
     card.classList.add('gadget-' + note.gadget.kind);
-    card.__refreshGadget = note.gadget.kind === 'timer' ?
-      buildTimer(card, body, note.gadget, controls) : buildCalendar(body, note, controls);
+    if (note.gadget.kind === 'calendar') {
+      card.__refreshGadget = buildCalendar(body, note, controls);
+      card.__refreshGadget();
+      scheduleCalendars();
+      return;
+    }
+    const refresh = buildTimer(card, body, note.gadget, controls);
+    let tick;
+    card.__refreshGadget = () => {
+      clearTimeout(tick);
+      const remaining = refresh();
+      if (hidden() || !remaining) return;
+      // The displayed clock rounds up. Wake only when the next digit changes.
+      const delay = remaining % 1000 || 1000;
+      tick = setTimeout(() => {
+        if (card.isConnected && !hidden()) card.__refreshGadget();
+      }, delay);
+    };
     card.__refreshGadget();
   }
 
@@ -195,6 +235,7 @@
       start.disabled = reset.disabled = !canEdit;
       apply.disabled = !validInput;
       if (!editing && editorHadFocus && !start.disabled) start.focus({ preventScroll: true });
+      return running ? millis : 0;
     }
 
     function closeEditor() {

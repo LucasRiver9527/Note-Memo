@@ -232,7 +232,34 @@ function retireCard(board, el) {
   });
 }
 
+// Only keep detached, lightweight cards during a short search in the same workspace.
+// They stay out of boardEls so selection, navigation and links see just the matches.
+let searchCards, searchScope, searchExpiry;
+function clearBoardSearchCache() {
+  clearTimeout(searchExpiry);
+  searchCards = searchScope = null;
+}
+
+function prepareSearchCache(searching) {
+  if (!searching && !searchCards) return;
+  if (state.notes.length < 200 || multiSelect || dataReadonly) {
+    clearBoardSearchCache();
+    return;
+  }
+  const scope = JSON.stringify([filter.group, filter.archive, state.settings.noteTextColor,
+    state.groups.map(g => [g.id, g.name, g.color])]);
+  if (scope !== searchScope) clearBoardSearchCache();
+  if (searching) {
+    searchScope = scope;
+    searchCards ||= new WeakMap();
+    clearTimeout(searchExpiry);
+    searchExpiry = setTimeout(clearBoardSearchCache, 30000);
+  }
+}
+
 function refreshBoardCards(board, visible, animateCards = false) {
+  const searching = !!filter.query.trim();
+  prepareSearchCache(searching);
   for (const shape of retiringCards) shape.remove();
   retiringCards.clear();
   // Bound work during bulk operations. Ordinary refreshes, typing and searches are immediate.
@@ -241,16 +268,28 @@ function refreshBoardCards(board, visible, animateCards = false) {
   const visibleIds = new Set(visible.map((n) => n.id));
   for (const [id, el] of boardEls) {
     if (!visibleIds.has(id)) {
+      const note = el.__boundNote;
+      if (searchCards && searching && note?.type === 'note' && !note.gadget && !note.reminder &&
+          (note.content || '').length <= 8192 && !note.images?.length && !note.files?.length && !note.tables?.length &&
+          !el.matches(':focus-within,.selected,.dragging,.focused,.link-source,.link-destination')) {
+        searchCards.set(note, el);
+      }
       if (remaining > 0) { retireCard(board, el); remaining--; }
       el.remove();
       boardEls.delete(id);
     }
   }
   getSortedNotes(visible).forEach((n) => {
-    const existing = boardEls.get(n.id);
+    const mounted = boardEls.get(n.id);
+    const existing = mounted || searchCards?.get(n);
+    if (!mounted && existing) searchCards.delete(n);
     const snap = noteFingerprint(n);
     if (existing && existing.__snap === snap && existing.__boundNote === n) {
       if (!n.gadget) cardSearchView.refreshCardSearch(existing, n);
+      if (!mounted) {
+        board.appendChild(existing);
+        boardEls.set(n.id, existing);
+      }
       return;
     }
     const el = buildNoteEl(n);
@@ -261,9 +300,10 @@ function refreshBoardCards(board, visible, animateCards = false) {
       el.classList.add('card-appear');
       afterCardMotion(el, () => el.classList.remove('card-appear'));
     }
-    if (existing) existing.replaceWith(el); else board.appendChild(el);
+    if (mounted) mounted.replaceWith(el); else board.appendChild(el);
     boardEls.set(n.id, el);
   });
+  if (searchCards && !searching) clearBoardSearchCache();
 }
 
 function refreshFoot(el, n) {
@@ -271,5 +311,5 @@ function refreshFoot(el, n) {
   if (date) date.textContent = formatDate(n.updatedAt || n.createdAt);
 }
 
-  return { noteText, noteSummary, buildNoteEl, buildMemoEl, refreshBoardCards, refreshFoot };
+  return { noteText, noteSummary, buildNoteEl, buildMemoEl, refreshBoardCards, refreshFoot, clearBoardSearchCache };
 }));

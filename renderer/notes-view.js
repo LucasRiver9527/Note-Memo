@@ -42,17 +42,68 @@ function mountWorkspaceView(mode, views) {
   }
   if (lastRenderView === 'doc' && mode !== 'doc') DocTools.dispose();
   if (lastRenderView === mode) return;
+  if (lastRenderView === 'board') clearBoardSearchCache();
   for (const element of Object.values(views)) element.replaceChildren();
   boardEls.clear();
   lastRenderView = mode;
 }
 
+// Only reuse rows still mounted in a long list. Never keep filtered editors alive.
+function refreshMemoRows(list, visible, query) {
+  const large = visible.length >= 200;
+  list.classList.toggle('large-list', large);
+  const sorted = getSortedNotes(visible);
+  if (!large) {
+    list.replaceChildren();
+    for (const note of sorted) list.appendChild(buildMemoEl(note));
+    return;
+  }
+
+  const rows = new Map(Array.from(list.children, row => [row.dataset.id, row]));
+  const ids = new Set(sorted.map(n => n.id));
+  for (const [id, row] of rows) if (!ids.has(id)) row.remove();
+  const groups = new Map(state.groups.map(g => [g.id, [g.name, g.color]]));
+  const today = new Date().toDateString();
+  const settings = state.settings;
+  let next = list.firstElementChild;
+  for (const note of sorted) {
+    const old = rows.get(note.id);
+    // Check object identity too: event handlers capture the original note. Rebuild
+    // rich attachments, reminders and checklists with their own interactive state.
+    const simple = note.type === 'note' && !note.reminder && !note.images?.length &&
+      !note.files?.length && !note.tables?.length;
+    // Compare the body separately so a long document is never copied into a JSON key.
+    const key = simple && JSON.stringify([note.title, note.updatedAt || note.createdAt,
+      note.color, note.textColor, note.fontSize, note.fontFamily, note.pinned, note.archived,
+      note.groupId, groups.get(note.groupId), note.contentLocked, note.preview,
+      settings.noteTextColor, settings.noteToolbarCompact, settings.noteToolbarHidden,
+      settings.language, settings.markdown, today, dataReadonly]);
+    let row = old;
+    if (!key || !old || old.__boundNote !== note || old.__memoKey !== key || old.__memoBody !== note.content) {
+      row = buildMemoEl(note);
+      if (key) {
+        row.__boundNote = note;
+        row.__memoKey = key;
+        row.__memoBody = note.content;
+        row.addEventListener('input', () => { row.__memoKey = null; }, { once: true });
+      }
+      if (old) {
+        old.replaceWith(row);
+        if (next === old) next = row;
+      }
+    } else if (row.__memoQuery !== query) {
+      cardSearchView.refreshCardSearch(row, note);
+    }
+    row.__memoQuery = query;
+    if (row !== next) list.insertBefore(row, next);
+    next = row.nextElementSibling;
+  }
+}
+
 function refreshWorkspaceContent(mode, views, visible, query, detailOpen, animateCards) {
   if (mode === 'todo') return renderTodoView(visible, query);
   if (mode === 'memo') {
-    views.memo.classList.toggle('large-list', visible.length >= 200);
-    views.memo.replaceChildren();
-    getSortedNotes(visible).forEach((note) => views.memo.appendChild(buildMemoEl(note)));
+    refreshMemoRows(views.memo, visible, query);
   } else if (mode === 'doc') {
     if (!detailOpen && docNoteId && !visible.some((note) => note.id === docNoteId)) {
       docNoteId = null;
@@ -81,6 +132,7 @@ function renderAll(motion) {
   const restorePosition = workspaceMemory?.prepare(state.settings, filter, mode, docNoteId, visitingLink);
   mountWorkspaceView(Object.hasOwn(views, mode) ? mode : 'board', views);
   const resultCount = refreshWorkspaceContent(mode, views, visible, query, detailOpen, motion === 'cards');
+  $('#searchLocate').classList.toggle('hidden', mode !== 'board' || !query || !resultCount);
 
   const empty = !state.notes.some(note => mode === 'board' || !note.gadget);
   const hasFilter = !!query || !!filter.archive || filter.group !== 'all' ||
@@ -93,11 +145,15 @@ function renderAll(motion) {
   updateWorkspaceGreeting();
   const otherMatches = renderOtherMatches(detailOpen ? '' : query, resultCount);
   const emptyHint = $('#emptyHint');
-  emptyHint.classList.toggle('hidden', !showEmpty && (!noMatches || otherMatches));
+  const emptyBoard = mode === 'board' && !resultCount && !hasFilter && !dataReadonly;
+  emptyHint.classList.toggle('board-welcome', emptyBoard);
+  emptyHint.classList.toggle('hidden', !emptyBoard && !showEmpty && (!noMatches || otherMatches));
   $('#emptyHintIcon use').setAttribute('href', noMatches ? '#ui-search' : '#ui-doc');
-  $('p:not(.sub)', emptyHint).textContent = t(noMatches ? 'no_matches' : 'no_notes');
+  $('p:not(.sub)', emptyHint).textContent = t(noMatches ? 'no_matches' : emptyBoard ? 'empty_board' : 'no_notes');
   $('.sub', emptyHint).textContent = t(noMatches ? 'no_matches_sub' : 'no_notes_sub');
-  $('#btnEmptyCreate').classList.toggle('hidden', !showEmpty);
+  $('#btnEmptyCreate').classList.toggle('hidden', !showEmpty && !emptyBoard);
+  $('#btnEmptyQuick').classList.toggle('hidden', !emptyBoard);
+  $('#emptyPinTip').classList.toggle('hidden', !emptyBoard);
   $('#btnClearFilters').classList.toggle('hidden', !noMatches);
   $('#btnClearFilters').onclick = clearViewFilters;
   if (noMatches && mode === 'todo') views.todo.classList.add('hidden');

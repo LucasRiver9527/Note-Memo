@@ -21,7 +21,7 @@ function createNoteStore(getUserDataPath) {
   }
 
   function isDataLocked() {
-    return _dataStatus === 'corrupt';
+    return _dataStatus === 'corrupt' || recovery.isRecoveryBlocked();
   }
 
   function readData() {
@@ -54,8 +54,8 @@ function createNoteStore(getUserDataPath) {
   // 返回 true 表示已落盘。data 损坏锁定时拒绝写入（force 可越过锁，供「导入备份」自救）。
   function writeData(data, opts) {
     const force = !!(opts && opts.force);
-    if (_dataStatus === 'corrupt' && !force) {
-      console.error('[data] 已锁定写入：数据文件损坏且无可用 .bak，拒绝覆盖以保护用户数据');
+    if (isDataLocked() && !force) {
+      console.error('[data] 存档或草稿无法读取，拒绝覆盖以保护用户数据');
       return false;
     }
     return recordWrite(DataIO.atomicWrite(dataPath(), data), data);

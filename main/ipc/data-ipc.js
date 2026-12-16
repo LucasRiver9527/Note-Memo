@@ -12,13 +12,14 @@ function registerDataIpc({ ipc, store, windows, fullBackup, shortcuts, reminders
   const { detachedWindows, supersededDetached, reconcileDetachedAfterReplace } = windows;
   // 返回 { data, status, corruptPath }：
   //   data  —— 数据对象；首次运行或损坏不可读时为 null
-  //   status—— 'ok' | 'first-run' | 'recovered' | 'corrupt'
+  //   status—— 'ok' | 'first-run' | 'recovered' | 'corrupt' | 'draft-pending'
   // 渲染层据此区分「首次运行」与「损坏」，损坏时进入只读并引导导入备份。
   guardedHandle('data:load', () => queueDataWrite(() => {
     const data = readData();
     const health = dataHealth();
-    return { data: data || null, status: health.status, corruptPath: health.corruptPath,
-      recovery: recoveryCandidate(data) };
+    const recovery = recoveryCandidate(data);
+    return { data: data || null, status: store.isRecoveryBlocked() ? 'draft-pending' : health.status,
+      corruptPath: health.corruptPath, recovery };
   }));
 
   guardedOn('reminder:ready', () => reminders.ready(), { role: 'main' });
@@ -126,6 +127,7 @@ function registerDataIpc({ ipc, store, windows, fullBackup, shortcuts, reminders
       if (replace) reopened = reconcileDetachedAfterReplace(data);
     });
     await reopened;
+    if (replace && store.isRecoveryBlocked()) throw new Error('存档已写入，但旧草稿仍被占用，请保留原文件并重试');
     return true;
   });
 }

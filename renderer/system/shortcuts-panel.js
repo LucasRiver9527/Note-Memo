@@ -13,6 +13,14 @@
   'use strict';
 
 /* ============ 快捷键设置 ============ */
+function syncCaptureShortcut() {
+  const shortcut = Shortcuts.getShortcut(state.settings, 'createNote');
+  const key = shortcut ? Shortcuts.toDisplay(shortcut) : '';
+  const inWorkspace = state.settings.globalCreateMode === 'workspace';
+  $('#btnEmptyQuick kbd').textContent = inWorkspace ? '' : key;
+  $('#btnAdd').title = t('board_new_note') + (inWorkspace && key ? ' (' + key + ')' : '');
+}
+
 // 渲染「快捷键」设置面板：列出所有快捷键（全局 + 编辑器），点击可重新按键，底部有恢复默认。
 function renderShortcutPanel() {
   const list = $('#shortcutList');
@@ -25,6 +33,7 @@ function renderShortcutPanel() {
     mode.value = state.settings.globalCreateMode === 'workspace' ? 'workspace' : 'quick';
     mode.onchange = () => {
       state.settings.globalCreateMode = mode.value;
+      syncCaptureShortcut();
       saveNow();
     };
   }
@@ -109,9 +118,10 @@ function saveShortcuts(overrides) {
       toast(t('shortcut_failed').replace('{n}', t('shortcut_unknown_error')));
     }
     save();
+    syncCaptureShortcut();
     renderShortcutPanel();
   });
 }
 
-  return { renderShortcutPanel, beginRecordShortcut, stopRecordShortcut, finishRecordShortcut, saveShortcuts };
+  return { syncCaptureShortcut, renderShortcutPanel, beginRecordShortcut, stopRecordShortcut, finishRecordShortcut, saveShortcuts };
 }));

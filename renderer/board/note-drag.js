@@ -28,14 +28,14 @@ function raiseDraggedNotes(draggedEls) {
   };
   // 未被拖动卡片中的最高有效 z（不假设未设置即 0，取实际 computed）。
   let maxOther = 0;
-  $$('.note', board).forEach((x) => {
+  const orderIndex = new Map();
+  $$('.note', board).forEach((x, i) => {
+    orderIndex.set(x, i);
     if (draggedSet.has(x)) return;
     const v = effectiveZ(x);
     if (v > maxOther) maxOther = v;
   });
   // 被拖动集合排序：有效 z 升序，tie-break 用 DOM 顺序；据此分配连续抬升 z，保持相对层序。
-  const orderIndex = new Map();
-  $$('.note', board).forEach((x, i) => orderIndex.set(x, i));
   const orderedDragged = draggedEls.slice().sort((a, b) => {
     const za = effectiveZ(a);
     const zb = effectiveZ(b);
@@ -176,9 +176,7 @@ function startDrag(el, n, e) {
   // UX：拖动期间把被拖动的卡片暂时抬到所有「未被拖动」的板内卡片之上。
   // 仅改 inline z-index（不改 n.z/zCounter，不持久化），并记录原值以便原样恢复。
   // 批量时所有可见选中卡片一起抬升，保持它们原有的相对层级顺序（含 DOM 顺序 tie-break）。
-  const draggedEls = batch
-    ? $$('.note').filter((x) => selectedNotes.has(x.dataset.id))
-    : [el];
+  const draggedEls = batch ? Array.from(batchStart.keys(), id => boardEls.get(id)).filter(Boolean) : [el];
   if (!draggedEls.includes(el)) draggedEls.unshift(el);
   const raised = raiseDraggedNotes(draggedEls);
   const guides = makeAlignmentGuides(board, draggedEls, rect, z);
@@ -190,6 +188,7 @@ function startDrag(el, n, e) {
 
   let rafId = null;
   let lastEv = null;
+  let dx = 0, dy = 0;
   const applyMove = () => {
     rafId = null;
     if (!lastEv) return;
@@ -200,117 +199,128 @@ function startDrag(el, n, e) {
     const np = effPos(n);
     const rawX = Math.max(minDx, nx - np.x);
     const rawY = Math.max(minDy, ny - np.y);
-    const [dx, dy] = guides.apply(rawX, rawY, ev.altKey || (!rawX && !rawY), minDx, minDy);
-    el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
-    if (batch) {
-      $$('.note').forEach((other) => {
-        if (other === el) return;
-        const id = other.dataset.id;
-        if (!batchStart.has(id)) return;
-        other.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
-      });
-    }
+    [dx, dy] = guides.apply(rawX, rawY, ev.altKey || (!rawX && !rawY), minDx, minDy);
+    const transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    for (const card of draggedEls) card.style.transform = transform;
     scheduleCanvasLinks();
   };
   const onMove = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
     lastEv = ev;
     if (rafId == null) rafId = requestAnimationFrame(applyMove);
   };
-  const onUp = () => {
+  const onUp = (event) => {
+    if ('pointerId' in event && event.pointerId !== e.pointerId) return;
+    if (event.type === 'keydown') {
+      if (event.key !== 'Escape' || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+    }
     if (rafId != null) { cancelAnimationFrame(rafId); rafId = null; }
-    if (lastEv) applyMove();
-    const m = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px/.exec(el.style.transform || '');
-    let dx = 0, dy = 0;
-    if (m) {
-      dx = Math.round(parseFloat(m[1]));
-      dy = Math.round(parseFloat(m[2]));
-      const np = effPos(n);
-      setEffPos(n, Math.max(0, Math.round(np.x + dx)), Math.max(0, Math.round(np.y + dy)));
-    }
+    const commit = event.type === 'pointerup' && el.isConnected && !dataReadonly && state.notes.includes(n);
+    if (commit && lastEv) applyMove();
+    dx = Math.round(dx);
+    dy = Math.round(dy);
     // 无位移（纯点击）：丢弃暂存快照，不留无用历史项
-    if (!dx && !dy) cancelUndo(); else commitUndo();
-    // 批量：更新其余选中便签坐标
-    if (batch && (dx || dy)) {
-      state.notes.forEach((nn) => {
-        if (!batchStart.has(nn.id)) return;
-        const p0 = batchStart.get(nn.id);
-        setEffPos(nn, Math.max(0, Math.round(p0.x + dx)), Math.max(0, Math.round(p0.y + dy)));
-      });
-      save();
-    }
-    el.style.transform = '';
-    const fp = effPos(n);
-    el.style.left = fp.x + 'px';
-    el.style.top = fp.y + 'px';
-    el.__snap = noteFingerprint(n);
-    $$('.note.dragging').forEach((x) => { x.style.transform = ''; x.classList.remove('dragging'); });
-    if (batch) {
-      $$('.note').forEach((other) => {
-        const id = other.dataset.id;
-        const nn = state.notes.find((x) => x.id === id);
-        if (nn && selectedNotes.has(id)) {
-          const p = effPos(nn);
-          // 必须清掉拖拽期间的 translate3d，否则新 left/top + 残留 transform 会造成「双重偏移/弹开」
-          other.style.transform = '';
-          other.style.left = p.x + 'px';
-          other.style.top = p.y + 'px';
-          other.__snap = noteFingerprint(nn);
-        }
-      });
+    const moved = commit && (dx !== 0 || dy !== 0);
+    for (const card of draggedEls) card.style.transform = '';
+    if (!moved) cancelUndo();
+    else {
+      // 一组位置只保存一次。用按下时的选区，避免逐卡扫描整个工作区。
+      for (const note of batch ? state.notes : [n]) {
+        const start = batch ? batchStart.get(note.id) : npos;
+        if (!start) continue;
+        setEffPos(note, Math.max(0, Math.round(start.x + dx)), Math.max(0, Math.round(start.y + dy)));
+        const card = boardEls.get(note.id);
+        if (!card) continue;
+        const pos = effPos(note);
+        card.style.left = pos.x + 'px';
+        card.style.top = pos.y + 'px';
+        card.__snap = noteFingerprint(note);
+      }
+      commitUndo();
     }
     guides.remove();
     canvas.removeEventListener('scroll', updateRect);
     document.removeEventListener('pointermove', onMove);
-    document.removeEventListener('pointerup', onUp);
-    document.removeEventListener('pointercancel', onUp);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'keydown']) document.removeEventListener(type, onUp, true);
+    window.removeEventListener('blur', onUp);
+    if (handle?.hasPointerCapture(e.pointerId)) handle.releasePointerCapture(e.pointerId);
     el.classList.remove('dragging');
     document.body.classList.remove('note-dragging');
     isBatchDragging = false;
     // 恢复被临时抬升卡片的原始 inline z-index（原样、按原值恢复），并清掉拖拽标记类
     restoreRaisedNotes(raised);
-    n.updatedAt = Date.now();
-    save();
-    if (batch) renderAll();
-    else syncBoardSize();
+    if (moved) {
+      n.updatedAt = Date.now();
+      refreshFoot(el, n);
+      save();
+      syncBoardSize();
+    }
     scheduleCanvasLinks();
   };
+  const handle = e.currentTarget;
   document.addEventListener('pointermove', onMove);
-  document.addEventListener('pointerup', onUp);
-  document.addEventListener('pointercancel', onUp);
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'keydown']) document.addEventListener(type, onUp, true);
+  window.addEventListener('blur', onUp);
 }
 
 function startResize(el, n, e) {
-  // 延迟提交：按下时只暂存前置快照；松开时若尺寸真的变化才入栈
-  beginUndo();
+  // Preview only in the DOM. A save from another editor must not persist an unfinished resize.
+  const handle = e.currentTarget;
+  const hint = document.createElement('div');
+  hint.className = 'resize-readout';
+  hint.setAttribute('aria-hidden', 'true');
   const startX = e.clientX;
   const startY = e.clientY;
   const z = (typeof boardZoom === 'function') ? boardZoom() : 1;
   const origW = n.w || LAYOUT.defaultW;
   const origH = n.h || LAYOUT.defaultH;
-  // 注意：onMove 起点就用 orig 赋值，故需单独记录是否发生过有效 move
-  let changed = false;
+  let w = origW, h = origH;
   const onMove = (ev) => {
-    const w = Math.max(LAYOUT.defaultW, origW + (ev.clientX - startX) / z);
-    const h = Math.max(140, origH + (ev.clientY - startY) / z);
-    if (w !== n.w || h !== n.h) changed = true;
-    n.w = w;
-    n.h = h;
-    el.style.width = n.w + 'px';
-    el.style.height = n.h + 'px';
+    if (ev.pointerId !== e.pointerId) return;
+    w = Math.max(Math.min(origW, LAYOUT.defaultW), origW + (ev.clientX - startX) / z);
+    h = Math.max(Math.min(origH, 140), origH + (ev.clientY - startY) / z);
+    if (!hint.isConnected) document.body.append(hint);
+    hint.textContent = Math.round(w) + ' × ' + Math.round(h);
+    hint.style.left = Math.max(8, Math.min(innerWidth - 126, ev.clientX + 14)) + 'px';
+    hint.style.top = Math.max(8, Math.min(innerHeight - 44, ev.clientY - 40)) + 'px';
+    el.style.width = w + 'px';
+    el.style.height = h + 'px';
     scheduleCanvasLinks();
   };
-  const onUp = () => {
-    document.removeEventListener('mousemove', onMove);
-    document.removeEventListener('mouseup', onUp);
-    if (!changed) { cancelUndo(); return; }   // 尺寸未变：不留无用历史项
-    commitUndo();
+  const finish = event => {
+    if (event.pointerId != null && event.pointerId !== e.pointerId) return;
+    if (event.type === 'keydown') {
+      if (event.key !== 'Escape' || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    handle.removeEventListener('pointermove', onMove);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) document.removeEventListener(type, finish, true);
+    document.removeEventListener('keydown', finish, true);
+    window.removeEventListener('blur', finish);
+    if (handle.hasPointerCapture(e.pointerId)) handle.releasePointerCapture(e.pointerId);
+    hint.remove();
+    if (event.type !== 'pointerup' || !el.isConnected || dataReadonly || !state.notes.includes(n)) {
+      el.style.width = origW + 'px';
+      el.style.height = origH + 'px';
+      scheduleCanvasLinks();
+      return;
+    }
+    if (w === origW && h === origH) return;
+    pushUndo();
+    n.w = w;
+    n.h = h;
     n.updatedAt = Date.now();
     el.__snap = noteFingerprint(n);
     save();
     syncBoardSize();
   };
-  document.addEventListener('mousemove', onMove);
-  document.addEventListener('mouseup', onUp);
+  handle.addEventListener('pointermove', onMove);
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) document.addEventListener(type, finish, true);
+  document.addEventListener('keydown', finish, true);
+  window.addEventListener('blur', finish);
 }
 
   return { startDrag, startResize };

@@ -63,6 +63,13 @@ function noteSearchUnits(n) {
   const html = renderRichCached(n);
   const cached = __noteSearchUnitCache.get(n);
   if (cached && cached.html === html) return cached.units;
+  // No tags, entities or parser-normalized characters: the rendered text is already available.
+  if (!/[<&\r\0]/.test(html)) {
+    const text = html.trim();
+    const units = text ? [text] : [];
+    __noteSearchUnitCache.set(n, { html, units });
+    return units;
+  }
   // Parse inertly in a <template> (no live DOM insertion, no remote image/file loads).
   const tpl = document.createElement('template');
   tpl.innerHTML = '<div class="note-content">' + html + '</div>';
@@ -117,6 +124,11 @@ function locateCardSearch(el, n) {
   const result = cardSearchTarget(el, n); // Recompute after edits: never use stale offsets.
   if (!result) return;
   const { hit, target, map, viewOnly } = result;
+  if (el.closest('#board')) {
+    rememberBoardOrigin(n, true);
+    syncLinkReturn('board');
+    highlightLinkedCard(n.id);
+  }
   target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (!hit || hit.field === 'group' || viewOnly) {
     if (!target.hasAttribute('tabindex')) target.tabIndex = -1;

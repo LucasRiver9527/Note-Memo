@@ -4,6 +4,19 @@
   border: 0; border-radius: 999px; padding: 2px 6px; flex: none; cursor: pointer;
 }
 .link-count .ui-icon { width: 12px; height: 12px; }
+#board:focus { outline: none; }
+#canvas:not(.canvas-drawing) #canvasLinks.interactive g[data-from] { cursor: pointer; }
+#canvas:not(.canvas-drawing) #canvasLinks.interactive g[data-from] :is(rect,text) { pointer-events: all; }
+#canvasLinks.interactive g path.link-hit { stroke: transparent; stroke-width: 14; }
+#canvas:not(.canvas-drawing) #canvasLinks.interactive .link-hit { pointer-events: stroke; }
+#canvasLinks.interactive g:is(:hover,.link-selected) { opacity: 1; }
+#canvasLinks.interactive g:is(:hover,.link-selected) .note-link-line { stroke-width: 2.6; }
+#canvasLinks.interactive g.link-selected .note-link-line {
+  stroke-width: 3; filter: drop-shadow(0 1px 3px var(--accent-soft));
+}
+#canvasLinks.interactive g:is(:hover,.link-selected) rect { stroke: var(--accent); }
+#linkActions:not(:popover-open) { display: none; }
+#linkActions { position: fixed; inset: auto; margin: 0; width: min(176px, calc(100vw - 16px)); }
 .link-count:hover, #btnLinkBack:hover { background: rgba(127,127,127,.26); }
 #btnLinkBack { font-size: 12px; padding: 4px 9px; }
 @container board-note (max-width: 285px) {
@@ -29,3 +42,7 @@
 #linkNavigator small { color: var(--fg-dim); font-size: 12px; }
 #linkNavigator button:last-child { color: var(--fg-dim); border-top: 1px solid var(--border); margin-top: 4px; }
 #board .note.link-destination { outline: 2px solid var(--accent); outline-offset: 3px; z-index: 2147483646 !important; }
+@media (prefers-reduced-motion: no-preference) {
+  #board .note.link-destination { animation: locate-card 420ms ease-out; }
+  @keyframes locate-card { from { outline-offset: 10px; } to { outline-offset: 3px; } }
+}

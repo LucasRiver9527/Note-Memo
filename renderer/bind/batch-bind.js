@@ -29,6 +29,7 @@ function bindBatch() {
 
   $('#btnBatchToggle').onclick = () => toggleMultiSelect();
   $('#btnEmptyCreate').onclick = () => $('#btnAdd').click();
+  $('#btnEmptyQuick').onclick = () => window.api.openQuickCapture();
   const moreWrap = $('#toolbarMoreWrap');
   const moreMenu = $('#toolbarMoreMenu');
   const moreButton = $('#btnToolbarMore');

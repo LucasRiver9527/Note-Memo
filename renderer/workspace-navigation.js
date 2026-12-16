@@ -71,13 +71,14 @@ function setViewMode(mode) {
   renderAll();
 }
 
-// 单次关联浏览沿用第一次跳转的来源。主动改筛选、换视图或换工作区会结束浏览。
+// 连续查找和关联跳转共用首次定位前的视口。主动改筛选或换视图会结束浏览。
 let linkOrigin = null;
 function syncLinkReturn(mode) {
   const back = linkNavigator?.back;
   if (!back) return false;
   if (linkOrigin && (mode !== 'board' || filter.group !== linkOrigin.destination ||
-      filter.query || filter.archive !== linkOrigin.archive || !state.notes.includes(linkOrigin.note))) linkOrigin = null;
+      filter.query !== linkOrigin.query || filter.archive !== linkOrigin.archive ||
+      !state.notes.includes(linkOrigin.note))) linkOrigin = null;
   back.classList.toggle('hidden', !linkOrigin);
   back.textContent = '← ' + t('link_back');
   back.onclick = returnFromLink;
@@ -94,12 +95,42 @@ function applyLinkFilter(scope) {
   renderAll();
 }
 
+let highlightTimer;
 function highlightLinkedCard(id) {
   const card = boardEls.get(id);
   if (!card) return;
   $('#board .link-destination')?.classList.remove('link-destination');
   card.classList.add('link-destination');
-  setTimeout(() => card.classList.remove('link-destination'), 1700);
+  clearTimeout(highlightTimer);
+  highlightTimer = setTimeout(() => card.classList.remove('link-destination'), 1700);
+}
+
+function rememberBoardOrigin(note, fromSearch) {
+  const canvas = $('#canvas');
+  linkOrigin ||= {
+    note, fromSearch, scope: { ...filter }, left: canvas.scrollLeft, top: canvas.scrollTop,
+    zoom: boardZoom(), destination: filter.group, archive: filter.archive, query: filter.query
+  };
+}
+
+function locateSearchResult(direction) {
+  if (!filter.query.trim() || docPickerReturn || multiSelect || state.settings.viewMode !== 'board' ||
+      $('#canvas').classList.contains('canvas-drawing') || $('#board').classList.contains('canvas-linking')) return false;
+  const results = getSortedNotes(visibleNotes());
+  if (!results.length) return false;
+  const previous = results.findIndex(note => note.id === linkOrigin?.matchId);
+  const index = previous < 0 ? (direction > 0 ? 0 : results.length - 1) :
+    (previous + direction + results.length) % results.length;
+  const note = results[index];
+  const card = boardEls.get(note.id);
+  if (!card) return false;
+  rememberBoardOrigin(note, true);
+  linkOrigin.matchId = note.id;
+  syncLinkReturn('board');
+  $('#searchInput').focus({ preventScroll: true });
+  card.scrollIntoView({ block: 'center', inline: 'center' });
+  highlightLinkedCard(note.id);
+  return true;
 }
 
 function navigateToLinkedNote(id, anchor) {
@@ -110,11 +141,8 @@ function navigateToLinkedNote(id, anchor) {
     if (!note.gadget) return openNoteDetail(id, anchor);
     toggleGroupCollapse(note.groupId);
   }
-  const canvas = $('#canvas');
-  linkOrigin ||= {
-    note: state.notes.find(n => n.id === anchor.closest('.note').dataset.id),
-    scope: { ...filter }, left: canvas.scrollLeft, top: canvas.scrollTop, zoom: boardZoom()
-  };
+  rememberBoardOrigin(state.notes.find(n => n.id === anchor.closest('.note').dataset.id), false);
+  linkOrigin.query = '';
   linkOrigin.destination = boardEls.has(id) || filter.group === 'all' ? filter.group : note.groupId || 'ungrouped';
   linkOrigin.archive = !!note.archived;
   applyLinkFilter({ group: linkOrigin.destination, archive: linkOrigin.archive, query: '' });
@@ -130,6 +158,11 @@ function returnFromLink() {
   state.settings.boardZoom = origin.zoom;
   applyLinkFilter(origin.scope);
   $('#canvas').scrollTo(origin.left, origin.top);
+  if (origin.fromSearch) {
+    $('#board .link-destination')?.classList.remove('link-destination');
+    $('#searchInput').focus({ preventScroll: true });
+    return;
+  }
   highlightLinkedCard(origin.note.id);
   boardEls.get(origin.note.id)?.querySelector('.link-count')?.focus({ preventScroll: true });
 }

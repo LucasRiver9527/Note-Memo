@@ -283,9 +283,11 @@ function wireNoteEvents(el, n) {
   });
 
   const handle = $('.resize-handle', el);
-  handle.addEventListener('mousedown', (e) => {
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !e.isPrimary || dataReadonly) return;
     e.preventDefault();
     e.stopPropagation();
+    handle.setPointerCapture(e.pointerId);
     startResize(el, n, e);
   });
 

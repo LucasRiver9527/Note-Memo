@@ -367,9 +367,6 @@ async function init() {
       applyNoteStyle();
       wrap.__refreshGadget();
     });
-    if (note.gadget.kind === 'timer') setInterval(() => {
-      if (wrap.hasAttribute('data-running')) wrap.__refreshGadget();
-    }, 250);
     return;
   }
   title.value = note.title || '';

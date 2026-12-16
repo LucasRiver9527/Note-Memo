@@ -7,6 +7,8 @@
   let hoverId = null;
   let cursor = null;
   let frame = 0;
+  let actions;
+  let leaveTimer;
 
   const boardIsAvailable = () =>
     state.settings.viewMode === 'board' && !docPickerReturn &&
@@ -24,6 +26,7 @@
   }
 
   function syncCanvasLinks() {
+    actions?.sync();
     if (active && (!canLinkCanvasNotes() || (sourceId && !boardEls.has(sourceId)))) {
       stopLinking();
       return;
@@ -46,6 +49,8 @@
 
   function startCanvasLink(startId = null) {
     if (!canLinkCanvasNotes() || (startId && !boardEls.has(startId))) return;
+    clearTimeout(leaveTimer);
+    leaveTimer = null;
     stopCanvasInk();
     active = true;
     sourceId = startId;
@@ -104,11 +109,12 @@
     board.querySelector('#canvasLinks')?.remove();
     if (!boardIsAvailable()) return;
     const focusedId = document.activeElement?.closest('#board .note')?.dataset.id;
-    const currentId = hoverId || focusedId;
+    const currentId = actions?.source() || hoverId || focusedId;
     const always = state.settings.showCanvasLinks !== false;
     if (!active && !always && !currentId) return;
     const layer = document.createElementNS(svgNS, 'svg');
     layer.id = 'canvasLinks';
+    if (!active && canLinkCanvasNotes()) layer.classList.add('interactive');
     layer.setAttribute('aria-hidden', 'true');
     const origin = board.getBoundingClientRect();
     const zoom = boardZoom();
@@ -165,11 +171,17 @@
       if (!point) {
         group.dataset.from = from;
         group.dataset.to = to;
+        if (actions?.marked(from, to)) group.classList.add('link-selected');
       }
       layer.append(group);
       path.setAttribute('d', bypass?.d || ['M', start.x, start.y, 'C', c1.x, c1.y, c2.x, c2.y, end.x, end.y].join(' '));
       path.classList.add(point ? 'link-preview' : 'note-link-line');
       group.append(path);
+      if (!point && layer.classList.contains('interactive')) {
+        const hit = path.cloneNode(false);
+        hit.setAttribute('class', 'link-hit');
+        group.append(hit);
+      }
       if (b && length * zoom >= 9) {
         const tip = bypass?.end || end;
         const tangentX = bypass?.tangent.x ?? (end.x - c2.x);
@@ -236,6 +248,7 @@
   function bindCanvasLinks() {
     const board = $('#board');
     const canvas = $('#canvas');
+    actions = bindLinkActions(board, canvas, () => !active && canLinkCanvasNotes(), scheduleCanvasLinks);
     $('#btnCanvasLinkExit').onclick = stopLinking;
     $('#btnCanvasLink').onclick = () => { if (active) stopLinking(); else startCanvasLink(); };
     const noteId = event => event.target.closest?.('#board .note')?.dataset.id || null;
@@ -255,6 +268,21 @@
     }, true);
     board.addEventListener('pointermove', event => {
       const id = noteId(event);
+      // Allow crossing the empty gap between a card and its line in hover-only mode.
+      if (!active && state.settings.showCanvasLinks === false && hoverId) {
+        if (id || event.target.closest?.('#canvasLinks g')) {
+          clearTimeout(leaveTimer);
+          leaveTimer = null;
+          if (!id) return;
+        } else {
+          leaveTimer ||= setTimeout(() => {
+            leaveTimer = null;
+            hoverId = null;
+            scheduleCanvasLinks();
+          }, 350);
+          return;
+        }
+      }
       if (!active && (id === hoverId || document.body.classList.contains('note-dragging'))) return;
       hoverId = id;
       cursor = { x: event.clientX, y: event.clientY };
@@ -262,6 +290,8 @@
       else emphasize($('#canvasLinks'), hoverId || document.activeElement?.closest('#board .note')?.dataset.id);
     });
     board.addEventListener('pointerleave', () => {
+      clearTimeout(leaveTimer);
+      leaveTimer = null;
       hoverId = null;
       cursor = null;
       if (active || state.settings.showCanvasLinks === false) scheduleCanvasLinks();
@@ -276,8 +306,11 @@
       event.preventDefault();
       event.stopImmediatePropagation();
     }, true);
-    board.addEventListener('focusin', scheduleCanvasLinks);
-    board.addEventListener('focusout', scheduleCanvasLinks);
+    for (const name of ['focusin', 'focusout']) {
+      board.addEventListener(name, event => {
+        if (event.target !== board) scheduleCanvasLinks();
+      });
+    }
     document.addEventListener('keydown', event => {
       if (!active || !boardIsAvailable()) return;
       const id = noteId(event);

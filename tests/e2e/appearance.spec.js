@@ -5,11 +5,14 @@ test('窗口置顶按钮：点击激活高亮、再次点击还原', async () =>
   const ctx = await openApp();
   try {
     const pin = ctx.win.locator('#btnPin');
+    await expect(pin.locator('use')).toHaveAttribute('href','#ui-window-top');
     await expect(pin).not.toHaveClass(/\bactive\b/);
     await pin.click({ force: true });
     await expect(pin).toHaveClass(/\bactive\b/);
+    await expect(pin).toHaveAttribute('aria-pressed','true');
     await pin.click({ force: true });
     await expect(pin).not.toHaveClass(/\bactive\b/);
+    await expect(pin).toHaveAttribute('aria-pressed','false');
   } finally { await closeApp(ctx); }
 });
 

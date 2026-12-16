@@ -73,6 +73,7 @@ declare function renderAll(): void
 declare function showAlarmModal(note: Note): void
 declare function mergeDetachedEdits(note: Note, edit: Note): Note
 declare function renderDesktopNotes(): void
+declare function rememberUnpinned(id: string): void
 declare function renderTrashPanel(): void
 declare function showRemovalToast(notes: Note[]): void
 declare function playReminderSound(sound: AlarmSound): void

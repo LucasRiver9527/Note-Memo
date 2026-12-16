@@ -98,7 +98,10 @@ function registerIpc() {
   window.api.onAlwaysOnTop((flag) => {
     state.settings.alwaysOnTop = flag;
     const pinBtn = $('#btnPin');
-    if (pinBtn) pinBtn.classList.toggle('active', !!flag);
+    if (pinBtn) {
+      pinBtn.classList.toggle('active', !!flag);
+      pinBtn.setAttribute('aria-pressed', String(!!flag));
+    }
   });
 
   window.api.onMaximized((flag) => {
@@ -185,6 +188,7 @@ function registerIpc() {
   window.api.onNoteUnpinned((id) => {
     const n = state.notes.find((x) => x.id === id);
     if (n) {
+      if (n.desktopPin && !n.archived) rememberUnpinned(id);
       n.desktopPin = false;
       save();
       renderAll();

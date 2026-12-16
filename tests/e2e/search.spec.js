@@ -886,14 +886,20 @@ test('V128-01E2 rendered-text matcher caches by rendered HTML and invalidates on
     // Empty query => true with ZERO parsing.
     expect(await win.evaluate(() => { window.__tpl = 0; window.__n = window.__mk({ content: 'target' }); return noteSearchContentMatches(window.__n, '   '); })).toBe(true);
     expect(await win.evaluate(() => window.__tpl)).toBe(0);
-    // First real query parses once.
+    // Literal text bypasses the HTML parser, including on the first query.
     expect(await win.evaluate(() => { window.__tpl = 0; return noteSearchContentMatches(window.__n, 'target'); })).toBe(true);
+    expect(await win.evaluate(() => window.__tpl)).toBe(0);
+    // Escaped text still needs decoding, and is cached after a single parse.
+    expect(await win.evaluate(() => {
+      window.__n.content = 'target <lake> & sky';
+      return noteSearchContentMatches(window.__n, '<lake> & sky');
+    })).toBe(true);
     expect(await win.evaluate(() => window.__tpl)).toBe(1);
     // Repeated same rendered HTML => zero additional parses.
     expect(await win.evaluate(() => { window.__tpl = 0; return noteSearchContentMatches(window.__n, 'target'); })).toBe(true);
     expect(await win.evaluate(() => window.__tpl)).toBe(0);
     // Content mutation invalidates and re-parses.
-    expect(await win.evaluate(() => { window.__n.content = 'changed'; window.__tpl = 0; return noteSearchContentMatches(window.__n, 'target'); })).toBe(false);
+    expect(await win.evaluate(() => { window.__n.content = '**changed**'; window.__tpl = 0; return noteSearchContentMatches(window.__n, 'target'); })).toBe(false);
     expect(await win.evaluate(() => window.__tpl)).toBe(1);
     // Table cell mutation.
     expect(await win.evaluate(() => { window.__n.content = '[[table:t]]'; window.__n.tables = [{ id: 't', rows: 1, cols: 1, cells: [['cellhit']], merges: [], diagonals: [] }]; window.__tpl = 0; return noteSearchContentMatches(window.__n, 'cellhit'); })).toBe(true);
@@ -948,7 +954,7 @@ test('V128-01E2 rendered-text matcher caches by rendered HTML and invalidates on
         return { cold, warm, coldParses, warmParses, matched: notes.filter((nt) => noteSearchContentMatches(nt, 'target')).length, size: n };
       }, size);
       expect(res.matched).toBe(size);
-      expect(res.coldParses).toBe(size);
+      expect(res.coldParses).toBe(0);
       expect(res.warmParses).toBe(0);
       console.log('V128-01E2 perf size=' + size + ' cold=' + res.cold.toFixed(2) + 'ms warm=' + res.warm.toFixed(2) + 'ms');
     }

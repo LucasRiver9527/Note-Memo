@@ -74,6 +74,7 @@ const renderSceneBar = (() => {
     selector.setAttribute('aria-label',t('scene_select'));
     selector.replaceChildren(new Option(t('scene_all'),''),...layout.scenes.map(s=>new Option(s.name,s.id)));
     selector.value=layout.active;
+    selector.title=active?.name || t('scene_all');
     selector.onchange=()=>request({type:'select',id:selector.value});
     const add=$('#sceneNew'), change=$('#sceneEdit');
     add.setAttribute('aria-label',add.title=t('scene_new'));

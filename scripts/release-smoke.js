@@ -90,6 +90,7 @@ function readNoteTitles(dir) {
 
 /** 恢复草稿是否已清空（文件不存在，或 main 为空且无便签草稿）。 */
 function recoveryCleared(dir) {
+  if (fs.existsSync(path.join(dir, 'notes-recovery-edit.json'))) return false;
   const file = path.join(dir, 'notes-recovery.json');
   if (!fs.existsSync(file)) return true;
   try {

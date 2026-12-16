@@ -6,6 +6,7 @@ function createQuickCapture({ getMainContents }) {
   const page = path.join(__dirname, 'renderer', 'quick-capture.html');
   let win = null;
   let draftId = null;
+  let retryPinId = null;
   let saving = false;
 
   const pending = new Map();
@@ -74,6 +75,7 @@ function createQuickCapture({ getMainContents }) {
     window.once('closed', () => {
       win = null;
       draftId = null;
+      retryPinId = null;
     });
     window.once('ready-to-show', () => window.show());
     window.loadFile(page).catch((error) => {
@@ -93,16 +95,28 @@ function createQuickCapture({ getMainContents }) {
     }, { role: 'quick' });
     guardedHandle('quick:config', () => callWorkspace('config'), { role: 'quick' });
     guardedHandle('quick:save', async (event, input) => {
-      if (saving || !input || typeof input.title !== 'string' || typeof input.content !== 'string') return 'failed';
-      const title = input.title.slice(0, 160).trim();
-      const content = input.content.slice(0, 50000);
-      if (!title && !content.trim()) return 'empty';
-      const groupId = typeof input.groupId === 'string' ? input.groupId : null;
+      if (saving || !input) return 'failed';
+      let payload;
+      if (input.retryPin === true) {
+        // The capture window cannot choose an arbitrary note or replay its old text.
+        if (!retryPinId) return 'missing';
+        payload = { id: retryPinId, retryPin: true };
+      } else {
+        if (typeof input.title !== 'string' || typeof input.content !== 'string') return 'failed';
+        const title = input.title.slice(0, 160).trim();
+        const content = input.content.slice(0, 50000);
+        if (!title && !content.trim()) return 'empty';
+        const groupId = typeof input.groupId === 'string' ? input.groupId : null;
+        const color = typeof input.color === 'string' && /^#[0-9a-f]{6}$/i.test(input.color) ? input.color : null;
+        retryPinId = null;
+        draftId ||= 'quick-' + randomUUID();
+        payload = { id: draftId, title, content, groupId, color, pin: input.pin === true };
+      }
       saving = true;
-      draftId ||= 'quick-' + randomUUID();
       try {
-        const result = await callWorkspace('save', { id: draftId, title, content, groupId, pin: input.pin === true });
+        const result = await callWorkspace('save', payload);
         if (result === 'saved' || result === 'unpinned') {
+          retryPinId = result === 'unpinned' ? payload.id : null;
           draftId = null;
           if (result === 'saved') win?.hide();
         }

@@ -80,6 +80,12 @@ function bindRecentNotes(search) {
 function bindBoard() {
   const search = $('#searchInput');
   bindRecentNotes(search);
+  $('#searchLocate').onclick = () => locateSearchResult(1);
+  search.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 ||
+        event.ctrlKey || event.metaKey || event.altKey || !search.value.trim()) return;
+    if (locateSearchResult(event.shiftKey ? -1 : 1)) event.preventDefault();
+  });
   search.addEventListener('input', () => {
     filter.query = search.value;
     if (docPickerReturn) {

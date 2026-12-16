@@ -17,6 +17,58 @@
     return (state.notes || []).filter((n) => n && n.desktopPin);
   }
 
+  // Only keep local IDs. Titles are always read from the current workspace.
+  const recentKey = 'note-memo.recent-unpinned.v1';
+  const limit = 5;
+  let recent = [];
+  try {
+    const ids = JSON.parse(localStorage.getItem(recentKey) || '[]');
+    if (Array.isArray(ids)) recent = [...new Set(ids.filter(id => typeof id === 'string'))].slice(0, limit);
+  } catch { /* Optional local history. */ }
+
+  function setRecent(ids) {
+    recent = ids;
+    try {
+      if (ids.length) localStorage.setItem(recentKey, JSON.stringify(ids));
+      else localStorage.removeItem(recentKey);
+    } catch { /* Keep this session usable even without storage. */ }
+  }
+
+  function rememberUnpinned(id) {
+    setRecent([id, ...recent.filter(old => old !== id)].slice(0, limit));
+  }
+
+  function clearRecentDesktopNotes() {
+    setRecent([]);
+    $('#recentUnpinned').open = false;
+  }
+
+  function renderRecent() {
+    const box = $('#recentUnpinned');
+    const list = $('#recentUnpinnedList');
+    const visible = recent.map(id => state.notes.find(n => n.id === id))
+      .filter(n => n && !n.desktopPin && !n.archived);
+    if (!dataReadonly && visible.length !== recent.length) setRecent(visible.map(n => n.id));
+    box.classList.toggle('hidden', !visible.length || dataReadonly);
+    if (!visible.length) box.open = false;
+    list.replaceChildren(...visible.map(note => {
+      const row = noteRow(note, 'dn-repin', t('desktop_repin'), 'pin');
+      row.onclick = async () => {
+        if (dataReadonly || !state.notes.includes(note) || note.desktopPin || note.archived) return;
+        row.disabled = true;
+        try {
+          if (await pinNoteToDesktop(note)) {
+            const target = Array.from($('#desktopNotesList').children).find(el => el.dataset.id === note.id);
+            target?.focus({ preventScroll: true });
+          }
+        } finally {
+          row.disabled = false;
+        }
+      };
+      return row;
+    }));
+  }
+
   function noteRow(note, className, action, icon) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -85,25 +137,45 @@
     syncVisibility(temporarilyHidden, notes.length);
     const activeScene = renderSceneBar(notes);
     const count = $('#desktopNotesCount');
-    if (count) count.textContent = String(notes.length);
+    const members = activeScene && new Set(activeScene.ids);
+    const inside = members ? notes.filter(n => members.has(n.id)) : notes;
+    const outside = members ? notes.filter(n => !members.has(n.id)) : [];
+    const name = $('#desktopSceneName');
+    name.textContent = name.title = activeScene?.name || '';
+    name.classList.toggle('hidden', !activeScene);
+    count.textContent = activeScene ? inside.length + '/' + notes.length : String(notes.length);
+    count.title = t('desktop_scene_count').replace('{n}', inside.length).replace('{total}', notes.length);
+    count.setAttribute('aria-label', count.title);
 
     const active = document.activeElement;
-    const focusedId = active && active.closest && active.closest('.dn-row') ? active.closest('.dn-row').dataset.id : null;
+    const focusedId = active?.closest('.dn-row, .dn-repin')?.dataset.id;
 
     list.textContent = '';
-    notes.forEach((n) => {
-      const b = noteRow(n, 'dn-row', t('search_desktop'), 'locate');
-      if (activeScene && !activeScene.ids.includes(n.id)) b.classList.add('outside-scene');
-      b.addEventListener('click', () => { revealDesktopNote(n.id); });
-      list.appendChild(b);
-    });
+    function appendRows(items, other) {
+      if (!items.length) return;
+      if (outside.length) {
+        const heading = document.createElement('div');
+        heading.className = 'dn-section';
+        heading.textContent = t(other ? 'desktop_scene_outside' : 'desktop_scene_inside');
+        list.append(heading);
+      }
+      for (const n of items) {
+        const b = noteRow(n, 'dn-row', t('search_desktop'), 'locate');
+        if (other) b.classList.add('outside-scene');
+        b.addEventListener('click', () => { revealDesktopNote(n.id); });
+        list.appendChild(b);
+      }
+    }
+    appendRows(inside, false);
+    appendRows(outside, true);
+    renderRecent();
     const emptyEl = $('#desktopNotesEmpty');
     if (emptyEl) emptyEl.classList.toggle('hidden', notes.length > 0);
     list.classList.toggle('hidden', notes.length === 0);
 
     if (focusedId) {
-      const again = Array.from(list.children).find((el) => el.dataset.id === focusedId);
-      if (again) again.focus();
+      const again = Array.from(box.querySelectorAll('.dn-row, .dn-repin')).find(el => el.dataset.id === focusedId);
+      if (again) again.focus({ preventScroll: true });
     }
   }
 
@@ -147,5 +219,5 @@
     });
   }
 
-  return { renderDesktopNotes, revealDesktopNote, renderOtherMatches };
+  return { renderDesktopNotes, revealDesktopNote, renderOtherMatches, rememberUnpinned, clearRecentDesktopNotes };
 }));

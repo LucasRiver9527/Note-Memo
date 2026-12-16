@@ -292,6 +292,19 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
       });
       win.updateNoteShape();
       const keepTopmost = () => win.setAlwaysOnTop(true, 'screen-saver');
+      if (gadget) {
+        // A transparent desktop window may still report document.hidden=false
+        // after hide(). Send the individual window state, including scene changes.
+        const syncVisibility = () => {
+          if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+          win.webContents.send('note:visibility', !win.isVisible() || win.isMinimized());
+        };
+        win.webContents.on('did-finish-load', syncVisibility);
+        win.on('show', syncVisibility);
+        win.on('hide', syncVisibility);
+        win.on('minimize', syncVisibility);
+        win.on('restore', syncVisibility);
+      }
       win.on('focus', keepTopmost);
       win.on('show', keepTopmost);
       win.on('blur', keepTopmost);

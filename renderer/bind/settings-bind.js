@@ -255,6 +255,7 @@ function bindSettings() {
     }
     if (!saved) return;
     workspaceMemory.reset();
+    clearRecentDesktopNotes();
     filter.group = sortPanelGroupId = 'all';
     filter.archive = false;
     filter.query = $('#searchInput').value = '';

@@ -263,6 +263,13 @@ body.topbar-acrylic #filterbar .desktop-notes { backdrop-filter: none; -webkit-b
 body.topbar-acrylic :is(#filterbar, #workspaceHeader) { backdrop-filter: blur(18px) saturate(1.4); }
 .workspace-toolbar .tb-center { flex: 1 1 175px; min-width: 150px; max-width: 460px; }
 .workspace-toolbar .search-box { border-radius: 8px; }
+.workspace-toolbar .search-box:has(#searchClear:not(.hidden)) { padding-block: 1px; }
+.search-box:has(#searchLocate:not(.hidden)) { gap: 3px; }
+#searchLocate, #searchClear { flex: none; }
+.multi-select #searchLocate, #workspace:has(#board.canvas-linking, #canvas.canvas-drawing) #searchLocate { display: none; }
+@media (max-width: 960px) {
+  .search-box:has(#searchLocate:not(.hidden)) .search-icon { display: none; }
+}
 .workspace-toolbar .view-toggle { margin: 0 4px 0 0; }
 .workspace-layout-actions { display: inline-grid; grid-template-columns: auto 36px; align-items: center; }
 #btnQuickArrange { grid-area: 1 / 1; }
@@ -520,6 +527,23 @@ body.panning #canvas { cursor: grabbing; user-select: none; }
 .empty-hint p { font-size: 15px; }
 .empty-hint .sub { font-size: 12.5px; opacity: 0.7; }
 .empty-hint .empty-create { margin-top: 8px; pointer-events: auto; }
+.empty-actions { display: flex; align-items: center; justify-content: center; gap: 9px; }
+.empty-actions:not(:has(button:not(.hidden))), #btnEmptyQuick kbd:empty,
+#board:has(> .canvas-ink path) ~ .board-welcome { display: none; }
+.empty-actions button, #emptyPinTip { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+#workspace .empty-actions .ui-icon { margin: 0; width: 15px; height: 15px; }
+#btnAdd, #btnEmptyCreate, #btnClearFilters { color: var(--accent-ink); }
+#btnEmptyQuick kbd { font-size: 11px; font-family: inherit; font-weight: 400; }
+.board-welcome p:not(.sub) { font-size: 18px; font-weight: 600; color: var(--fg); }
+.board-welcome .sub { opacity: 1; margin-top: 7px; }
+#emptyPinTip { font-size: 12px; }
+#emptyPinTip .ui-icon { width: 13px; height: 13px; }
+body.workspace-wallpaper .board-welcome p:not(.sub) { color: inherit; }
+body.workspace-wallpaper #btnEmptyQuick { background: var(--bg); color: var(--fg); }
+@media (max-height: 500px) {
+  .board-welcome { gap: 4px; }
+  .board-welcome .empty-icon { display: none; }
+}
 
 /* ---------- 便签卡片 ---------- */
 .note {
@@ -629,14 +653,9 @@ body.topbar-acrylic #batchBar {
   border-radius: 2px;
 }
 
-body.note-dragging .note {
+/* 卡头已捕获拖动指针，无需切换整块画布的命中与过渡样式。 */
+.note.drag-raised {
   transition: none !important;
-}
-body.note-dragging .note:not(.dragging):not(.drag-raised) {
-  pointer-events: none;
-}
-body.note-dragging .note.dragging,
-body.note-dragging .note.drag-raised {
   will-change: transform;
 }
 
@@ -663,7 +682,11 @@ body.note-dragging .note.drag-raised {
   flex-wrap: wrap; justify-content: flex-start;
   opacity: 0.9; transition: opacity 0.15s;
 }
-.note:hover .note-tools { opacity: 1; }
+.note:is(:hover, :focus-within) .note-tools { opacity: 1; }
+#workspace :is(.note-tools,.memo-tools) button:focus-visible {
+  outline: 2px solid currentColor; outline-offset: -2px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
 .note-tools button {
   background: rgba(127,127,127,0.26); border: none; cursor: pointer;
   width: 20px; height: 20px; border-radius: 6px; font-size: 12px; line-height: 1;
@@ -733,7 +756,7 @@ body.note-dragging .note.drag-raised {
 
 .resize-handle {
   position: absolute; right: 0; bottom: 0; width: calc(22px + var(--note-radius, 12px) * 0.25); height: calc(22px + var(--note-radius, 12px) * 0.25);
-  cursor: nwse-resize; border-bottom-right-radius: var(--note-radius, 12px);
+  cursor: nwse-resize; touch-action: none; border-bottom-right-radius: var(--note-radius, 12px);
 }
 .resize-handle::after {
   content: ""; position: absolute;
@@ -741,6 +764,12 @@ body.note-dragging .note.drag-raised {
   bottom: max(3px, calc(var(--note-radius, 12px) * 0.33));
   width: 7px; height: 7px;
   border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; opacity: 0.48;
+}
+.resize-readout {
+  position: fixed; pointer-events: none; z-index: 5000; white-space: nowrap;
+  background: var(--bg); color: var(--fg); border: 1px solid var(--border);
+  border-radius: 8px; padding: 4px 9px; box-shadow: var(--shadow);
+  font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums;
 }
 
 /* ---------- 便签内图片 ---------- */

@@ -54,7 +54,7 @@ app.setName('Note-Memo');
 const APP_MAIN_PAGE = path.join(__dirname, 'renderer', 'index.html');
 const APP_NOTE_PAGE = path.join(__dirname, 'renderer', 'note.html');
 const store = createNoteStore(() => app.getPath('userData'));
-const { dataPath, readData, writeDataAsync, queueDataWrite, waitForDataWrites, writeRecovery, recoveryCandidate } = store;
+const { dataPath, readData, writeDataAsync, queueDataWrite, waitForDataWrites, writeRecovery } = store;
 const windows = createWindowManager({
   mainPage: APP_MAIN_PAGE,
   notePage: APP_NOTE_PAGE,
@@ -170,13 +170,14 @@ if (!gotLock) {
     powerMonitor.on('resume',reminders.resume);
     setupIpc();
     const initial = readData();
+    const pendingDraft = store.hasPendingDraft();
     createWindow(initial);
     if (initial && !store.isDataLocked()) {
       queueDataWrite(store.history.prune).catch(() => console.warn('[history] Local history cleanup skipped'));
     }
     tray.start(initial?.settings?.language);
     updater.start();
-    if (!recoveryCandidate(initial)) openStartupPinned(initial);
+    if (!pendingDraft) openStartupPinned(initial);
 
     // 从持久化设置注册全局快捷键（缺省用 shortcuts.js 默认，避免与系统默认冲突）
     const reg = shortcuts.registerGlobalShortcuts(initial ? (initial.settings || {}) : {});

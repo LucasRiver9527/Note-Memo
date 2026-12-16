@@ -23,14 +23,30 @@
   <a href="https://github.com/LucasRiver9527/Note-Memo/issues">Send feedback</a>
 </p>
 
-## What's new in 1.3.7
+## What's new in 1.3.8
+
+Press **Ctrl+Shift+N** to start writing in Quick Capture. Add a title if needed, pick a color and group for this note, then press **Ctrl+Enter** to save. Select **Pin to desktop** to keep it in sight. If pinning fails after the note is saved, retry pinning without creating a duplicate.
+
+<p align="center">
+  <img src="./docs/images/quick-138-en.png" width="460" alt="Quick Capture with a mint note, the Photography group and Pin to desktop selected">
+</p>
+
+- **Find your place.** Press Enter or Shift+Enter in canvas search to move between matches. After following a link, choose **Back to origin** to pick up your search where you left off.
+- **Edit a link on the canvas.** Double-click the line or label to rename it. Right-click to reverse or remove the link. Pressing Delete with a link selected keeps both notes intact. Press Ctrl+Z to undo.
+- **Pin a note again.** Expand **Recently unpinned** under **Desktop notes** to find up to five notes you unpinned on this device.
+
+![The link menu between a sunset plan and a camera checklist offers editing, reversing and removing the link](./docs/images/link-138-en.png)
+
+In a test with 3,000 sample notes, clearing a search immediately after entering it took 402 ms, down from 657 ms. In a separate test with 3,000 mixed notes, typing 12 characters still saved 12 drafts while writing about 92% fewer bytes. [Test conditions and results in Chinese](./CHANGELOG.md#大工作区的实测变化).
+
+## Desktop scenes and recurring reminders
 
 - **Pin a sketch.** Strokes that start on a card stay with it and scale proportionally when you resize the desktop window. Unpin the note to edit the drawing on the canvas. Strokes that start on the canvas stay there.
 - **Set a recurring reminder.** Choose a schedule below the date and time. Skip or delay one occurrence, or pause the series. A reminder set for the 31st uses the last day of shorter months and returns to the 31st when possible.
 - **Start a focus session.** Filter tasks by time or completion and click the play icon next to an open task. The canvas calendar shows recurring reminders. To link a calendar and a timer, open the first card’s **…** menu, choose **Link notes**, then click the other card. Use **Manage links** to label or remove the connection.
 - **Switch desktop scenes.** Expand Desktop notes to group pinned notes into scenes. Switch from the sidebar or system tray. Scenes and window layouts stay on this device and are excluded from full backups.
 
-## What's new in 1.3.6
+## Document search and version history
 
 Press **Ctrl+F** to find text in the open document. Use **Enter** or **Shift+Enter** to move between matches and **Esc** to return to editing. Your workspace search stays in place.
 
@@ -42,7 +58,7 @@ Press **Ctrl+F** to find text in the open document. Use **Enter** or **Shift+Ent
 
 Version history is local and off by default. It keeps up to 20 versions per note for up to 30 days, with a 50 MiB limit for the history index. Full backups and JSON exports exclude history. Importing or restoring a workspace makes its previous history inaccessible.
 
-## What's new in 1.3.5
+## Follow links between notes
 
 The examples below show version 1.3.5. See [GitHub Releases](https://github.com/LucasRiver9527/Note-Memo/releases/latest) for the current stable download.
 
@@ -135,6 +151,8 @@ Daily use works offline and requires no account. Notes live in your Windows user
 
 You can retry a failed save or recover drafts after an unexpected exit. If the main file is missing, the app checks its local backup. If the workspace opens in read-only mode, use **Export original data files…** to keep a copy of any readable files before trying to restore.
 
+Starting with 1.3.8, larger workspaces may use both `notes-recovery.json` and `notes-recovery-edit.json` for pending edits. Quit the app before copying the data folder manually and keep these files together. Resolve any pending drafts in the newer version before downgrading.
+
 ### Find the data folder
 
 Open **Global Settings → Backup → Open folder**. With the default backup location, File Explorer opens `backups`. Go up one level to find the app’s data folder and `notes-data.json`. If you set a custom JSON backup folder, **Open folder** opens that location instead.
@@ -156,6 +174,8 @@ Open **Global Settings → Backup → Open folder**. With the default backup loc
 | Temporarily hide or restore desktop notes | `Ctrl+Alt+Shift+H` |
 | Open Quick Capture | `Ctrl+Shift+N` |
 | Save in Quick Capture | `Ctrl+Enter` |
+| Next / previous match in canvas search | `Enter` / `Shift+Enter` |
+| Remove the selected link | `Delete` |
 | Zoom the canvas | `Ctrl+mouse wheel` |
 | Pan the canvas | Hold Space and drag with the left button, or drag with the middle button |
 | Undo / redo a workspace action | `Ctrl+Z` / `Ctrl+Shift+Z` |

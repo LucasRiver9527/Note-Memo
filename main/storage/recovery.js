@@ -2,24 +2,70 @@
 
 const fs = require('fs');
 const path = require('path');
+const { randomUUID } = require('node:crypto');
 const DataIO = require('../../data-io.js');
 const { mergeDetachedEdits } = require('../../shared/note-merge.js');
 
+// Keep small workspaces and old drafts on the original single-file path.
+const EDIT_THRESHOLD = 100;
+const EDIT_FILE = 'notes-recovery-edit.json';
+
+function replaceJson(file, value) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(value), 'utf8');
+    fs.renameSync(tmp, file);
+  } catch (error) {
+    try { fs.rmSync(tmp, { force: true }); } catch (_) {}
+    throw error;
+  }
+}
+
 function createRecovery(getUserDataPath) {
   const recoveryPath = () => path.join(getUserDataPath(), 'notes-recovery.json');
+  const editPath = () => path.join(getUserDataPath(), EDIT_FILE);
   let recoveryState = null;
   let recoveryToken = 0;
+  let editedId = null;
+  let blocked = false;
+
+  // A single replacement note, never a chain of patches. Only a matching
+  // snapshot can consume it, even if tokens and note IDs repeat after restart.
+  function replayEdit(main) {
+    if (!main?.snapshotId) return;
+    let edit;
+    try {
+      edit = JSON.parse(fs.readFileSync(editPath(), 'utf8'));
+    } catch (error) {
+      if (error.code === 'ENOENT') return;
+      throw error;
+    }
+    if (typeof edit?.snapshotId !== 'string') throw new Error('invalid recovery edit');
+    if (edit.snapshotId !== main.snapshotId) return;
+    if (edit.version !== 1 || !Number.isSafeInteger(edit.token) || edit.token <= main.token ||
+        !DataIO.isValidDataShape({ notes: [edit.note] }) ||
+        typeof edit.note.id !== 'string' || edit.note.desktopPin ||
+        !Number.isSafeInteger(edit.index) || main.data.notes?.[edit.index]?.id !== edit.note.id ||
+        main.data.notes[edit.index].desktopPin) throw new Error('invalid recovery edit');
+    main.data.notes[edit.index] = edit.note;
+    main.token = edit.token;
+    editedId = edit.note.id;
+  }
 
   function readRecovery() {
     if (recoveryState) return recoveryState;
+    blocked = false;
     try {
       const parsed = JSON.parse(fs.readFileSync(recoveryPath(), 'utf8'));
-      if (parsed.version !== 1 || !parsed.notes || typeof parsed.notes !== 'object' || Array.isArray(parsed.notes)) throw new Error('invalid recovery shape');
-      recoveryState = parsed;
+      if (parsed.version !== 1 || !parsed.notes || typeof parsed.notes !== 'object' || Array.isArray(parsed.notes) ||
+          (parsed.main && !DataIO.isValidDataShape(parsed.main.data))) throw new Error('invalid recovery shape');
+      replayEdit(parsed.main);
       recoveryToken = Math.max(0, Number(parsed.main && parsed.main.token) || 0,
         ...Object.values(parsed.notes).map((item) => Number(item && item.token) || 0));
+      recoveryState = parsed;
     } catch (err) {
       if (err.code !== 'ENOENT') {
+        blocked = true;
         console.error('[recovery] 草稿读取失败，原文件已保留：', err);
         return null;
       }
@@ -28,20 +74,49 @@ function createRecovery(getUserDataPath) {
     return recoveryState;
   }
 
+  // Only an explicit workspace replacement can clear a blocked draft. Preserve
+  // the pair under one suffix, outside the names read on subsequent startups.
+  function retainBlockedFiles() {
+    const suffix = '.unreadable-' + randomUUID();
+    const files = [recoveryPath(), editPath()].filter(file => {
+      const entry = fs.lstatSync(file, { throwIfNoEntry: false });
+      if (entry && !entry.isFile()) throw new Error('unexpected recovery file type');
+      return !!entry;
+    });
+    const retained = [];
+    try {
+      for (const file of files) {
+        fs.renameSync(file, file + suffix);
+        retained.push(file);
+      }
+    } catch (error) {
+      for (const file of retained) fs.renameSync(file + suffix, file);
+      throw error;
+    }
+  }
+
   function writeRecovery(next) {
     const file = recoveryPath();
-    const tmp = `${file}.${process.pid}.tmp`;
     try {
-      if (!next.main && !Object.keys(next.notes).length) fs.rmSync(file, { force: true });
-      else {
-        fs.writeFileSync(tmp, JSON.stringify(next), 'utf8');
-        fs.renameSync(tmp, file);
+      // Commit the full snapshot first. A crash before the old edit file is
+      // removed can only leave an unrelated generation, never a rollback.
+      if (next.main?.data?.notes?.length >= EDIT_THRESHOLD) {
+        next = { ...next, main: { ...next.main, snapshotId: randomUUID() } };
       }
+      if (!next.main && !Object.keys(next.notes).length) {
+        if (blocked) retainBlockedFiles();
+        else fs.rmSync(file, { force: true });
+      } else replaceJson(file, next);
       recoveryState = next;
+      blocked = false;
+      if (editedId !== null) {
+        editedId = null;
+        try { fs.rmSync(editPath(), { force: true }); }
+        catch (error) { console.warn('[recovery] 旧编辑副本未清理，已与当前草稿隔离', error); }
+      }
       return true;
     } catch (err) {
       console.error('[recovery] 草稿写入失败：', err);
-      try { fs.rmSync(tmp, { force: true }); } catch (_) {}
       return false;
     }
   }
@@ -99,14 +174,29 @@ function createRecovery(getUserDataPath) {
 
   // 仅连续编辑可沿用前一个完整快照，令牌失效时由工作区重传全量数据。
   function captureDraftEdit(token, note) {
-    const main = readRecovery()?.main;
+    const current = readRecovery();
+    const main = current?.main;
     if (!main || !token || main.token !== token || typeof note?.id !== 'string') return false;
     const data = main.data;
     const index = data?.notes?.findIndex(n => n.id === note.id);
-    if (!(index >= 0) || data.notes[index].desktopPin || note.desktopPin) return false;
+    if (!(index >= 0) || data.notes[index].desktopPin || note.desktopPin ||
+        !DataIO.isValidDataShape({ notes: [note] })) return false;
     const notes = data.notes.slice();
     notes[index] = note;
-    return captureRecovery('main', { ...data, notes });
+    const updated = { ...data, notes };
+    if (!main.snapshotId || (editedId !== null && editedId !== note.id)) {
+      return captureRecovery('main', updated);
+    }
+    const nextToken = ++recoveryToken;
+    try {
+      replaceJson(editPath(), { version: 1, snapshotId: main.snapshotId, token: nextToken, index, note });
+    } catch (error) {
+      console.warn('[recovery] 单张草稿写入失败，工作区将重试完整快照', error);
+      return false;
+    }
+    editedId = note.id;
+    recoveryState = { ...current, main: { ...main, token: nextToken, data: updated } };
+    return nextToken;
   }
 
   function hasPendingDraft(id) {
@@ -116,7 +206,8 @@ function createRecovery(getUserDataPath) {
       : Object.hasOwn(drafts.notes, id));
   }
 
-  return { hasPendingDraft, captureRecovery, captureDraftEdit, clearRecovery, writeRecovery, recoveryCandidate };
+  return { hasPendingDraft, captureRecovery, captureDraftEdit, clearRecovery, writeRecovery, recoveryCandidate,
+    isRecoveryBlocked: () => blocked };
 }
 
-module.exports = { createRecovery };
+module.exports = { createRecovery, EDIT_FILE };
