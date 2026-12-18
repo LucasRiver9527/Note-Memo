@@ -90,7 +90,27 @@ body.topbar-acrylic #titlebar {
 .brand-name { font-weight: 700; font-size: 15px; letter-spacing: 0.5px; }
 .note-count { flex: none; white-space: nowrap; font-size: 12px; color: var(--fg-dim); }
 
-.tb-center { flex: 1 1 0; display: flex; min-width: 0; }
+.tb-center {
+  display: flex; flex: 0 1 clamp(320px, 42vw, 620px); min-width: 0;
+  align-items: center; gap: 6px; margin-inline: auto; position: relative;
+  -webkit-app-region: no-drag;
+}
+#titlebar .tb-center[inert] { visibility: hidden; }
+#titlebar .tb-right { margin-left: 0; }
+#titlebar .search-box { padding: 0 10px; height: 34px; min-height: 0; border-radius: 9px; }
+#btnRecentNotes { flex: none; }
+.multi-select #btnRecentNotes { visibility: hidden; }
+#btnRecentNotes[aria-expanded="true"] { color: var(--fg); background: var(--accent-soft); }
+#searchHint { font-family: inherit; font-size: 11px; color: var(--fg-dim); white-space: nowrap; }
+.search-box:focus-within #searchHint, #searchInput:not(:placeholder-shown) + #searchHint { display: none; }
+@media (max-width: 840px) {
+  #searchHint { display: none; }
+  #titlebar { gap: 10px; }
+}
+@media (max-width: 720px) {
+  .brand-name { display: none; }
+  #titlebar .tb-center { flex-basis: 46vw; }
+}
 .search-box {
   display: flex; align-items: center; gap: 6px;
   background: var(--bg-soft); border: 1px solid var(--border);
@@ -160,8 +180,10 @@ body.topbar-acrylic .win-btn.active:hover {
 
 /* Workspace chrome uses the existing theme and material settings. */
 #titlebar { z-index: 8; background: var(--topbar-bg, var(--titlebar-bg)); }
-#titlebar .tb-right { margin-left: auto; }
 .workspace-brand { flex: none; }
+.workspace-brand, .preview-bar > svg { color: var(--workspace-mark, #38734f); transition: color 200ms ease; }
+.about-logo { color: #38734f; }
+.about-tagline { font-size: 14px; margin-top: 10px; }
 #workspace {
   position: relative; flex: 1; min-height: 0;
   display: grid; grid-template-columns: 210px minmax(0, 1fr);
@@ -172,7 +194,7 @@ body.topbar-acrylic .win-btn.active:hover {
   padding: 0; overflow: hidden;
   background: var(--topbar-bg, var(--bg)); border-right: 1px solid var(--border);
 }
-body.workspace-warm #workspaceContent { background: #f8f8f3; }
+body.workspace-warm #workspaceContent { background: #faf9f7; }
 .workspace-nav-items {
   display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 10px; padding: 14px 12px;
   overflow: hidden;
@@ -248,25 +270,19 @@ body.topbar-acrylic #filterbar .desktop-notes { backdrop-filter: none; -webkit-b
   position: relative; z-index: 3; flex: none;
   background: var(--topbar-bg, var(--bg));
   border-bottom: 1px solid var(--border);
+  container: header / inline-size;
+  display: flex; align-items: center; min-height: 52px;
 }
-.workspace-heading, .workspace-toolbar {
-  position: relative;
-  display: flex; align-items: center; gap: 10px; padding-inline: 16px;
-}
-.workspace-heading { z-index: 4; min-height: 46px; padding-top: 6px; }
+.workspace-heading, .workspace-toolbar { display: flex; align-items: center; }
+.workspace-heading { flex: 1; min-width: 0; gap: 10px; padding-inline: 10px; }
 .workspace-heading h1 {
-  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  font-size: 19px; line-height: 1.3; font-weight: 650;
+  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3;
 }
-.workspace-heading #btnAdd { margin-left: auto; }
-.workspace-toolbar { z-index: 3; min-height: 48px; padding-block: 3px 9px; gap: 9px; flex-wrap: wrap; }
+.workspace-toolbar { flex: none; padding-inline-end: 12px; }
 body.topbar-acrylic :is(#filterbar, #workspaceHeader) { backdrop-filter: blur(18px) saturate(1.4); }
-.workspace-toolbar .tb-center { flex: 1 1 175px; min-width: 150px; max-width: 460px; }
-.workspace-toolbar .search-box { border-radius: 8px; }
-.workspace-toolbar .search-box:has(#searchClear:not(.hidden)) { padding-block: 1px; }
 .search-box:has(#searchLocate:not(.hidden)) { gap: 3px; }
 #searchLocate, #searchClear { flex: none; }
-.multi-select #searchLocate, #workspace:has(#board.canvas-linking, #canvas.canvas-drawing) #searchLocate { display: none; }
+.multi-select #searchLocate, body:has(#board.canvas-linking, #canvas.canvas-drawing) #searchLocate { display: none; }
 @media (max-width: 960px) {
   .search-box:has(#searchLocate:not(.hidden)) .search-icon { display: none; }
 }
@@ -290,7 +306,7 @@ body.topbar-acrylic :is(#filterbar, #workspaceHeader) { backdrop-filter: blur(18
 .workspace-layout-actions:has(.arrange-unavailable) #btnToolbarMore > .ui-icon:first-child { order: 1; }
 .workspace-layout-actions:has(.arrange-unavailable) .standalone-layout-icon { display: block; }
 .workspace-actions { margin-inline-start: auto; flex: none; display: flex; align-items: center; gap: 5px; }
-@media (min-width: 1121px) {
+@container header (min-width: 1050px) {
   .workspace-layout-actions:has(.arrange-unavailable) .standalone-layout-label {
     display: inline; overflow: hidden; text-overflow: ellipsis;
   }
@@ -299,20 +315,17 @@ body.topbar-acrylic :is(#filterbar, #workspaceHeader) { backdrop-filter: blur(18
 #btnWorkspaceNav { display: none; flex: none; }
 #workspace :is(button, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 #workspaceContent #canvas { min-height: 0; }
-@media (max-width: 1120px) {
+@container header (width < 1050px) {
   :is(#btnBatchToggle, #btnQuickArrange) { display: grid; place-items: center; width: 36px; padding: 0; }
   #workspace :is(#btnBatchToggle, #btnQuickArrange) > .ui-icon { margin: 0; }
   :is(#btnBatchToggle, #btnQuickArrange) > .ui-icon-label { display: none; }
 }
 @media (max-width: 820px) {
   #workspace { grid-template-columns: minmax(0, 1fr); }
-  .workspace-toolbar { gap: 6px; }
-  .workspace-toolbar .tb-center { flex: 1 1 150px; min-width: 0; max-width: none; }
-  .workspace-toolbar .view-btn { padding-inline: 9px; }
-  .workspace-toolbar .search-box { padding-inline: 8px; }
+  #btnSidebarToggle { display: none; }
   #btnWorkspaceNav { display: inline-flex; }
   #filterbar {
-    display: none; position: absolute; inset: 46px auto 0 0; width: 224px;
+    display: none; position: absolute; inset: 52px auto 0 0; width: 224px;
     box-shadow: var(--shadow);
   }
   #filterbar.workspace-nav-open { display: flex; }
@@ -346,21 +359,32 @@ body.topbar-acrylic .icon-btn:hover { color: var(--accent); }
 .add-chip { border-style: dashed; }
 
 .view-toggle {
-  flex: 0 0 auto; margin-left: auto;
-  display: flex; align-items: center; gap: 2px; padding: 2px;
-  background: color-mix(in srgb, var(--bg-soft) 65%, transparent);
-  border: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
-  border-radius: 10px;
+  --item: 36px;
+  position: relative; isolation: isolate; display: flex; gap: 2px; padding: 3px;
+  background: var(--bg-soft); border-radius: 10px;
+}
+.view-toggle:has(#viewMemo.active) { --index: 1; }
+.view-toggle:has(#viewTodo.active) { --index: 2; }
+.view-toggle:has(#viewDoc.active) { --index: 3; }
+.view-toggle::before {
+  content: ''; position: absolute; inset: 3px auto 3px 3px; z-index: -1;
+  width: var(--item); border-radius: 7px; background: var(--accent-soft);
+  transform: translateX(calc(var(--index, 0) * (100% + 2px)));
+  transition: transform 185ms var(--motion-ease);
 }
 .view-btn {
-  background: transparent; border: none; color: var(--fg-dim);
-  padding: 4px 12px; border-radius: 6px; cursor: pointer;
-  font-size: calc(var(--font-size) - 1px); line-height: 1; font-family: inherit;
-  display: inline-flex; align-items: center; justify-content: center;
-  transition: background 0.15s, color 0.15s;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  width: var(--item); height: 30px; border: 0; border-radius: 7px;
+  font: inherit; font-size: clamp(12px, var(--font-size) - 1px, 15px);
+  cursor: pointer; background: transparent; color: color-mix(in srgb, var(--fg) 70%, transparent);
 }
-.view-btn:hover { color: var(--fg); }
-.view-btn.active { background: var(--accent); color: #fff; }
+.view-btn:hover { color: var(--fg); background: var(--bg-soft); }
+.view-btn.active { color: color-mix(in srgb, var(--accent) 32%, var(--fg)); font-weight: 650; }
+.view-btn span { display: none; }
+@container header (min-width: 925px) {
+  .view-toggle { --item: 82px; }
+  .view-btn span { display: inline; }
+}
 
 /* ---------- 画布 ---------- */
 /* 大工作区仍保留全部卡片节点、坐标和焦点，屏外正文由浏览器延迟布局。 */
@@ -377,9 +401,7 @@ body.topbar-acrylic .icon-btn:hover { color: var(--accent); }
   isolation: isolate;
 }
 
-#workspaceHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-#workspaceHeader .workspace-toolbar { grid-area: 2 / 1 / 3 / -1; }
-#canvasToolbar { display: flex; flex-direction: row-reverse; align-items: center; grid-area: 1 / 2; margin-inline: 0 16px; }
+#canvasToolbar { display: flex; flex: none; flex-direction: row-reverse; align-items: center; margin-right: 12px; }
 .ct-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   min-height: 30px; padding: 0 8px; border: 0; border-radius: 7px;
@@ -470,14 +492,18 @@ body.topbar-acrylic #canvasInkTools {
   outline: 1px solid var(--accent); outline-offset: 2px;
 }
 #canvasLinks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#canvasLinks path { fill: none; stroke: var(--accent); stroke-width: 1.65; vector-effect: non-scaling-stroke; }
+#canvasLinks path { fill: none; stroke: var(--accent-contrast); stroke-width: 2; vector-effect: non-scaling-stroke; }
 #canvasLinks .link-preview { stroke-dasharray: 5 3; }
 #canvasLinks .note-link-arrow { stroke-linecap: round; stroke-linejoin: round; }
 #canvasLinks .note-link-label {
-  fill: var(--fg); font-size: 11px; text-anchor: middle;
+  fill: var(--fg); font-size: 14px; text-anchor: middle;
 }
 #canvasLinks.highlighting g:not(.related) { opacity: .28; }
-#canvasLinks g.related path { stroke-width: 2.2; }
+#canvasLinks g.related path { stroke-width: 2.5; }
+body.workspace-warm #canvasLinks g:not(:hover, .link-selected) rect { fill: #faf9f7; stroke: none; }
+body.workspace-warm #canvasLinks g:not(:hover, .related, .link-selected) :is(.note-link-line, .note-link-arrow) {
+  stroke: color-mix(in srgb, var(--accent-contrast) 83%, white);
+}
 #canvasLinks g rect {
   fill: var(--bg); fill-opacity: .94; stroke: var(--border); stroke-width: 1;
 }
@@ -561,17 +587,19 @@ body.workspace-wallpaper #btnEmptyQuick { background: var(--bg); color: var(--fg
   overflow: hidden;
   transition: box-shadow 0.18s;
 }
-.note:hover { box-shadow: var(--note-shadow-hover, 0 10px 30px rgba(0, 0, 0, 0.3)); }
-.note:not(.selected):has(.note-title:focus, [contenteditable="true"]:focus, .todo-text:focus) {
-  outline: 1px solid color-mix(in srgb, currentColor 26%, transparent); outline-offset: -1px;
+.note:is(:hover, :focus-within, .pinned) { box-shadow: var(--note-shadow-hover); }
+.note:not(.selected):has(.note-title:focus, [contenteditable="true"]:focus, .todo-text:focus, .gadget-body textarea:focus) {
+  outline: 1px solid color-mix(in srgb, currentColor 30%, transparent); outline-offset: -1px;
 }
 .canvas-gadget .note-head { align-items: center; gap: 7px; padding-block: 6px; }
 .canvas-gadget .note-head > .ui-icon { width: 15px; height: 15px; }
 body.multi-select .canvas-gadget .gadget-body :is(button, input, textarea) { pointer-events: none; }
 
 /* 拖动中：视觉统一由 class 提供；层级由 startDrag 的临时 inline z 决定（不再写死 z-index，否则会输给各卡 inline z）。 */
-.note.dragging { box-shadow: 0 18px 50px rgba(0,0,0,0.4); opacity: 0.92; cursor: grabbing; transition: none; will-change: transform; }
-.note.pinned { box-shadow: 0 10px 30px rgba(0,0,0,0.34); }
+#board .note.dragging {
+  box-shadow: var(--note-shadow-hover), 0 16px 30px -10px rgba(0,0,0,.16);
+  cursor: grabbing; transition: none; will-change: transform;
+}
 
 /* 归档置灰：整卡降饱和 + 半透明，弱化视觉、提示已归档 */
 .note.archived, .memo-row.archived, .doc-pick-item.archived { opacity: 0.5; filter: grayscale(0.85); }
@@ -662,8 +690,15 @@ body.topbar-acrylic #batchBar {
 .note-head {
   display: flex; align-items: center; gap: 4px;
   flex-wrap: wrap; row-gap: 2px;
-  padding: 7px 6px 3px 10px; cursor: grab;
+  padding: 7px 8px 3px 12px; cursor: grab; position: relative;
 }
+.note-head .note-grip { position: absolute; left: 0; width: 12px; }
+.note-head .note-grip::before { scale: .72; }
+.note-head .note-title {
+  padding-inline: 0; font-weight: 700;
+}
+.note-head .note-title:focus { background: transparent; }
+.note-head .note-title:focus-visible { box-shadow: 0 1px color-mix(in srgb, currentColor 25%, transparent); }
 .note-title {
   flex: 1 1 80px; min-width: 80px; font-weight: 700; font-size: var(--font-size);
   background: transparent; border: none; outline: none;
@@ -696,6 +731,7 @@ body.topbar-acrylic #batchBar {
 .note-tools button:hover { background: rgba(127,127,127,0.4); }
 .note-tools button.active { background: rgba(127,127,127,0.45); }
 
+/* Annotations use card-local coordinates. Retain the original line breaks and baseline. */
 .note-body {
   flex: 1; padding: 4px 12px 8px;
   user-select: text;
@@ -703,12 +739,12 @@ body.topbar-acrylic #batchBar {
   min-height: 0;
 }
 .note-body .note-content {
-  min-height: 96px;
+  min-height: 100%;
   white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere;
   outline: none; user-select: text; cursor: text;
   color: inherit; font-family: inherit; font-size: var(--note-font-size, var(--font-size)); font-weight: 500; line-height: 1.55;
 }
-.note-body .note-content:empty::before { content: attr(data-placeholder); color: rgba(127,127,127,0.55); }
+.note-body .note-content:empty::before { content: attr(data-placeholder); color: inherit; opacity: .52; }
 .note-content a.note-link {
   color: inherit; text-decoration: underline;
   cursor: pointer; word-break: break-all;
@@ -731,9 +767,9 @@ body.topbar-acrylic #batchBar {
 .note-foot .date { opacity: 0.72; }
 .note-foot .group-tag {
   display: inline-flex; align-items: center; gap: 5px;
-  background: rgba(127,127,127,0.25); padding: 2px 8px; border-radius: 999px;
-  min-width: 0;
+  min-width: 0; padding-block: 2px; border-radius: 4px; cursor: pointer;
 }
+.note-foot .group-tag:hover { opacity: 1; }
 .note-foot .group-tag .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .note-foot .reminder-chip {
   display: inline-flex; align-items: center; gap: 4px;
@@ -745,6 +781,13 @@ body.topbar-acrylic #batchBar {
 :is(.note-foot, .memo-foot) .reminder-chip .ui-icon { width: 11px; height: 11px; flex: none; }
 .note-foot :is(.note-foot-label, .date) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note-foot .date { flex: 0 0 auto; max-width: 38%; margin-inline-start: auto; }
+.note-foot .reminder-chip:not(.overdue) { opacity: .9; background: color-mix(in srgb, currentColor 8%, transparent); }
+.note-foot .link-count { opacity: .8; background: transparent; }
+.note-foot .link-count:is(:hover, :focus-visible) { opacity: 1; background: color-mix(in srgb, currentColor 10%, transparent); }
+@container board-note (width < 210px) {
+  .note-head { padding-inline-end: 5px; }
+  .note-tools .compact-quick-tools { gap: 0; }
+}
 @container board-note (max-width: 224px) {
   .note-foot:has(.reminder-chip) {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 3px;
@@ -794,64 +837,6 @@ body.topbar-acrylic #batchBar {
 }
 .memo-row .note-img-item img { max-height: 320px; }
 
-/* ---------- 备忘录（列表）视图 ---------- */
-#memoList {
-  display: flex; flex-direction: column;
-  width: 100%; max-width: 820px; margin: 0 auto;
-  padding: 16px 18px 60px;
-}
-.memo-row {
-  position: relative;
-  background: var(--note-color, var(--bg-soft)); border: 1px solid var(--border); border-radius: 12px;
-  padding: 12px 14px; color: var(--fg);
-  box-shadow: 0 3px 12px rgba(0,0,0,0.12);
-  opacity: var(--note-opacity);
-  overflow: hidden;
-  transition: box-shadow 0.15s, border-color 0.15s;
-}
-.memo-row:hover { box-shadow: 0 6px 20px rgba(0,0,0,0.2); border-color: var(--accent); }
-.memo-row.pinned { border-color: var(--accent); }
-.memo-content { min-width: 0; }
-
-.memo-head { display: flex; align-items: center; gap: 8px; }
-.memo-row.drag-over { border-color: var(--accent); background: var(--accent-soft); }
-.memo-head .note-title {
-  flex: 1; min-width: 0; font-size: var(--font-size);
-}
-.memo-head .note-title:focus { background: var(--accent-soft); }
-
-.memo-tools { display: flex; gap: 2px; flex: 0 1 auto; min-width: 0; margin-left: auto; justify-content: flex-end; flex-wrap: wrap; opacity: 0.85; transition: opacity 0.15s; }
-.memo-row:hover .memo-tools { opacity: 1; }
-.memo-tools button {
-  background: rgba(127,127,127,0.26); border: none; cursor: pointer;
-  width: 24px; height: 24px; border-radius: 6px; font-size: 14px; line-height: 1;
-  color: inherit; display: inline-flex; align-items: center; justify-content: center;
-  transition: background 0.12s, color 0.12s;
-}
-.memo-tools button:hover { background: rgba(127,127,127,0.4); }
-.memo-tools button.active { background: rgba(127,127,127,0.45); }
-
-.memo-body { padding: 2px 0 4px; }
-.memo-body .note-content {
-  min-height: 22px; max-height: 240px; overflow-y: auto;
-  white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere;
-  outline: none; user-select: text; cursor: text;
-  color: inherit; font-family: inherit; font-size: var(--note-font-size, var(--font-size)); font-weight: 500; line-height: 1.55;
-  padding: 2px 0;
-}
-.memo-body .note-content:empty::before { content: attr(data-placeholder); color: inherit; opacity: .65; }
-
-
-.memo-foot {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; row-gap: 3px;
-  font-size: 11px; color: inherit; /* 跟随便签自身文字色，而非应用主题 --fg-dim（浅色/黄色便签上仍可读） */
-}
-.memo-foot .group-tag, .memo-foot .reminder-chip, .memo-foot .date { opacity: 0.72; }
-.memo-foot .group-tag, .memo-foot .reminder-chip { background: rgba(128,128,128,0.16); }
-.memo-foot .group-tag { max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
-.memo-foot .reminder-chip { display: inline-flex; align-items: center; gap: 4px; }
-.memo-foot .reminder-chip.overdue { opacity: 1; background: #e5484d; color: #fff; }
-.memo-foot .date { margin-left: auto; white-space: nowrap; }
 
 /* 颜色选择弹窗 */
 .color-pop {
@@ -949,32 +934,6 @@ body.menu-acrylic :is(.color-pop.ctx-menu, .ctx-menu .cm-submenu) {
 .seg:hover { color: var(--fg); }
 .seg.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 
-.theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.theme-card {
-  position: relative; border: 2px solid var(--border); border-radius: 12px; padding: 10px;
-  cursor: pointer; display: flex; flex-direction: column; gap: 8px;
-  transition: border-color 0.15s, transform 0.15s;
-}
-.theme-card:hover { transform: translateY(-2px); }
-.theme-card.active { border-color: var(--accent); }
-.theme-card .preview {
-  height: 46px; border-radius: 8px; display: flex; gap: 4px; padding: 6px;
-}
-.theme-card .preview .mini-note {
-  flex: 1; border-radius: 4px;
-}
-.theme-card .tname { font-size: 12.5px; font-weight: 600; }
-.theme-card .t-del {
-  position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; border-radius: 50%;
-  border: none; background: rgba(0,0,0,0.4); color: #fff; font-size: 10px; line-height: 1;
-  cursor: pointer; display: none; align-items: center; justify-content: center;
-}
-.theme-card.custom:hover .t-del { display: flex; }
-.theme-card.add-card {
-  border-style: dashed; align-items: center; justify-content: center;
-  color: var(--fg-dim); min-height: 90px;
-}
-.theme-card.add-card:hover { color: var(--fg); border-color: var(--accent); }
 
 .swatch-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .swatch-row .swatch {
@@ -1219,67 +1178,6 @@ body.data-readonly #board { pointer-events: none; }
 .trash-item button:hover { background: var(--accent-soft); color: var(--fg); }
 .trash-item button.del:hover { background: rgba(229, 72, 77, 0.14); color: #e5484d; }
 
-/* ---------- 待办区 ---------- */
-#todoList {
-  width: 100%; max-width: 860px; margin: 0 auto; padding: 16px 18px 60px;
-  display: flex; flex-direction: column; gap: 18px;
-}
-.todo-panel-head { display: flex; align-items: center; gap: 8px; }
-.todo-panel-head h3 { font-size: 16px; }
-.todo-panel-head .count { font-size: 12px; background: var(--accent-soft); color: color-mix(in srgb, var(--accent) 35%, var(--fg)); padding: 2px 10px; border-radius: 999px; font-weight: 600; }
-.todo-add-box { display: flex; gap: 8px; }
-#btnQuickAdd { color: var(--accent-ink); }
-.todo-add-box input {
-  flex: 1; min-width: 0; background: var(--todo-search-bg, var(--bg-soft)); color: var(--fg); border: 1px solid var(--border);
-  border-radius: 10px; padding: 10px 14px; font-family: inherit; font-size: 13.5px; user-select: text;
-}
-/* 深色主题下浏览器默认占位灰(#757575)在输入框上几乎不可见：用主题前景弱色，明暗主题均清晰。 */
-.todo-add-box input::placeholder { color: var(--fg-dim); opacity: 1; }
-.todo-section { border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
-.todo-section.items { background: var(--todo-items-bg, var(--bg-soft)); }
-.todo-section.remind { background: var(--todo-remind-bg, var(--bg-soft)); }
-.todo-section h4 { font-size: 13px; font-weight: 650; color: var(--fg); }
-.todo-section-heading, .todo-section.no-reminders { display: flex; align-items: center; gap: 10px; }
-.todo-section-heading { justify-content: space-between; margin-bottom: 5px; min-height: 28px; }
-#toggleCompleted {
-  padding: 5px 7px; border: 0; border-radius: 7px; color: color-mix(in srgb, var(--fg) 65%, var(--fg-dim)); cursor: pointer;
-  font: inherit; font-size: 12px; background: transparent; display: flex; align-items: center; gap: 5px;
-}
-#toggleCompleted:is(:hover, :focus-visible) { background: var(--bg-soft); color: var(--fg); }
-#toggleCompleted .ui-icon { width: 13px; height: 13px; }
-#toggleCompleted[aria-expanded="false"] .ui-icon { transform: rotate(-90deg); }
-.todo-section.remind:not(.no-reminders) h4 { margin-bottom: 8px; }
-.todo-section.no-reminders { flex-wrap: wrap; padding-block: 12px; }
-.todo-section.no-reminders .todo-empty { padding: 0; text-align: start; font-size: 12px; }
-.todo-section.no-reminders .todo-empty .ui-icon { margin: 0 2px; }
-.todo-line {
-  display: flex; align-items: flex-start; gap: 10px; padding: 7px 4px;
-  border-bottom: 1px solid var(--border); font-size: 13.5px;
-}
-.todo-line:last-child { border-bottom: none; }
-.todo-line .tl-body { flex: 1; min-width: 0; }
-.todo-line .tl-text { word-break: break-word; }
-.todo-line .tl-meta { font-size: 11px; color: var(--fg-dim); margin-top: 2px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.todo-line .tl-meta .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; box-shadow: inset 0 0 0 1px var(--border); }
-.todo-line .tl-meta .link { color: color-mix(in srgb, var(--accent) 40%, var(--fg)); cursor: pointer; overflow-wrap: anywhere; }
-.todo-line .tl-meta .link:is(:hover, :focus-visible) { text-decoration: underline; }
-.todo-line .tl-flag { font-size: 11px; color: var(--fg-dim); flex-shrink: 0; margin-top: 2px; white-space: nowrap; }
-.todo-line .tl-flag:is(.overdue, .today) { padding: 3px 7px; border-radius: 6px; font-weight: 600; }
-.todo-line .tl-flag.today { background: var(--accent-soft); color: color-mix(in srgb, var(--accent) 40%, var(--fg)); }
-.todo-line .tl-flag.overdue { background: rgba(229,72,77,.12); color: color-mix(in srgb, #e5484d 68%, var(--fg)); }
-.todo-line .tl-actions { display: flex; gap: 2px; }
-.todo-line :is(.tl-edit, .tl-del, .tl-focus) {
-  background: transparent; border: 0; color: var(--fg-dim); cursor: pointer; border-radius: 6px;
-  width: 26px; height: 26px; display: inline-grid; place-items: center; padding: 0;
-}
-.todo-line :is(.tl-edit, .tl-del, .tl-focus) .ui-icon { width: 14px; height: 14px; }
-@media (hover: hover) {
-  .todo-line:not(:hover, :focus-within) :is(.tl-edit, .tl-del, .tl-focus) { opacity: 0; }
-}
-.todo-line .tl-focus:hover, .todo-line .tl-edit:hover { background: var(--bg-soft); color: var(--fg); }
-.todo-line .tl-del:hover { background: rgba(229,72,77,.12); color: #e5484d; }
-.todo-empty { text-align: center; color: color-mix(in srgb, var(--fg-dim) 70%, var(--fg)); font-size: 13px; padding: 26px 0; }
-.todo-empty .ui-icon { width: 1em; height: 1em; vertical-align: -0.14em; }
 
 /* 主题编辑器弹窗 */
 .theme-editor-modal {
@@ -1303,8 +1201,7 @@ select option {
 }
 
 /* ---------- 毛玻璃 / 玻璃拟态 ---------- */
-body.glass .note,
-body.glass .memo-row {
+body.glass .note {
   background-color: color-mix(in srgb, var(--note-color, #f7d65a) 46%, transparent) !important;
   -webkit-backdrop-filter: blur(11px) saturate(1.2);
   backdrop-filter: blur(11px) saturate(1.2);
@@ -1320,8 +1217,12 @@ body.glass.bright-bg.workspace-wallpaper #board .note {
   background-color: color-mix(in srgb, var(--note-color, #f7d65a) 50%, var(--glass-underlay)) !important;
 }
 body.glass.bright-bg.workspace-wallpaper #board .note.note-text-light { --glass-underlay: rgb(0 0 0 / 48%); }
-body.glass .note:hover,
-body.glass .memo-row:hover { box-shadow: var(--note-shadow-hover, 0 12px 40px rgba(0, 0, 0, 0.32)); }
+body.glass .note:hover { box-shadow: var(--note-shadow-hover, 0 12px 40px rgba(0, 0, 0, 0.32)); }
+/* Preserve the tint when the glass and its text would otherwise both be dark or light. */
+body.glass:not(.light-mode) #board .note:not(.note-text-light),
+body.glass.light-mode #board .note.note-text-light {
+  background-color: color-mix(in srgb, var(--note-color) 76%, transparent) !important;
+}
 
 /* ---------- 内联图片 ---------- */
 .note-content .inline-img,
@@ -1562,24 +1463,6 @@ body.glass .doc-pick-item {
 }
 body.glass .doc-pick-item:hover { border-color: var(--accent); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.32); }
 
-/* 玻璃拟态统一：待办区各面板与输入框同样应用 */
-body.glass .todo-section.items,
-body.glass .todo-section.remind,
-body.glass .todo-add-box input {
-  -webkit-backdrop-filter: blur(11px) saturate(1.2);
-  backdrop-filter: blur(11px) saturate(1.2);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-}
-body.glass #todoList { --todo-glass: 78%; }
-body.glass .todo-section.items {
-  background-color: color-mix(in srgb, var(--todo-items-bg, var(--bg-soft)) var(--todo-glass), transparent) !important;
-}
-body.glass .todo-section.remind {
-  background-color: color-mix(in srgb, var(--todo-remind-bg, var(--bg-soft)) var(--todo-glass), transparent) !important;
-}
-body.glass .todo-add-box input {
-  background-color: color-mix(in srgb, var(--todo-search-bg, var(--bg-soft)) var(--todo-glass), transparent) !important;
-}
 
 /* ---------- 明亮/复杂背景下的可读性增强（body.bright-bg） ---------- */
 /* 不整图压暗：仅轻微提升饱和/对比，保住背景亮度与色彩；可读性由下方控件底/文字投影保证 */
@@ -1612,7 +1495,6 @@ body.bright-bg .tb-btn.secondary {
 }
 /* 便签正文在复杂背景下：仅当文字为浅色时加投影提升可读性，深色文字保持锐利 */
 body.bright-bg .note.note-text-light .note-content,
-body.bright-bg .memo-row.note-text-light .note-content,
 body.bright-bg .doc-editor.note-text-light .doc-content {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.38), 0 0 1px rgba(0, 0, 0, 0.22);
 }
@@ -1787,7 +1669,7 @@ body.bright-bg .icon-btn:disabled:hover {
 .desktop-notes[open] .dn-summary::before { transform: rotate(90deg); }
 .dn-count {
   min-width: 20px; text-align: center; padding: 0 6px; border-radius: 999px;
-  background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600;
+  background: var(--accent-soft); color: var(--accent-contrast); font-size: 12px; font-weight: 600;
 }
 .dn-empty { color: var(--fg-dim); font-size: 12px; padding: 4px 10px; }
 /* 桌面便签导航跟随窗口顶栏的「亚克力」状态（与标题栏/筛选栏同款 blur18/saturate1.4），
@@ -1913,11 +1795,6 @@ body.topbar-acrylic .filter-status {
 #filterbar :is(.chip, .dn-summary, .canvas-gadget-heading) > .ui-icon { color: var(--fg-dim); }
 #filterbar .chip.active > .ui-icon { color: var(--fg); }
 #filterbar .dn-summary::before { order: 1; }
-.workspace-tagline {
-  border-inline-start: 1px solid var(--border); padding-inline-start: 12px;
-  margin-inline-start: 4px; color: var(--fg-dim); font-size: 12px;
-}
-.workspace-heading { min-height: 47px; gap: 12px; padding-block: 5px 3px; }
 .workspace-welcome, .workspace-context { display: flex; align-items: center; min-width: 0; gap: 8px; }
 .workspace-welcome { font-size: 12px; color: var(--fg-dim); gap: 6px; padding-inline-start: 10px; border-inline-start: 1px solid var(--border); }
 #workspaceGreeting { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1948,19 +1825,16 @@ body:not(.light-mode) .workspace-welcome .ui-icon { color: #edba61; }
 .compact-quick-tools:empty { display: none; }
 :is(.note-tools, .memo-tools).compact-tools .t-more { flex: none; }
 @media (hover: hover) {
-  :is(.note, .memo-row):not(:hover):not(:focus-within) .compact-quick-tools {
+  /* Editing the note does not request its toolbar. Only keyboard focus
+     within the controls or a crowded-card fallback needs inline actions. */
+  .note-tools.compact-tools:not(:popover-open,:focus-within,[data-inline]) .compact-quick-tools,
+  .memo-row:not(:hover):not(:focus-within) .compact-quick-tools {
     max-width: 0; overflow: hidden; opacity: 0; pointer-events: none;
   }
 }
 @media (hover: none) {
   .compact-quick-tools:not(:focus-within) { max-width: 0; overflow: hidden; opacity: 0; pointer-events: none; }
   .compact-quick-tools:focus-within { opacity: 1; pointer-events: auto; }
-}
-@media (max-width: 820px) {
-  .workspace-tagline, .workspace-context > .ui-icon, .workspace-welcome { display: none; }
-  .workspace-heading #btnAdd { flex: none; white-space: nowrap; }
-  .workspace-heading { display: flex; gap: 8px; min-height: 46px; padding-block: 6px 0; }
-  .workspace-context h1 { font-size: 16px; }
 }
 
 /* Wallpaper acrylic: steady contrast for controls, with the wallpaper still visible through the tint. */
@@ -2014,8 +1888,9 @@ body.workspace-wallpaper.topbar-acrylic #btnAdd {
   background: color-mix(in srgb, var(--accent) 60%, #17212b);
   color: #fff;
 }
-body.workspace-wallpaper.topbar-acrylic .workspace-toolbar .view-btn.active {
-  color: var(--chrome-ink); background: var(--chrome-selected);
+body.workspace-wallpaper.topbar-acrylic .workspace-toolbar .view-btn.active { color: var(--chrome-ink); }
+body.workspace-wallpaper.topbar-acrylic .workspace-toolbar .view-toggle::before {
+  background: var(--chrome-selected);
   box-shadow: inset 0 -2px var(--chrome-mark);
 }
 body.workspace-wallpaper.topbar-acrylic .dn-count {
@@ -2038,25 +1913,19 @@ body.workspace-wallpaper.topbar-acrylic .workspace-toolbar .tb-more-menu .tb-btn
 body.workspace-wallpaper.topbar-acrylic :is(#titlebar, #filterbar, #workspaceHeader, #filterStatus) {
   text-shadow: 0 1px 3px var(--chrome-text-edge);
 }
-body.workspace-wallpaper.topbar-acrylic :is(.workspace-tagline, .workspace-welcome, #filterbar .chip, .workspace-group-header, .search-box input) {
+body.workspace-wallpaper.topbar-acrylic :is(.workspace-welcome, #filterbar .chip, .workspace-group-header, .search-box input) {
   font-weight: 550;
 }
 body.workspace-wallpaper.topbar-acrylic #filterbar .chip.active { font-weight: 650; }
-body.workspace-wallpaper.topbar-acrylic .workspace-toolbar .search-box {
+body.workspace-wallpaper.topbar-acrylic #titlebar .search-box {
   background: color-mix(in srgb, var(--chrome-base) 22%, transparent);
 }
-body.workspace-wallpaper.topbar-acrylic .workspace-toolbar .search-box input::placeholder {
+body.workspace-wallpaper.topbar-acrylic #titlebar .search-box input::placeholder {
   color: var(--chrome-ink);
 }
 #toolbarSortRules { display: grid; gap: 3px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
 #toolbarSortRules button::before { content: ''; display: inline-block; width: 17px; margin-inline-end: 5px; }
 #toolbarSortRules button[aria-checked="true"]::before { content: '✓'; font-weight: 700; }
-/* Keep canvas zoom on the heading row so its controls cannot cover the action row. */
-@media (min-width: 1320px) {
-  #workspaceHeader .workspace-toolbar { flex-wrap: nowrap; gap: 12px; }
-  #workspaceHeader .workspace-toolbar .tb-center { flex: 1 1 200px; max-width: 950px; }
-  #workspaceHeader .workspace-toolbar .view-btn { padding-inline: 10px; }
-}
 body.topbar-acrylic #settingsPanel {
   background: var(--topbar-bg, var(--bg));
   backdrop-filter: blur(18px) saturate(1.4);
@@ -2093,6 +1962,7 @@ body.topbar-acrylic #settingsPanel .sp-nav-item.active {
 #workspace:has(.settings-open) #filterbar { visibility: hidden; }
 @media (min-width: 821px) {
   #settingsPanel { inset-inline-start: -210px; }
+  .sidebar-compact #settingsPanel { inset-inline-start: -60px; }
   #settingsPanel .sp-nav { flex: 0 0 210px; }
 }
 @media (max-width: 820px) {
@@ -2132,8 +2002,6 @@ body.glass .preview-note {
   background: color-mix(in srgb, var(--preview-note-color) 68%, transparent);
   backdrop-filter: blur(12px);
 }
-#settingsPanel .appearance-controls .theme-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }
-#settingsPanel .appearance-controls .theme-card .preview { height: 32px; }
 #settingsPanel .appearance-controls .seg.active {
   color: var(--fg); background: var(--accent-soft); border-color: var(--accent);
 }
@@ -2219,25 +2087,6 @@ body #settingsPanel .sp-tab[data-tab="appearance"].sp-tab { max-width: 960px; ga
   background: var(--settings-raised); border-color: var(--border);
   box-shadow: 0 1px 3px rgba(0,0,0,.12); font-weight: 600;
 }
-#settingsPanel .appearance-controls .theme-grid { grid-template-columns: repeat(5, minmax(0,1fr)); gap: 7px; }
-#settingsPanel .appearance-controls .theme-card { padding: 6px; gap: 4px; border-radius: 9px; }
-#settingsPanel .appearance-controls .theme-card .preview { height: 26px; }
-#settingsPanel .appearance-controls .theme-card .mini-note { border-radius: 5px; }
-#settingsPanel .appearance-controls .theme-card.active { background: var(--accent-soft); border-color: var(--accent); }
-.theme-check { display: none; }
-.theme-card.active .theme-check {
-  display: grid; place-items: center; position: absolute; inset-block-start: 3px; inset-inline-end: 3px;
-  width: 17px; height: 17px; border-radius: 50%; background: var(--accent); color: var(--hl-fg);
-}
-.theme-check .ui-icon { width: 13px; height: 13px; stroke-width: 2.5; }
-.theme-card.custom:hover .theme-check { visibility: hidden; }
-@media (max-width: 820px) {
-  #settingsPanel .appearance-controls .theme-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-
-.preview-note { max-width: 360px; }
-#settingsPanel .appearance-controls .theme-card.add-card { min-height: 62px; }
-.theme-card.active .theme-check { background: var(--settings-raised); color: var(--fg); border: 1px solid var(--accent); }
 
 
 .color-pop.ctx-menu {
@@ -2442,9 +2291,6 @@ body.topbar-acrylic #settingsPanel .sp-tab {
 #settingsPanel .dir-row input { min-width: 0; }
 #settingsPanel :is(.bg-actions, .seg-row) { flex-wrap: wrap; }
 #settingsPanel .appearance-controls { background: none; border: 0; padding: 0; }
-#settingsPanel .appearance-controls .theme-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 90px), 1fr));
-}
 body #settingsPanel .sp-tab[data-tab="appearance"].sp-tab {
   max-width: 1220px;
   align-items: start;
@@ -2580,41 +2426,6 @@ body:not(.light-mode) :is(#filterbar .workspace-nav-items, #filterbar #groupChip
   .preview-note-todo, .preview-note-list, .appearance-preview-hint { display: none; }
 }
 
-/* Memo rows use their own spacing and keep the editing surface in place. */
-#memoList { gap: 9px; max-width: 780px; container-type: inline-size; }
-#memoList .memo-row {
-  padding: 8px 13px;
-  border-radius: 11px;
-  flex-shrink: 0;
-}
-body.glass #memoList .memo-row {
-  background-color: color-mix(in srgb, var(--note-color, var(--bg-soft)) 75%, transparent) !important;
-  backdrop-filter: blur(16px) saturate(.85);
-  box-shadow: 0 2px 9px rgba(0,0,0,.12);
-}
-#memoList .memo-head { gap: 7px; flex-wrap: nowrap; }
-#memoList .memo-head .note-title { flex: 1 1 0; width: 0; text-overflow: ellipsis; }
-#memoList .memo-head .note-title:focus { text-overflow: clip; }
-#memoList .memo-tools { flex: none; flex-wrap: nowrap; margin-left: 0; }
-.memo-full-tools { display: flex; gap: 2px; }
-@container (max-width: 620px) {
-  #memoList .memo-tools :is(.compact-quick-tools, .memo-full-tools) { display: none; }
-}
-#memoList .memo-body { padding: 2px 0; }
-#memoList .memo-body .note-content { font-weight: 400; }
-#memoList .memo-body .note-content:empty::before { color: inherit; opacity: .72; }
-#memoList .memo-foot { margin-top: 1px; }
-#memoList .memo-foot :is(.group-tag, .reminder-chip) { opacity: .9; }
-#memoList .memo-row:not(:focus-within):has(.note-content[contenteditable="true"]:empty) .memo-body {
-  padding: 0;
-}
-#memoList .memo-row:not(:focus-within) .note-content[contenteditable="true"]:empty {
-  min-height: 3px;
-  height: 3px;
-  padding: 0;
-  overflow: hidden;
-}
-#memoList .memo-row:not(:focus-within) .note-content:empty::before { content: none; }
 
 /* Document mode uses one catalog surface and a separate reading page. */
 #docList .doc-picker-head {
@@ -2711,7 +2522,6 @@ body.glass #docList .doc-editor {
   mask-composite: intersect;
 }
 
-#todoList button.link { background: none; border: 0; padding: 0; font: inherit; text-align: start; }
 
 .save-warning {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -2725,10 +2535,9 @@ body.glass #docList .doc-editor {
 .save-warning button:hover { background: #f6d389; }
 #saveWarning { position: fixed; inset: auto 12px 12px auto; z-index: 9500; border-radius: 8px; }
 
-.workspace-toolbar .tb-center { position: relative; }
 #recentNotes {
   position: absolute; inset: calc(100% + 6px) auto auto 0;
-  z-index: 9; width: min(100%, 400px); max-height: min(55vh, 350px); overflow: auto;
+  z-index: 9; width: min(100%, 580px); max-height: min(55vh, 350px); overflow: auto;
   padding: 5px; border: 1px solid var(--border); border-radius: 10px;
   background: var(--bg); color: var(--fg); box-shadow: 0 6px 22px rgba(0,0,0,.18);
 }

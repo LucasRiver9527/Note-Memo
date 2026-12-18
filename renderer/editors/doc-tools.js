@@ -3,7 +3,7 @@ const DocTools = (() => {
   let dispose = () => {};
 
   /** @param {HTMLElement} content @param {string} query */
-  function scan(content, query) {
+  function scan(content, query, outline) {
     /** @type {Range[]} */
     const hits = [];
     const pattern = query && new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
@@ -14,6 +14,7 @@ const DocTools = (() => {
 
     function flush() {
       if (!text) return;
+      if (outline) outline.line(text, spans);
       // 按 Unicode 码点计数，避免为整篇长文生成字符数组。
       for (const _ of text.replace(/\s/g, '')) count++;
       if (pattern) {
@@ -36,7 +37,7 @@ const DocTools = (() => {
     /** @param {Node} node */
     function walk(node) {
       if (node instanceof Text) {
-        if (pattern && node.length) spans.push({ node, offset: text.length });
+        if ((pattern || outline) && node.length) spans.push({ node, offset: text.length });
         text += node.data;
         return;
       }
@@ -63,6 +64,7 @@ const DocTools = (() => {
     const saved = $('#docSaved');
     const events = new AbortController();
     const { signal } = events;
+    const reading = DocReading.bind(content, signal);
     let pending = false;
     let fade, refresh;
     let focus, selection;
@@ -94,8 +96,10 @@ const DocTools = (() => {
     function update(locate = false) {
       clearTimeout(refresh);
       clear();
-      const result = scan(content, bar.hidden ? '' : input.value);
-      $('#docChars').textContent = result.count.toLocaleString() + ' ' + t(result.count === 1 ? 'doc_chars_one' : 'doc_chars');
+      const outline = reading.beginScan();
+      const result = scan(content, bar.hidden ? '' : input.value, outline);
+      reading.refresh(outline, result.count);
+      if (outline) $('#docChars').textContent = result.count.toLocaleString() + ' ' + t(result.count === 1 ? 'doc_chars_one' : 'doc_chars');
       if (bar.hidden) return;
       hits = result.hits;
       index = locate ? 0 : Math.max(0, Math.min(index, hits.length - 1));
@@ -167,9 +171,13 @@ const DocTools = (() => {
     // 只在内容变化后重算。查找框输入和工具栏状态均不触发正文保存。
     const observer = new MutationObserver(() => {
       clearTimeout(refresh);
+      if (!TextEditing.composingIn(content)) refresh = window.setTimeout(update, 120);
+    });
+    content.addEventListener('compositionstart', () => clearTimeout(refresh));
+    content.addEventListener('compositionend', () => {
+      clearTimeout(refresh);
       refresh = window.setTimeout(update, 120);
     });
-    observer.observe(content, { subtree: true, characterData: true, childList: true });
     $('.doc-editor').addEventListener('input', event => {
       if (event.target !== content && event.target !== $('#docTitle')) return;
       if (pending) return;
@@ -193,6 +201,7 @@ const DocTools = (() => {
       dispose = () => {};
     };
     update();
+    observer.observe(content, { subtree: true, characterData: true, childList: true });
   }
-  return { bind, dispose: () => dispose() };
+  return { bind, scan, dispose: () => dispose() };
 })();

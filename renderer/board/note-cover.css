@@ -1,0 +1,47 @@
+/* The original marker stays in the editor for selection, copy and rich-text round trips. */
+#board .board-cover {
+  flex: none; position: relative; max-height: calc(100% - 124px); cursor: grab;
+}
+#board .board-cover img, #coverEditor img {
+  display: block; width: 100%; height: 100%; object-fit: cover;
+  pointer-events: none; user-select: none;
+}
+#board .note:has(> .board-cover) .note-content:not(:focus-within) .cover-source { display: none; }
+#board .note:has(> .board-cover) .note-content:not(:focus-within) .cover-source:first-child + br { display: none; }
+#board .note:has(> .board-cover) .note-head:has(.compact-tools) { padding-top: 10px; padding-bottom: 0; }
+#board .note:has(> .board-cover) .note-body { padding-block: 1px 2px; }
+#board .note:has(> .board-cover) .note-content { line-height: 1.45; }
+#board .note:has(> .board-cover) .note-foot { padding-block: 3px 7px; }
+#board :is(.img-cover, .cover-edit) {
+  position: absolute; inset: 4px auto auto 4px; display: grid; place-items: center;
+  background: #10201ed6; color: white; font: inherit; font-size: 12px;
+  width: 24px; height: 24px; border: 0; border-radius: 6px; cursor: pointer;
+}
+#board .cover-edit { inset: 10px 10px auto auto; width: auto; padding-inline: 9px; height: 28px; }
+#board .inline-img.img-missing .img-cover, body.multi-select #board :is(.cover-edit,.img-cover) { display: none; }
+@media (hover: hover) {
+  #board :is(.inline-img, .board-cover):not(:hover,:focus-within) :is(.img-cover, .cover-edit) {
+    opacity: 0; pointer-events: none;
+  }
+}
+#coverEditor {
+  margin: auto; width: min(420px, 92vw); padding: 20px; border-radius: 16px;
+  border: 1px solid var(--border); color: var(--fg); background: var(--bg); box-shadow: var(--shadow);
+}
+#coverEditor::backdrop { background: #10181752; }
+#coverEditor form { display: grid; gap: 14px; }
+#coverTitle { font-size: 18px; }
+#coverEditor .cover-frame {
+  width: 100%; border-radius: 10px; overflow: hidden; cursor: grab;
+  touch-action: none; user-select: none;
+}
+#coverEditor .cover-frame:active { cursor: grabbing; }
+#coverEditor :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#coverTip { color: var(--fg); opacity: .8; font-size: 13px; line-height: 1.55; }
+#coverEditor label, #coverEditor footer { display: flex; gap: 8px; align-items: center; }
+#coverEditor input { min-width: 50px; flex: 1; accent-color: var(--accent); }
+#coverEditor output { font-variant-numeric: tabular-nums; }
+#coverEditor footer { justify-content: end; }
+#coverEditor .sp-btn { width: auto; color: var(--fg); }
+#coverEditor .primary { color: var(--accent-ink); }
+#coverEditor .remove { margin-right: auto; border-color: transparent; padding-inline: 2px; }

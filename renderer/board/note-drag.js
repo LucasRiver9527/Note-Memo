@@ -155,8 +155,14 @@ function startDrag(el, n, e) {
   let rect = board.getBoundingClientRect();
   const z = (typeof boardZoom === 'function') ? boardZoom() : 1;
   const npos = effPos(n);
-  const offsetX = (e.clientX - rect.left) / z - npos.x;
-  const offsetY = (e.clientY - rect.top) / z - npos.y;
+  // Pick up a moving card under the pointer, without committing a half-finished
+  // arrangement to history. A click or cancelled drag still leaves it settled.
+  const moving = el.classList.contains('card-shift') ? el.getBoundingClientRect() : null;
+  const shiftX = moving ? (moving.left - rect.left) / z - npos.x : 0;
+  const shiftY = moving ? (moving.top - rect.top) / z - npos.y : 0;
+  WorkspaceMotion.interrupt();
+  const offsetX = (e.clientX - rect.left) / z - npos.x - shiftX;
+  const offsetY = (e.clientY - rect.top) / z - npos.y - shiftY;
 
   // 批量模式：拖动任意已选便签，其余选中便签同步移动
   const batch = multiSelect && selectedNotes.has(n.id);
@@ -171,7 +177,7 @@ function startDrag(el, n, e) {
 
   el.classList.add('dragging');
   document.body.classList.add('note-dragging');
-  el.style.transform = 'translate3d(0,0,0)';
+  el.style.transform = `translate3d(${shiftX}px,${shiftY}px,0)`;
 
   // UX：拖动期间把被拖动的卡片暂时抬到所有「未被拖动」的板内卡片之上。
   // 仅改 inline z-index（不改 n.z/zCounter，不持久化），并记录原值以便原样恢复。
@@ -314,6 +320,7 @@ function startResize(el, n, e) {
     n.h = h;
     n.updatedAt = Date.now();
     el.__snap = noteFingerprint(n);
+    refreshFoot(el, n);
     save();
     syncBoardSize();
   };

@@ -32,6 +32,24 @@ test('往返：纯文本保持不变', () => {
   assert.strictEqual(roundTrip('含 <>&"\' 等需转义字符'), '含 <>&"\' 等需转义字符');
 });
 
+test('原生段落：Enter、多行粘贴、首尾空行和格式在重开后不粘连也不重复', () => {
+  for (const [html, expected] of [
+    ['## 日落<div>湖边</div><div><br></div><div>## 返程</div>', '## 日落\n湖边\n\n## 返程'],
+    ['<div>甲</div><div>乙</div><div>丙</div>', '甲\n乙\n丙'],
+    ['甲<div><font color="red"><span style="background-color: yellow"><br></span></font></div><div>乙</div>', '甲\n\n乙'],
+    ['<br><div>第二行</div>', '\n第二行'],
+    ['<div><br></div><div><br></div><div>第三行</div>', '\n\n第三行'],
+    ['<div>末尾</div><div><br></div><div><br></div>', '末尾\n\n'],
+    ['<p><b>加粗</b></p><p>软<br>换行</p>结尾', '**加粗**\n软\n换行\n结尾'],
+    ['首行<div><b>第二行</b></div>第三行', '首行\n**第二行**\n第三行']
+  ]) {
+    const root = doc.createElement('div');
+    root.innerHTML = html;
+    assert.strictEqual(readRichContent(root), expected);
+    assert.strictEqual(roundTrip(expected), expected);
+  }
+});
+
 test('往返：加粗 **text**', () => {
   assert.strictEqual(roundTrip('前**粗**后'), '前**粗**后');
 });

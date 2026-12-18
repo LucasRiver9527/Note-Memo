@@ -67,27 +67,39 @@ function createDesktopSnap({ BrowserWindow, screen, platform = process.platform,
       if (session && session.pending) renderCandidate(session, session.pending);
     }).catch(error => { if (!disposed && preview === p) fail(error); });
   }
+  let placing = false;
   function renderCandidate(current, candidate) {
     current.pending = candidate;
     current.advertised = null;
     if (!candidate) { hide(); return; }
     ensurePreview();
-    if (!ready) return;
-    const display = screen.getAllDisplays().find(d => d.id === candidate.displayId);
-    if (!display) { cancel(); return; }
-    const pixels = native.targetPhysicalBounds(current.window, candidate, display, OPTIONS.inset, screen);
-    native.placePreview(preview, pixels);
-    const classes = [appearance.dark ? 'dark' : '', candidate.xEdge, candidate.yEdge].filter(Boolean).join(' ');
-    const p = preview, ticket = generation;
-    p.webContents.executeJavaScript('document.getElementById("outline").className=' + JSON.stringify(classes)
-      + ';document.documentElement.style.setProperty("--radius",' + JSON.stringify(appearance.radius + 'px') + ')')
-      .then(() => {
-        if (preview !== p || session !== current || current.pending !== candidate) return;
-        p.showInactive();
-        p.moveTop();
-        current.advertised = { candidate, pixels };
-      })
-      .catch(error => { if (!disposed && preview === p && generation === ticket) fail(error); });
+    if (!ready || placing) return;
+    placeCandidate(current, candidate, preview, generation);
+  }
+  async function placeCandidate(current, candidate, p, ticket) {
+    // Only one native placement at a time. Keep just the latest drag sample.
+    placing = true;
+    try {
+      const display = screen.getAllDisplays().find(d => d.id === candidate.displayId);
+      if (!display) { cancel(); return; }
+      const pixels = native.targetPhysicalBounds(current.window, candidate, display, OPTIONS.inset, screen);
+      await native.placePreview(p, pixels);
+      if (preview !== p || session !== current || current.pending !== candidate) return;
+      const classes = [appearance.dark ? 'dark' : '', candidate.xEdge, candidate.yEdge].filter(Boolean).join(' ');
+      await p.webContents.executeJavaScript('document.getElementById("outline").className=' + JSON.stringify(classes)
+        + ';document.documentElement.style.setProperty("--radius",' + JSON.stringify(appearance.radius + 'px') + ')');
+      if (preview !== p || session !== current || current.pending !== candidate) return;
+      p.showInactive();
+      p.moveTop();
+      current.advertised = { candidate, pixels };
+    } catch (error) {
+      if (!disposed && preview === p && generation === ticket) fail(error);
+    } finally {
+      placing = false;
+      if (ready && session?.pending && (session !== current || session.pending !== candidate)) {
+        renderCandidate(session, session.pending);
+      }
+    }
   }
   function attach(window) {
     if (disposed || platform !== 'win32' || attached.has(window)) return;
@@ -130,7 +142,7 @@ function createDesktopSnap({ BrowserWindow, screen, platform = process.platform,
       session = null; hide();
       const ticket = ++generation;
       // Windows must finish Escape restoration / native Snap before committing.
-      setImmediate(() => {
+      setImmediate(async () => {
         if (ticket !== generation || disposed || !enabled || nativeUnavailable || window.isDestroyed() || !window.isVisible() || window.isMaximized()) return;
         if (!ended.moving || !ended.advertised) return;
         try {
@@ -141,8 +153,10 @@ function createDesktopSnap({ BrowserWindow, screen, platform = process.platform,
           if (!target) return;
           const pixels = native.targetPhysicalBounds(window, advertised.candidate, display, OPTIONS.inset, screen);
           if (!sameBounds(pixels, advertised.pixels)) return;
-          native.moveToPhysical(window, pixels);
-        } catch (error) { fail(error); }
+          await native.moveToPhysical(window, pixels);
+        } catch (error) {
+          if (!disposed && ticket === generation && !window.isDestroyed()) fail(error);
+        }
       });
     };
     const invalidate = () => { if (session && session.window === window) cancel(); else generation++; };

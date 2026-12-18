@@ -19,6 +19,10 @@ function syncCaptureShortcut() {
   const inWorkspace = state.settings.globalCreateMode === 'workspace';
   $('#btnEmptyQuick kbd').textContent = inWorkspace ? '' : key;
   $('#btnAdd').title = t('board_new_note') + (inWorkspace && key ? ' (' + key + ')' : '');
+  const conflict = Shortcuts.whichShortcut({ ctrlKey: true, key: 'k' }, state.settings);
+  $('#searchHint').hidden = !!conflict;
+  if (conflict) $('#searchInput').removeAttribute('aria-keyshortcuts');
+  else $('#searchInput').setAttribute('aria-keyshortcuts', 'Control+K');
 }
 
 // 渲染「快捷键」设置面板：列出所有快捷键（全局 + 编辑器），点击可重新按键，底部有恢复默认。

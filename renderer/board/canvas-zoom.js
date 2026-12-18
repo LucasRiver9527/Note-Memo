@@ -12,7 +12,7 @@
 
 /* ============ 画布缩放 / 平移 ============ */
 function boardZoom() {
-  return state.settings.boardZoom || 1;
+  return window.BoardNavigation?.zoom || state.settings.boardZoom || 1;
 }
 
 // 把 #board 的已算好的未缩放尺寸（dataset.uw/uh）套用当前缩放：width/height *= zoom + transform: scale。
@@ -41,6 +41,7 @@ function syncZoomToolbar() {
   const expanded = wrap.classList.contains('expanded');
   $('#ctGroup').inert = !expanded;
   $('#btnZoomFit').disabled = !boardEls.size;
+  $('#btnOverview').disabled = !BoardNavigation.available;
   const ratio = Math.round(boardZoom() * 100) + '%';
   const toggle = $('#ctExpand');
   const action = t(expanded ? 'canvas_zoom_toggle_close' : 'canvas_zoom_toggle');
@@ -52,6 +53,8 @@ function syncZoomToolbar() {
 
 // 调整缩放。anchor：{ mode: 'cursor'|'center'|'reset', x, y }。
 function applyBoardZoomRatio(newRatio, anchor) {
+  WorkspaceMotion.interrupt();
+  if (BoardNavigation.zoom) return BoardNavigation.setZoom(newRatio);
   const canvas = $('#canvas');
   const board = $('#board');
   if (!canvas || !board) return;
@@ -79,6 +82,7 @@ function applyBoardZoomRatio(newRatio, anchor) {
 }
 
 function fitVisibleNotes() {
+  BoardNavigation.exit();
   const canvas = $('#canvas');
   // 使用当前渲染的卡片，排除搜索隐藏项、折叠分组、钉桌便签与画布背景笔迹。
   const rects = Array.from(boardEls.values(), el => ({
@@ -97,6 +101,8 @@ function zoomStep(dir) {
 }
 
 function zoomReset() {
+  WorkspaceMotion.interrupt();
+  if (BoardNavigation.zoom) return BoardNavigation.setZoom(1);
   const canvas = $('#canvas');
   const board = $('#board');
   if (!canvas || !board) return;
@@ -121,8 +127,9 @@ function zoomReset() {
 function startCanvasPan(e) {
   const canvas = $('#canvas');
   const pointerId = e.pointerId;
-  const startX = e.clientX;
-  const startY = e.clientY;
+  let startX = e.clientX;
+  let startY = e.clientY;
+  const focused = BoardNavigation.anchor;
   const sl = canvas.scrollLeft;
   const st = canvas.scrollTop;
   canvas.style.cursor = 'grabbing';
@@ -130,6 +137,13 @@ function startCanvasPan(e) {
   canvas.setPointerCapture(pointerId);
   const onMove = (ev) => {
     if (ev.pointerId !== pointerId) return;
+    if (focused !== BoardNavigation.anchor) return onUp();
+    if (focused) {
+      BoardNavigation.pan(ev.clientX - startX, ev.clientY - startY);
+      startX = ev.clientX;
+      startY = ev.clientY;
+      return;
+    }
     canvas.scrollLeft = Math.max(0, sl - (ev.clientX - startX));
     canvas.scrollTop = Math.max(0, st - (ev.clientY - startY));
   };

@@ -543,11 +543,13 @@ test('编辑便签标题时收起卡片工具，退出后恢复', async () => {
       const title = card.locator('.note-title');
       const toolbar = card.locator(tools);
       await card.hover();
+      const floating = await toolbar.evaluate(el => el.matches(':popover-open'));
       const before = await title.boundingBox();
       await title.focus();
       await expect(toolbar).toBeHidden();
       const editing = await title.boundingBox();
-      expect(editing.width).toBeGreaterThan(before.width);
+      if (floating) expect(editing.width).toBeGreaterThanOrEqual(before.width);
+      else expect(editing.width).toBeGreaterThan(before.width);
       await title.press('Tab');
       await expect(toolbar).toBeVisible();
     }

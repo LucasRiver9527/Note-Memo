@@ -88,8 +88,8 @@ function makeWorkspaceNote(pos, allPos, groupId, gadget = null) {
     x: pos.x,
     y: pos.y,
     positionAll: { x: allPos.x, y: allPos.y },
-    w: gadget ? 262 : LAYOUT.defaultW,
-    h: gadget ? (gadget.kind === 'calendar' ? 378 : 230) : LAYOUT.newH,
+    w: gadget?.kind === 'calendar' ? 262 : LAYOUT.defaultW,
+    h: gadget?.kind === 'calendar' ? 378 : LAYOUT.newH,
     createdAt: Date.now(),
     updatedAt: Date.now()
   };
@@ -104,9 +104,14 @@ function focusNewNote(id) {
   }
 }
 
+function supportsNoteInView(note, mode) {
+  return !note.gadget || mode === 'board' ||
+    (mode === 'memo' && note.gadget.kind === 'timer' && !note.desktopPin);
+}
+
 function noteInWorkspaceScope(note) {
   if (note.desktopPin && !note.gadget) return false;
-  if (note.gadget && (state.settings.viewMode !== 'board' || docPickerReturn)) return false;
+  if (note.gadget && !supportsNoteInView(note, docPickerReturn ? 'doc' : state.settings.viewMode)) return false;
   if (!!note.archived !== !!filter.archive || isGroupCollapsed(note.groupId)) return false;
   if (filter.archive || filter.group === 'all') return true;
   return filter.group === 'ungrouped' ? !note.groupId : note.groupId === filter.group;
@@ -115,7 +120,8 @@ function noteInWorkspaceScope(note) {
 function matchesWorkspaceSearch(note, query) {
   if (!query) return true;
   const group = state.groups.find((item) => item.id === note.groupId);
-  return (note.title || '').toLowerCase().includes(query) ||
+  const title = note.gadget?.kind === 'timer' && state.settings.viewMode === 'memo' ? t('gadget_timer') : note.title;
+  return (title || '').toLowerCase().includes(query) ||
     !!group?.name.toLowerCase().includes(query) ||
     (note.gadget?.kind === 'timer' && !!note.gadget.text?.toLowerCase().includes(query)) ||
     noteSearchContentMatches(note, query);
@@ -142,5 +148,5 @@ function createNoteWithContent(x, y, content) {
   return n;
 }
 
-  return { nextGridPosition, nextAllPosition, createNote, makeWorkspaceNote, focusNewNote, createNoteWithContent, visibleNotes, matchesWorkspaceSearch, isHiddenByWorkspaceSearch };
+  return { nextGridPosition, nextAllPosition, createNote, makeWorkspaceNote, focusNewNote, createNoteWithContent, visibleNotes, matchesWorkspaceSearch, isHiddenByWorkspaceSearch, supportsNoteInView };
 }));

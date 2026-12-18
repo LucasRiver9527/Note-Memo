@@ -1,0 +1,181 @@
+/* One continuous reading surface. The left gutter stays outside the editing tint. */
+#memoHeading, #memoList {
+  width: min(100%, 1160px); margin-inline: auto; padding-inline: clamp(16px, 3vw, 32px);
+  color: var(--fg);
+}
+#memoHeading {
+  display: flex; align-items: center; gap: 12px;
+  padding-top: clamp(18px, 4vh, 38px); padding-bottom: 6px;
+}
+#memoHeading h1 { margin-right: auto; font-size: clamp(28px, 3.2vw, 46px); line-height: 1.35; letter-spacing: -.02em; }
+#memoHeading :is(button,select) {
+  display: flex; align-items: center; justify-content: center; height: 38px; border: none;
+  border-radius: 9px; background: transparent; font: inherit; color: var(--fg-dim); cursor: pointer;
+}
+#memoHeading label { display: flex; align-items: center; position: relative; color: var(--fg-dim); }
+#memoHeading button { width: 38px; }
+#memoHeading button svg { width: 21px; height: 21px; }
+#memoHeading select { field-sizing: content; appearance: none; padding: 0 27px 0 9px; font-size: clamp(14px, 1.3vw, 18px); }
+#memoHeading option { color: var(--fg); background: var(--bg); }
+#memoHeading label svg { position: absolute; right: 6px; pointer-events: none; width: 14px; }
+#memoHeading :is(button,select):hover { color: var(--fg); background: var(--bg-soft); }
+#memoList { container: memos / inline-size; padding-bottom: 16px; }
+body.workspace-wallpaper :is(#memoHeading,#memoList) { background: color-mix(in srgb, var(--bg) 93%, transparent); }
+.memo-row {
+  --gutter: clamp(92px, 11.7cqw, 128px);
+  --inset: clamp(12px, 2.7cqw, 30px);
+  --size: var(--note-font-size, clamp(15px, calc(var(--font-size) + .62cqw), 23px));
+  position: relative; display: grid; grid-template-columns: var(--gutter) minmax(0,1fr);
+  align-items: center; padding-block: 12px; min-height: clamp(108px, 12cqw, 130px);
+  border-bottom: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
+}
+#memoList .memo-row.selected { border-radius: 12px; box-shadow: none; background: var(--accent-soft); }
+.memo-row.drag-over { background: var(--accent-soft); }
+.memo-foot {
+  position: relative; align-self: start; display: flex; flex-direction: column; align-items: flex-start;
+  padding: 0 3px 0 clamp(23px,3.1cqw,34px); min-width: 0; margin-top: clamp(14px,2.4cqw,26px);
+  color: var(--fg-dim); font-size: clamp(13px,1.55cqw,17px); line-height: 1.4; gap: 4px;
+}
+.memo-foot .date, .memo-progress { font-variant-numeric: tabular-nums; }
+.memo-foot .memo-grip { position: absolute; left: -5px; top: calc(.7em - 13px); width: 25px; height: 26px; opacity: 1; }
+.memo-foot .memo-grip:not(:hover):not(:active)::before {
+  width: 15px; height: 15px; border-radius: 50%; background: var(--note-color);
+  background: oklch(from var(--note-color) min(l, .79) min(calc(c * 2.3), .15) h);
+  box-shadow: inset 0 0 0 1px #8882;
+}
+.memo-foot .group-tag {
+  color: inherit; background: none; border: 0; font: inherit; font-size: .8em; max-width: 100%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; opacity: .85;
+}
+.memo-foot .group-tag:hover { color: var(--fg); text-decoration: underline; }
+.memo-foot .reminder-chip { display: flex; align-items: center; gap: 3px; font-size: 12px; }
+.memo-foot .reminder-chip.overdue { color: var(--fg); background: #e5484d30; border-radius: 4px; }
+.memo-content {
+  min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto;
+  align-content: center; align-items: center; column-gap: 16px; row-gap: 6px;
+  padding: 10px var(--inset); border-radius: 16px; font-family: var(--memo-font, inherit);
+}
+.memo-content > :is(.memo-head,.memo-body,.memo-search) { grid-column: 1; min-width: 0; }
+.memo-row:focus-within .memo-content {
+  background: color-mix(in srgb, var(--note-color) var(--memo-tint, 35%), var(--bg));
+}
+.memo-content :is(.note-content,.note-title,.todo-text) { color: var(--memo-custom, var(--fg)); }
+@media (prefers-reduced-motion: no-preference) {
+  .memo-content { transition: background-color 140ms ease; }
+}
+.memo-head { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.memo-head .note-title {
+  field-sizing: content; flex: 0 1 auto; min-width: 0; text-overflow: ellipsis;
+  font-size: clamp(19px, calc(var(--size) * 1.33), 34px); line-height: 1.3; padding: 0;
+}
+.memo-head .note-title:focus { flex: 1; text-overflow: clip; background: transparent; }
+.memo-pin, .memo-clock { width: 1.3em; height: 1.3em; color: var(--accent-contrast); flex: none; }
+.memo-tools, .memo-full-tools, .memo-format { display: flex; align-items: center; gap: 3px; }
+#memoList .memo-tools { flex: none; margin-left: auto; }
+.memo-tools button {
+  background: transparent; border: none; cursor: pointer; width: 32px; height: 32px; border-radius: 8px;
+  color: inherit; display: inline-flex; align-items: center; justify-content: center;
+}
+.memo-tools button .ui-icon { width: 18px; height: 18px; }
+.memo-tools button:is(:hover,.active) { background: color-mix(in srgb, currentColor 10%, transparent); }
+.memo-format { gap: 8px; }
+.memo-format .memo-highlight { position: relative; }
+.memo-format .memo-highlight::after { content: ""; position: absolute; bottom: 3px; width: 18px; height: 3px; background: var(--hl-color); border-radius: 2px; }
+.memo-content:not(:has(.note-content:focus,.memo-format:focus-within)) .memo-format,
+.memo-content:has(.note-content:focus,.memo-format:focus-within) .memo-format + .compact-quick-tools { display: none; }
+@media (hover: hover) {
+  .memo-row:not(:hover,:focus-within) :is(.memo-tools,.memo-ungrouped),
+  .memo-row:not(:hover,:focus-within) .todo-list:not(:empty) + .todo-add,
+  .memo-row .todo-item:not(:hover,:focus-within) .todo-del { opacity: 0; }
+}
+.memo-body .note-content {
+  min-height: 1.55em; max-height: 260px; overflow-y: auto; white-space: pre-wrap;
+  outline: none; user-select: text; cursor: text; font-family: inherit;
+  font-size: var(--size); line-height: 1.55; overflow-wrap: anywhere; scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--fg) 28%, transparent) transparent;
+}
+.memo-body .note-content:empty::before { content: attr(data-placeholder); opacity: .6; }
+.memo-body .note-content:not(:focus) { color: var(--memo-custom, color-mix(in srgb, currentColor 86%, transparent)); }
+.memo-content:has(.memo-search) .memo-search { grid-column: 1 / -1; grid-row: 3; }
+.memo-content > :is(.memo-photo,.memo-drawing,.memo-progress) {
+  grid-column: 2; grid-row: 1 / span 2; align-self: center;
+}
+.memo-content > :is(.memo-drawing,.memo-photo) {
+  width: min(25cqw, 274px); height: clamp(76px, 9.65cqw, 106px); border-radius: 12px;
+  background: var(--note-color); color: var(--memo-ink); border: 0; overflow: hidden;
+}
+.memo-drawing { padding: 8px 10px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.memo-content:has(.memo-photo,.memo-drawing) .memo-head { align-self: end; }
+.memo-content:has(.memo-photo,.memo-drawing) .memo-body { align-self: start; }
+.memo-drawing .ink-marker { opacity: .42; }
+.memo-photo { cursor: zoom-in; }
+.memo-photo img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.memo-content:has(.memo-photo):not(:has(.memo-body:focus-within)) .inline-img,
+.memo-content:has(.memo-body:focus-within) .memo-photo { display: none; }
+.memo-body:has(.todo-list), .memo-body .todo-list { display: flex; flex-wrap: wrap; align-items: center; }
+.memo-body .todo-list { min-width: 0; }
+.memo-body .todo-item { max-width: 100%; align-items: center; }
+.memo-body .todo-item input[type=checkbox] { margin: 0; width: 19px; height: 19px; flex-basis: 19px; }
+.memo-body .todo-text { flex: 0 1 auto; field-sizing: content; font-size: var(--size); text-overflow: ellipsis; }
+.memo-body .todo-add { margin-left: 0; }
+.memo-progress { color: var(--fg-dim); font-size: clamp(14px,1.6cqw,18px); }
+/* Keep the timer's actions independent of the note toolbar and its hover state. */
+.memo-row.gadget-timer .memo-content { grid-template-columns: minmax(0,1fr); row-gap: 10px; }
+.memo-row .gadget-note-toggle { color: var(--fg-dim); font-size: clamp(13px,1.4cqw,15px); padding: 4px 8px; }
+.memo-row.gadget-timer .memo-body {
+  display: grid; grid-template-columns: auto auto minmax(0,1fr) auto;
+  gap: 10px clamp(10px,1.5cqw,18px); padding: 0; overflow: visible;
+}
+.memo-row .gadget-time { font-size: clamp(22px,2.45cqw,28px); }
+.memo-row .gadget-timer-status { font-size: clamp(13px,1.5cqw,16px); white-space: nowrap; }
+.memo-row .gadget-progress { margin: 0; max-width: none; color: var(--fg); }
+.memo-row .gadget-progress progress { height: 4px; }
+.memo-row .gadget-progress progress::-webkit-progress-value { background: var(--accent); }
+.memo-row :is(.gadget-controls,.gadget-duration-editor) {
+  grid-column: 4; display: flex; gap: 8px; width: auto; max-width: none; align-items: center;
+}
+.memo-row :is(.gadget-controls,.gadget-duration-editor) .ct-btn,
+.memo-row .gadget-duration-value {
+  min-height: 36px; border-radius: 9px; padding-inline: 12px; font-size: clamp(13px,1.45cqw,16px); white-space: nowrap;
+}
+.memo-row .gadget-controls .ui-icon { width: 17px; height: 17px; }
+.memo-row .gadget-controls .gadget-start, .memo-row .gadget-duration-save {
+  background: var(--accent); color: var(--accent-ink);
+}
+.memo-row .gadget-controls .gadget-start:enabled:hover { background: color-mix(in srgb, var(--accent) 90%, var(--fg)); }
+.memo-row .gadget-focus-text {
+  grid-column: 1 / -1; field-sizing: content; min-height: 1.6em; max-height: 10em;
+  font-size: var(--size); line-height: 1.5; margin: 0; padding: 3px 5px;
+}
+@container memos (max-width: 730px) {
+  .memo-row.gadget-timer .memo-body { grid-template-columns: auto auto minmax(0,1fr); }
+  .memo-row :is(.gadget-controls,.gadget-duration-editor) { grid-column: 1 / -1; flex-wrap: wrap; justify-content: start; }
+  .memo-row .gadget-controls .ct-btn { flex: 1; padding-inline: 6px; }
+}
+@container memos (max-width: 920px) {
+  .memo-tools button { width: 26px; height: 28px; }
+  .memo-format { gap: 2px; }
+  .memo-tools .memo-full-tools, .memo-content:has(.memo-photo,.memo-drawing) .compact-quick-tools { display: none; }
+}
+@container memos (max-width: 700px) {
+  .memo-row { --gutter: 82px; padding-block: 7px; }
+  .memo-content { column-gap: 8px; border-radius: 12px; }
+  .memo-tools .compact-quick-tools { display: none; }
+  .memo-content:has(.memo-drawing,.memo-photo) .memo-head { grid-column: 1 / -1; }
+  .memo-content > :is(.memo-photo,.memo-drawing) { grid-row: 2; height: 64px; }
+  .memo-body:has(.todo-list) { align-items: flex-start; }
+  .memo-body .todo-text { font-size: var(--note-font-size,var(--font-size)); }
+  .memo-body .todo-add { min-height: 26px; }
+  .memo-body .todo-list { display: contents; }
+  .memo-body .todo-item { min-width: 0; gap: 6px; }
+  .memo-body .todo-list:not(:empty) + .todo-add { font-size: 0; gap: 0; }
+  .memo-body .todo-add .ui-icon { width: 17px; height: 17px; }
+  .memo-body .todo-item input[type=checkbox] { width: 16px; height: 16px; flex-basis: 16px; }
+}
+@container memos (max-width: 515px) {
+  .memo-row { grid-template-columns: minmax(0,1fr); }
+  .memo-foot { flex-direction: row; align-items: center; gap: 10px; margin: 3px 12px; }
+  .memo-foot :is(.date,.reminder-chip) { flex: none; }
+  .memo-content > :is(.memo-photo,.memo-drawing) { width: 29cqw; }
+  .memo-format .t-image { display: none; }
+}

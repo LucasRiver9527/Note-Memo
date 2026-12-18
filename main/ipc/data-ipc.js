@@ -60,7 +60,7 @@ function registerDataIpc({ ipc, store, windows, fullBackup, shortcuts, reminders
   // .catch(reportSaveError)，不检查 resolved 值，返回 false 会导致静默失败、用户以为已保存。
   // 独立桌面便签可编辑的字段（note.js noteUpdate 的写入面）。主窗口整份快照里这些字段
   // 可能仍是钉桌前的旧值（主窗防抖保存与独立窗编辑交错时），落盘前以磁盘上独立窗口的
-  // 最新版本为准；其余字段（如 reminder.fired、分组、位置、desktopPin）仍采用主窗快照，
+  // 最新版本为准；其余字段（如 reminder.fired、分组、位置）仍采用主窗快照，
   // 避免把主窗侧的非编辑变更一起回退。
 
   guardedHandle('data:save', async (e, data, opts) => {
@@ -74,8 +74,8 @@ function registerDataIpc({ ipc, store, windows, fullBackup, shortcuts, reminders
     if (backupToken && (!replace || classifyRendererSource(e)?.role !== 'main')) throw unauthorizedError();
     let reopened;
     await queueDataWrite(async () => {
-      // 独立便签窗口是它自己编辑内容的唯一写入者（note:update）。显式取消钉住
-      // （desktopPin:false，例如主窗发起 unpin）时不合并，仍采用主窗版本。
+      // 钉桌前排队的主窗快照也会携带 desktopPin:false。真正取消钉桌时，
+      // 独立窗在通知主窗保存前已经从 detachedWindows 移除。
       const disk = replace ? null : readData();
       if (disk?.noteHistory) data.noteHistory = disk.noteHistory;
       else delete data.noteHistory;
@@ -87,9 +87,14 @@ function registerDataIpc({ ipc, store, windows, fullBackup, shortcuts, reminders
         ? new Map(disk.notes.filter(Boolean).map(n => [n.id,n])) : null;
       if (diskById && Array.isArray(data.notes)) {
           data.notes = data.notes.map((n) => {
-            if (!n || !detachedWindows.has(n.id) || n.desktopPin === false) return n;
+            const win = n && detachedWindows.get(n.id);
+            if (!win) return n;
             const diskNote = diskById.get(n.id);
             if (!diskNote) return n;
+            if (n.desktopPin === false) {
+              if (!diskNote.desktopPin || win.notePinPending || win.suppressUnpin || win.isDestroyed()) return n;
+              n = { ...n, desktopPin: true };
+            }
             if (n.gadget && diskNote.gadget?.kind === n.gadget.kind) return { ...n, gadget: diskNote.gadget };
             return mergeDetachedEdits(n, diskNote);
           });

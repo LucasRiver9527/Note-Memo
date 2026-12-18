@@ -25,16 +25,32 @@
   let settingsOpener = null;
   let inertElements = [];
 
+  // Settings hides the whole sidebar. The same gear stays reachable for closing
+  // settings, including after crossing the drawer breakpoint with the panel open.
+  function placeSettingsButton() {
+    const gear = $('#btnSettings');
+    const drawer = window.matchMedia('(max-width: 820px)').matches;
+    const inSettings = !$('#settingsPanel').classList.contains('hidden');
+    const destination = $(drawer ? '#titlebar .tb-left' : inSettings ? '#titlebar .tb-right' : '#filterbar');
+    if (gear.parentElement !== destination) {
+      if (inSettings && !drawer) destination.prepend(gear);
+      else destination.append(gear);
+    }
+  }
+
   function openSettingsPage(opener, page = 'settings') {
     const panel = $('#settingsPanel');
     if (!panel.classList.contains('hidden')) return;
+    BoardNavigation.reset();
     settingsOpener = opener;
     const workspace = $('#workspaceContent');
-    inertElements = [$('#filterbar'), ...Array.from(workspace.children).filter((el) => el !== panel)]
+    inertElements = [$('#filterbar'), $('#btnSidebarToggle'), $('#btnWorkspaceNav'), $('#titlebar .tb-center'), $('#workspaceHeader'),
+      ...Array.from(workspace.children).filter((el) => el !== panel && el.id !== 'workspaceHeader')]
       .filter((el) => !el.inert);
     inertElements.forEach((el) => { el.inert = true; });
     workspace.classList.add('settings-open');
     panel.classList.remove('hidden');
+    placeSettingsButton();
     const isSettings = page === 'settings';
     panel.classList.toggle('workspace-utility-page', !isSettings);
     const heading = $('#settingsTitle');
@@ -56,6 +72,7 @@
     $('#workspaceContent').classList.remove('settings-open');
     inertElements.forEach((el) => { el.inert = false; });
     inertElements = [];
+    placeSettingsButton();
     const gear = $('#btnSettings');
     gear.setAttribute('aria-expanded', 'false');
     if (settingsOpener instanceof HTMLElement && settingsOpener.isConnected && settingsOpener.getClientRects().length) {
@@ -152,9 +169,10 @@ function bindSettings() {
 
   $$('#modeSeg .seg').forEach((b) => {
     b.onclick = () => {
+      if (state.settings.appearanceMode === b.dataset.mode) return;
       state.settings.appearanceMode = b.dataset.mode;
-      applyTheme();
-      syncModeSeg();
+      WorkspaceMotion.theme(b);
+      syncSettingsInputs();
       save();
     };
   });
@@ -369,5 +387,5 @@ function bindSettings() {
   };
 }
 
-  return { bindSettings };
+  return { bindSettings, placeSettingsButton };
 }));

@@ -95,12 +95,15 @@ function cardSearchTarget(el, n) {
   const query = filter.query.trim();
   if (!query) return null;
   const group = state.groups.find((g) => g.id === n.groupId);
-  const hits = findNoteSearchMatches(n, group && group.name, query);
+  const timerText = n.gadget && el.classList.contains('memo-row') && $('.gadget-focus-text', el);
+  const source = timerText ? { ...n, title: $('.note-title', el).value, content: timerText.value } : n;
+  const hits = findNoteSearchMatches(source, group && group.name, query);
   const title = hits.find(hit => hit.field === 'title');
   if (title) return { hit: title, target: $('.note-title', el) };
   const content = $('.note-content', el);
   const map = cardPlainTextMap(content);
   const plain = hits.find(hit => hit.field === 'content');
+  if (timerText && plain) return { hit: plain, target: timerText };
   if (n.type !== 'todo' && plain && map && map.text === plain.text) {
     return { hit: plain, target: content, map };
   }
@@ -125,15 +128,17 @@ function locateCardSearch(el, n) {
   if (!result) return;
   const { hit, target, map, viewOnly } = result;
   if (el.closest('#board')) {
+    WorkspaceMotion.stopTravel();
     rememberBoardOrigin(n, true);
     syncLinkReturn('board');
     highlightLinkedCard(n.id);
   }
+  if (target.matches('.gadget-focus-text.hidden')) $('.gadget-note-toggle', el)?.click();
   target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (!hit || hit.field === 'group' || viewOnly) {
     if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
     target.focus({ preventScroll: true });
-  } else if (hit.field === 'title' || hit.field === 'todo') {
+  } else if (hit.field === 'title' || hit.field === 'todo' || target.matches('.gadget-focus-text')) {
     target.focus({ preventScroll: true });
     target.setSelectionRange(hit.start, hit.end);
   } else {
@@ -199,7 +204,7 @@ function bindCardSearch(el, n) {
   refreshCardSearch(el, n);
   // Existing input handlers update the note first; update only this non-editable strip.
   el.addEventListener('input', (e) => {
-    if (e.target.closest('.note-title, .note-content, .todo-text')) refreshCardSearch(el, n);
+    if (e.target.closest('.note-title, .note-content, .todo-text, .gadget-focus-text')) refreshCardSearch(el, n);
   });
 }
 

@@ -133,6 +133,7 @@ async function handleImagePaste(cd, n) {
 }
 
 function removeImageById(n, id) {
+  if (n.boardCover?.id === id) delete n.boardCover;
   n.images = (n.images || []).filter((x) => x.id !== id);
   n.content = (n.content || '').replace(new RegExp('\\[\\[img:' + id + '\\]\\]', 'g'), '');
   n.updatedAt = Date.now();

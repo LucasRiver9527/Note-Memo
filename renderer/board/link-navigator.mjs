@@ -20,7 +20,12 @@ export function createLinkNavigator({ canvas, back, getRelations, openManager, n
   menu.setAttribute('role', 'group');
   document.body.append(menu);
   const dismiss = () => menu.hidePopover();
-  canvas.addEventListener('scroll', dismiss, { passive: true });
+  let openedLeft, openedTop;
+  canvas.addEventListener('scroll', () => {
+    // A scroll from locating the note can arrive after the popover has opened.
+    if (menu.matches(':popover-open') &&
+        (canvas.scrollLeft !== openedLeft || canvas.scrollTop !== openedTop)) dismiss();
+  }, { passive: true });
   window.addEventListener('resize', dismiss);
 
   function show(anchor, id, keyboard) {
@@ -49,6 +54,8 @@ export function createLinkNavigator({ canvas, back, getRelations, openManager, n
     }
     add(t('canvas_link_manage'), '', () => openManager(id, anchor));
     const rect = anchor.getBoundingClientRect();
+    openedLeft = canvas.scrollLeft;
+    openedTop = canvas.scrollTop;
     menu.showPopover();
     const x = Math.min(rect.left, window.innerWidth - menu.offsetWidth - 10);
     const y = rect.bottom + menu.offsetHeight + 14 > window.innerHeight ?

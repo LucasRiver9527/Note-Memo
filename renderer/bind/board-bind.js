@@ -16,11 +16,30 @@ function bindRecentNotes(search) {
   const panel = $('#recentNotes');
   const wrapper = panel.parentElement;
   const list = $('.recent-note-list', panel);
-  const hide = () => panel.classList.add('hidden');
+  const recent = $('#btnRecentNotes');
+  // In single-row mode the field contracts on blur. A pointer press blurs the
+  // input before click, so keep the adjacent action under the pointer until up.
+  document.addEventListener('pointerdown', event => {
+    if (!wrapper.matches(':focus-within') || !event.target.closest('#titlebar #workspaceHeader')) return;
+    wrapper.classList.add('hold-search-width');
+    const release = () => {
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+      window.removeEventListener('blur', release);
+      setTimeout(() => wrapper.classList.remove('hold-search-width'), 0);
+    };
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    window.addEventListener('blur', release);
+  }, true);
+  const hide = () => {
+    panel.classList.add('hidden');
+    recent.setAttribute('aria-expanded', 'false');
+  };
 
   function show() {
     hide();
-    if (search.value.trim() || docPickerReturn || multiSelect) return;
+    if (recent.disabled || search.value.trim() || docPickerReturn || multiSelect) return;
     const notes = visibleNotes().filter(note => !note.gadget).sort((a, b) =>
       (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)).slice(0, 6);
     if (!notes.length) return;
@@ -43,14 +62,16 @@ function bindRecentNotes(search) {
       return button;
     }));
     panel.classList.remove('hidden');
+    recent.setAttribute('aria-expanded', 'true');
   }
 
-  search.addEventListener('focus', show);
+  recent.onclick = () => {
+    if (panel.classList.contains('hidden')) show();
+    else hide();
+  };
+  // Returning focus after closing details or clearing a filter must not cover the toolbar.
   search.addEventListener('click', show);
-  search.addEventListener('input', () => {
-    if (search.value.trim()) hide();
-    else queueMicrotask(show);
-  });
+  search.addEventListener('input', hide);
   $('#searchClear').addEventListener('click', () => search.focus());
   wrapper.addEventListener('focusout', (event) => {
     if (!wrapper.contains(event.relatedTarget)) hide();
@@ -59,6 +80,8 @@ function bindRecentNotes(search) {
     if (!wrapper.contains(event.target)) hide();
   });
   wrapper.addEventListener('keydown', (event) => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (panel.classList.contains('hidden') && ['ArrowDown', 'ArrowUp'].includes(event.key)) show();
     if (panel.classList.contains('hidden')) return;
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -78,6 +101,9 @@ function bindRecentNotes(search) {
 }
 
 function bindBoard() {
+  bindSelectionTools();
+  bindCardTools();
+  BoardNavigation.bind();
   const search = $('#searchInput');
   bindRecentNotes(search);
   $('#searchLocate').onclick = () => locateSearchResult(1);
@@ -159,7 +185,8 @@ function bindBoard() {
     syncZoomToolbar();
   });
   const zoomToolbar = $('#canvasToolbar');
-  document.addEventListener('pointerdown', event => {
+  // Collapsing moves the adjacent actions. Wait for their click before reflow.
+  document.addEventListener('click', event => {
     if (!zoomToolbar.contains(event.target) && zoomToolbar.classList.contains('expanded')) {
       zoomToolbar.classList.remove('expanded');
       syncZoomToolbar();

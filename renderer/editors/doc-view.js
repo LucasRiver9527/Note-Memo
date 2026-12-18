@@ -279,7 +279,7 @@ function renderDocView(visible) {
         <span class="dp-arrow" aria-hidden="true"><svg class="ui-icon"><use href="#ui-cm-chevron"/></svg></span>
       </div>`;
     }).join('');
-    list.innerHTML = `<div class="doc-picker-head"><h3>${t('doc_view')}</h3><p class="sp-hint">${t('doc_pick_hint')}</p></div>
+    list.innerHTML = `<div class="doc-picker-head"><h3>${t('view_short_doc')}</h3><p class="sp-hint">${t('doc_pick_hint')}</p></div>
       <div class="doc-picker">${items}</div>`;
     const picker = $('.doc-picker', list);
     if (sorted.length >= 200 && !filter.query.trim()) picker.classList.add('large-list');
@@ -291,7 +291,9 @@ function renderDocView(visible) {
   const n = state.notes.find((x) => x.id === docNoteId);
   if (!n) { docNoteId = null; renderAll(); return; }
   const isTodo = n.type === 'todo';
-  const textColor = n.textColor || state.settings.noteTextColor || autoTextColor(n.color);
+  const textColor = n.textColor || state.settings.noteTextColor;
+  const focused = list.querySelector('#btnDocWriting[aria-pressed=true]') && list.dataset.reading === n.id;
+  list.dataset.reading = n.id;
   const todoHtml = isTodo
     ? `<ul class="todo-list" style="margin-top:12px">${(n.items || []).map((it) => `<li class="todo-item ${it.done ? 'done' : ''}" data-item-id="${escapeHtml(it.id)}"><span class="todo-status" role="checkbox" aria-readonly="true" aria-checked="${!!it.done}" aria-label="${escapeHtml(it.text || t('empty_item'))}"></span><span class="todo-text">${escapeHtml(it.text || t('empty_item'))}</span></li>`).join('')}</ul>`
     : '';
@@ -299,7 +301,7 @@ function renderDocView(visible) {
   const tool = (id, name, key, panel) => `<button class="doc-fmt-btn" id="btnDoc${id}" title="${t(key)}" aria-label="${t(key)}" ${panel ? `popovertarget="${panel}"` : ''}>${icon(name)}</button>`;
   const action = (id, name, key) => `<button id="btnDoc${id}">${icon(name)}${t(key)}</button>`;
   list.innerHTML = `
-    <div class="doc-toolbar" style="--note-color:${sanitizeCss(n.color)};color:${sanitizeCss(textColor)}">
+    <div class="doc-toolbar">
       <div class="doc-group doc-group-nav" role="group" aria-label="${t('doc_group_nav')}">
         <button class="doc-back" id="btnDocBack" title="${t('doc_back')}" aria-label="${t('doc_back')}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-back"/></svg><span class="doc-btn-label">${t('doc_back')}</span></button>
         ${n.contentLocked ? tool('Unlock', 'lock', 'unlock_content') : !isTodo ? `<button class="doc-fmt-btn doc-preview-btn" id="btnDocPreview" title="${t(n.preview ? 'note_preview_off' : 'note_preview')}" aria-label="${t(n.preview ? 'note_preview_off' : 'note_preview')}" aria-pressed="${n.preview ? 'true' : 'false'}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-eye"/></svg><span class="doc-btn-label">${t(n.preview ? 'note_preview_off' : 'note_preview')}</span></button>` : ''}
@@ -322,13 +324,15 @@ function renderDocView(visible) {
         ${tool('Table', 'cm-table', 'insert_table')}
       </div>` : ''}
       <div class="doc-group doc-group-manage" role="group" aria-label="${t('doc_group_manage')}">
-        ${!isTodo ? tool('Find', 'search', 'doc_find') : ''}
+        ${!isTodo ? tool('Outline', 'menu', 'doc_outline') + tool('Find', 'search', 'doc_find') : ''}
+        ${tool('Writing', 'memo-expand', 'doc_focus')}
         ${tool('Desktop', 'pin', 'desktop')}
         <button class="doc-fmt-btn doc-export-btn" id="btnDocExportMd" title="${t('export_markdown')}" aria-label="${t('export_markdown')}">${icon('cm-export')}<span aria-hidden="true">MD</span></button>
         ${tool('More', 'more', 'more', 'docMorePanel')}
         <div popover id="docMorePanel" class="doc-popup" role="group" aria-label="${t('more')}">
           ${action('Lock', n.contentLocked ? 'unlock' : 'lock', n.contentLocked ? 'unlock_content' : 'lock_content')}
           ${action('History', 'history', 'history_title')}
+          ${!isTodo ? action('ReadTime', 'clock', 'doc_time_toggle') : ''}
           ${action('Group', 'folder', n.groupId ? 'remove_from_group' : 'add_to_group')}
           ${action('Remind', 'clock', 'todo_remind')}
           ${action('Color', 'color', 'color')}
@@ -346,13 +350,25 @@ function renderDocView(visible) {
         ${tool('CloseFind', 'close', 'doc_close_find')}
       </div>` : ''}
     </div>
-    <div class="doc-editor ${isDarkColor(textColor) ? '' : 'note-text-light'}" style="--note-color:${sanitizeCss(n.color)};${(n.fontSize && isCssNumber(n.fontSize)) ? '--note-font-size:' + clampNum(n.fontSize, 0, 0, 999) + 'px;' : ''}color:${sanitizeCss(textColor)}">
+    <div class="doc-editor${textColor ? ' doc-custom-color' + (isDarkColor(textColor) ? '' : ' note-text-light') : ''}" style="--note-color:${sanitizeCss(n.color)};${textColor ? 'color:' + sanitizeCss(textColor) + ';' : ''}${(n.fontSize && isCssNumber(n.fontSize)) ? '--note-font-size:' + clampNum(n.fontSize, 0, 0, 999) + 'px;' : ''}">
       <div class="doc-heading">
-        <input id="docTitle" ${n.contentLocked ? 'readonly ' : ''}class="doc-title-input" value="${escapeHtml(n.title || '')}" placeholder="${t('note_title')}" />
-        ${isTodo ? '' : `<span id="docSaved" role="status" hidden>${t('doc_saved')}</span><span id="docChars"></span>`}
+        <input id="docTitle" aria-label="${t('note_title')}" ${n.contentLocked ? 'readonly ' : ''}class="doc-title-input" value="${escapeHtml(n.title || '')}" placeholder="${t('note_title')}" />
+        ${isTodo ? '' : `<div class="doc-meta"><span id="docChars"></span><span id="docReadTime" hidden></span><span id="docSaved" role="status" hidden>${icon('check')}${t('doc_saved')}</span></div>`}
       </div>
       ${isTodo ? todoHtml : `<div id="docContent" class="doc-content${n.preview || n.contentLocked ? ' note-preview' : ''}" contenteditable="${n.preview || n.contentLocked ? 'false' : 'true'}" spellcheck="false" data-placeholder="${t('note_content')}">${renderRichCached(n)}</div>`}
     </div>`;
+  const content = $('#docContent');
+  if (content) {
+    const lead = content.firstChild;
+    if (lead?.nodeType === Node.ELEMENT_NODE && lead.matches('.inline-img') &&
+        lead.dataset.imgId === n.boardCover?.id && (!lead.nextSibling || lead.nextSibling.nodeName === 'BR' ||
+          /^\r?\n/.test(lead.nextSibling.nodeValue || ''))) {
+      lead.classList.add('doc-cover');
+      lead.style.setProperty('--crop', n.boardCover.x + '% ' + n.boardCover.y + '%');
+    }
+    if (n.ink?.length) content.before(noteCardView.memoDrawing(n.ink));
+  }
+  DocReading.bindFocus(!!focused);
   wireDocView(n, isTodo);
 }
 
@@ -416,8 +432,7 @@ function wireDocView(n, isTodo) {
   if (previewBtn) previewBtn.onclick = () => {
     // renderAll 会重建工具栏：若用户是通过键盘/焦点激活预览，重建后把焦点还给新的预览按钮，
     // 这样可以继续用 Enter/Space 切换；无焦点的程序化重渲染不受影响（不抢焦点）。
-    const canvas = $('#canvas');
-    const top = canvas.scrollTop;
+    const restore = DocReading.bookmark();
     const hadFocus = document.activeElement === previewBtn;
     n.preview = !n.preview;
     n.updatedAt = Date.now();
@@ -427,7 +442,7 @@ function wireDocView(n, isTodo) {
       const next = $('#btnDocPreview');
       if (next) next.focus({ preventScroll: true });
     }
-    canvas.scrollTop = top;
+    restore();
   };
 
   if (isTodo) return;

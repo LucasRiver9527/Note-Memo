@@ -314,6 +314,9 @@ test('画布组件：键盘新建计时、拖放日历、提醒跳转和重启�
     await expect(timer.getByRole('status')).toHaveText('专注中');
     await expect.poll(() => timer.locator('progress').evaluate(el => el.value)).toBeGreaterThan(0);
     const focusNote = timer.getByRole('textbox', { name: '专注备注' });
+    await expect(focusNote).toBeHidden();
+    await timer.locator('.gadget-note-toggle').click();
+    await expect(focusNote).toBeFocused();
     await expect(focusNote).toBeInViewport();
     await focusNote.fill('整理这一轮的计划\n写完再检查');
     await expect(timer.getByRole('status')).toHaveText('专注中');
@@ -512,13 +515,14 @@ test('桌面画布组件：复用卡片工具并双向同步计时与日历', as
     await timer.hover();
     await timer.locator('.t-group').click();
     await win.locator('.color-pop').getByRole('button', { name: '家庭', exact: true }).last().click();
+    await expect(win.locator('.color-pop')).toHaveCount(0);
     await expect(timer.locator('.note-foot-label')).toHaveText('家庭');
     await timer.hover();
     await timer.locator('.t-color').click();
     const previousColor = await timer.evaluate(el => el.style.backgroundColor);
     await win.locator('.color-pop .swatch').first().click();
     await expect.poll(() => timer.evaluate(el => el.style.backgroundColor)).not.toBe(previousColor);
-    await win.locator('#workspaceTitle').click();
+    await win.locator('#workspaceHeader').click({ position: { x:4, y:4 } });
     await timer.hover();
     await timer.locator('.t-more').click();
     await expect(win.locator('.ctx-menu').getByRole('button', { name: '归档', exact: true })).toBeVisible();
@@ -539,9 +543,10 @@ test('桌面画布组件：复用卡片工具并双向同步计时与日历', as
     await expect(timerWindow.getByRole('button', { name: '3 小时', exact: true })).toBeDisabled();
     const boardFocusNote = timer.getByRole('textbox', { name: '专注备注' });
     const desktopFocusNote = timerWindow.getByRole('textbox', { name: '专注备注' });
+    await timer.locator('.gadget-note-toggle').click();
     await boardFocusNote.fill('从工作区编辑');
     await expect(desktopFocusNote).toHaveValue('从工作区编辑');
-    await timer.getByRole('status').click();
+    await timer.locator('.gadget-time').click();
     await desktopFocusNote.fill('从桌面继续编辑');
     await expect(boardFocusNote).toHaveValue('从桌面继续编辑');
     await timerWindow.screenshot({ path: test.info().outputPath('desktop-timer-controls.png') });

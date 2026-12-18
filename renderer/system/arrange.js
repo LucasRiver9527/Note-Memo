@@ -159,6 +159,7 @@ function saveCurrentOrder() {
 // 为「被查询/折叠隐藏但共享当前坐标作用域」的普通便签保留固定矩形参与避让，清空筛选后不新暴露重叠。
 // selectedIds is optional: the ordinary arrange action still processes the full visible set.
 function arrangeNotes(selectedIds) {
+  globalThis.BoardNavigation?.exit();
   const maxX = canvasMaxX();
   const inViewNotes = visibleNotes().filter((n) => !selectedIds || selectedIds.has(n.id));
   if (!inViewNotes.length) return false; // 无可见结果：不改动任何状态、不提示
@@ -205,7 +206,7 @@ function arrangeNotes(selectedIds) {
   commitUndoIfChanged(); // UX-30D
   save();
   renderSortPanel();
-  renderAll();
+  renderAll('layout');
   return true;
 }
 
@@ -265,13 +266,14 @@ function restoreSavedLayout() {
     .map((n) => ({ n, pos: validSavedPos(snap, n.id) }))
     .filter((t) => t.pos !== null);
   if (!targets.length) return false;
+  globalThis.BoardNavigation?.exit();
   beginUndo(); // UX-30D：显式操作前记录，结束时按是否真变化提交
   targets.forEach(({ n, pos }) => { setEffPos(n, pos.x, pos.y); });
   const conflict = restoreConflict(targets);
   commitUndoIfChanged();
   save();
   renderSortPanel();
-  renderAll();
+  renderAll('layout');
   toast(t(conflict ? 'toast_layout_restored_conflict' : 'toast_layout_restored'));
   return true;
 }

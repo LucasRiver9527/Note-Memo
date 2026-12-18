@@ -20,11 +20,17 @@
   function bindCanvasGadgets() {
     const canvas = $('#canvas');
     for (const button of entries().querySelectorAll('button')) {
-      button.onclick = () => addGadget(button.dataset.gadget);
+      button.onclick = () => {
+        if (entries().matches(':popover-open')) entries().hidePopover();
+        addGadget(button.dataset.gadget);
+      };
       button.addEventListener('dragstart', event => {
         if (!canAdd()) return event.preventDefault();
         event.dataTransfer.setData(dragType, button.dataset.gadget);
         event.dataTransfer.effectAllowed = 'copy';
+      });
+      button.addEventListener('dragend', () => {
+        if (entries().matches(':popover-open')) entries().hidePopover();
       });
     }
     canvas.addEventListener('dragover', event => {
@@ -76,6 +82,7 @@
 
   function syncCanvasGadgets() {
     const available = canAdd();
+    if (!available && entries().matches(':popover-open')) entries().hidePopover();
     entries().classList.toggle('hidden', !available);
     for (const card of document.querySelectorAll('#board .canvas-gadget')) card.__refreshGadget();
   }
@@ -90,7 +97,11 @@
       groupName + '</span></span></div><div class="resize-handle"></div>';
     $('.gadget-title', card).textContent = t('gadget_' + kind);
     $('.group-tag .dot', card).style.background = groupColor || '#999';
-    mountGadgetContent(card, $('.gadget-body', card), note, {
+    mountWorkspaceGadget(card, $('.gadget-body', card), note);
+  }
+
+  function mountWorkspaceGadget(card, body, note) {
+    mountGadgetContent(card, body, note, {
       canEdit: () => !multiSelect && !dataReadonly,
       dispatch: action => {
         if (note.desktopPin) return sendGadgetAction(note.id, action);
@@ -145,7 +156,7 @@
       '<span class="gadget-time" role="timer"></span><span class="gadget-timer-status" role="status"></span>' +
       '<div class="gadget-progress" aria-hidden="true"><progress></progress></div>' +
       '<div class="gadget-controls"><button type="button" class="ct-btn gadget-reset">' + icon('reset') + '</button>' +
-      '<button type="button" class="ct-btn gadget-start"></button>' +
+      '<button type="button" class="ct-btn gadget-start">' + icon('play') + '<span></span></button>' +
       '<button type="button" class="ct-btn gadget-duration-toggle"></button></div>' +
       '<form class="gadget-duration-editor hidden"><label class="gadget-duration-value">' +
       '<input type="number" min="1" max="180" step="1" required><span></span></label>' +
@@ -159,6 +170,8 @@
     const progress = $('progress', body);
     const actionRow = $('.gadget-controls', body);
     const start = $('.gadget-start', body);
+    const startIcon = $('use', start);
+    const startLabel = $('span', start);
     const reset = $('.gadget-reset', body);
     const editor = $('.gadget-duration-editor', body);
     const duration = $('input', editor);
@@ -168,6 +181,34 @@
     focusText.setAttribute('aria-label', t('gadget_focus_text'));
     focusText.placeholder = t('gadget_focus_placeholder');
     focusText.value = timer.text || '';
+    // Workspace views share the collapsible note. Desktop notes keep their inline editor.
+    const noteTitle = $('.canvas-gadget .gadget-title, .memo-head .note-title', card);
+    const noteToggle = noteTitle ? document.createElement('button') : null;
+    let noteOpen = !!timer.text;
+    function showNote(open) {
+      if (!noteToggle) return;
+      noteOpen = open;
+      focusText.classList.toggle('hidden', !open);
+      noteToggle.setAttribute('aria-expanded', String(open));
+      noteToggle.textContent = t(open ? 'gadget_hide_note' : timer.text ? 'gadget_show_note' : 'gadget_add_note');
+    }
+    if (noteToggle) {
+      noteToggle.type = 'button';
+      noteToggle.className = 'gadget-note-toggle';
+      ($('.memo-pin', card) || noteTitle).after(noteToggle);
+      showNote(noteOpen);
+      noteToggle.onclick = () => {
+        showNote(!noteOpen);
+        if (noteOpen) focusText.focus({ preventScroll:true });
+      };
+      focusText.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        noteToggle.focus({ preventScroll:true });
+        showNote(false);
+      });
+    }
     let editing = false;
     $('.gadget-duration-value span', editor).textContent = t('gadget_minutes');
     cancel.textContent = t('cancel');
@@ -203,7 +244,11 @@
       const editable = canEdit && !running && !paused;
       focusText.readOnly = !canEdit;
       const savedText = timer.text || '';
-      if (document.activeElement !== focusText && focusText.value !== savedText) focusText.value = savedText;
+      if (noteToggle) noteToggle.disabled = !canEdit && !savedText;
+      if (document.activeElement !== focusText && focusText.value !== savedText) {
+        focusText.value = savedText;
+        showNote(!!savedText);
+      }
       const editorHadFocus = editor.contains(document.activeElement);
       if (!editable) editing = false;
 
@@ -217,12 +262,14 @@
       card.toggleAttribute('data-running', running);
 
       const action = t(running ? 'gadget_pause' : paused ? 'gadget_continue' : 'gadget_start');
-      if (start.title !== action) {
-        start.title = action;
-        start.innerHTML = icon(running ? 'pause' : 'play');
-        const label = document.createElement('span');
-        label.textContent = action;
-        start.append(label);
+      // Hover temporarily moves title into data-tip-text. Keep the pressed DOM
+      // node alive if blurring the focus note refreshes the clock mid-click.
+      if (start.getAttribute('aria-label') !== action) {
+        if (start.hasAttribute('data-tip-text')) start.dataset.tipText = action;
+        else start.title = action;
+        start.setAttribute('aria-label', action);
+        startIcon.setAttribute('href', running ? '#ui-pause' : '#ui-play');
+        startLabel.textContent = action;
       }
       progress.max = total;
       progress.value = total - seconds;
@@ -232,6 +279,12 @@
       const label = durationLabel(timer.minutes);
       if (toggle.textContent !== label) toggle.textContent = label;
       toggle.disabled = !editable;
+      if (canEdit && (running || paused)) {
+        if (!toggle.title && !toggle.hasAttribute('data-tip-text')) toggle.title = t('gadget_duration_reset_hint');
+      } else {
+        toggle.removeAttribute('title');
+        toggle.removeAttribute('data-tip-text');
+      }
       start.disabled = reset.disabled = !canEdit;
       apply.disabled = !validInput;
       if (!editing && editorHadFocus && !start.disabled) start.focus({ preventScroll: true });
@@ -255,6 +308,9 @@
       if (controls.canEdit()) controls.dispatch({ type: 'text', text: focusText.value });
     };
     focusText.onblur = update;
+    if (noteToggle) card.addEventListener('focusout', event => {
+      if (!focusText.value && noteOpen && !card.contains(event.relatedTarget)) showNote(false);
+    });
     duration.oninput = update;
     cancel.onclick = closeEditor;
     editor.onkeydown = event => {
@@ -403,5 +459,5 @@
     return update;
   }
 
-  Object.assign(window, { bindCanvasGadgets, syncCanvasGadgets, buildCanvasGadget, mountGadgetContent, sendGadgetAction });
+  Object.assign(window, { bindCanvasGadgets, syncCanvasGadgets, buildCanvasGadget, mountGadgetContent, mountWorkspaceGadget, sendGadgetAction });
 })();

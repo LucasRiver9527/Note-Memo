@@ -21,7 +21,7 @@
   const DEFAULT_SETTINGS = {
     themeId: DEFAULT_THEME_ID,
     appearanceMode: 'auto',
-    accent: '#00b894',
+    accent: '#008354',
     noteOpacity: 100,
     winOpacity: 100,
     fontSize: 14,
@@ -43,6 +43,7 @@
     ctxMenuMode: 'compact',
     // 便签卡片工具栏：compact 时次要按钮收进「⋯ 更多」（打开便签操作菜单）；hidden 列出被隐藏的按钮 id
     noteToolbarCompact: true,
+    boardShowUpdated: false,
     noteToolbarHidden: [],
     shortcuts: {},
     noteOrder: [],
@@ -60,7 +61,7 @@
     todoRemindOpacity: 100,
     noteColor: DEFAULT_NOTE_COLOR,
     noteColorFollowsTheme: true,
-    noteRadius: 12,
+    noteRadius: 18,
     noteShadow: 0,
     noteBorderWidth: 0,
     noteBorderColor: null,
@@ -153,6 +154,18 @@
     } else if (n.gadget) delete n.gadget;
     if (n.gadget || typeof n.contentLocked !== 'boolean') delete n.contentLocked;
     if (Object.hasOwn(n, 'ink')) n.ink = normalizeInk(n.ink);
+    if (n.inkLayout !== 'paper') delete n.inkLayout;
+    if (Object.hasOwn(n, 'boardCover')) {
+      const cover = n.boardCover;
+      if (typeof cover?.id !== 'string' || !cover.id || !n.images.some(im => im?.id === cover.id)) {
+        delete n.boardCover;
+      } else {
+        const percent = (value, fallback, low = 0, high = 100) =>
+          Number.isFinite(value) ? Math.round(Math.max(low, Math.min(high, value))) : fallback;
+        n.boardCover = { id: cover.id, height: percent(cover.height, 54, 24, 64),
+          x: percent(cover.x, 50), y: percent(cover.y, 50) };
+      }
+    }
     const content = n.content || '';
     const missing = (n.images || []).filter((im) => im && content.indexOf('[[img:' + im.id + ']]') === -1);
     if (missing.length) n.content = content + (content ? '\n' : '') + missing.map((im) => '[[img:' + im.id + ']]').join('');

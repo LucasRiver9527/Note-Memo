@@ -1,5 +1,5 @@
 // Keep selection on the board: the SVG itself is replaced when zooming or moving cards.
-function bindLinkActions(board, canvas, available, redraw) {
+function bindLinkActions(board, canvas, available, redraw, cueLink) {
   const menu = document.createElement('div');
   menu.id = 'linkActions';
   menu.setAttribute('popover', 'auto');
@@ -61,7 +61,10 @@ function bindLinkActions(board, canvas, available, redraw) {
       pushUndo();
       source.links = source.links.filter(item => item !== link);
       if (!source.links.length) delete source.links;
-      if (action === 'reverse') (target.links ||= []).push({ ...link, targetId: source.id });
+      if (action === 'reverse') {
+        (target.links ||= []).push({ ...link, targetId: source.id });
+        cueLink(target.id, source.id, 'add');
+      } else cueLink(source.id, target.id, 'remove');
     }
     clear();
     save();

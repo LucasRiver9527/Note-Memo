@@ -9,7 +9,7 @@
 
 interface Pos { x: number; y: number }
 
-interface NoteItem { id?: string; text: string; done?: boolean }
+interface NoteItem { id?: string; text: string; done?: boolean; plannedDay?: string }
 
 interface NoteImage { id: string; [k: string]: any }
 
@@ -72,6 +72,9 @@ interface Note {
   reminder?: Reminder | null;
   links?: { targetId: string; label: string }[];
   ink?: CanvasStroke[];
+  /** New card typography, recorded when the first stroke is drawn. */
+  inkLayout?: 'paper';
+  boardCover?: { id: string; height: number; x: number; y: number };
   gadget?: { kind: "timer"; minutes: number; remaining: number; endAt: number; text?: string } | { kind: "calendar"; entries?: Record<string, { marked?: boolean; text?: string }> };
   x?: number;
   y?: number;
@@ -82,7 +85,11 @@ interface Note {
   updatedAt?: number;
 }
 
-interface Group { id: string; name: string; color?: string | null }
+interface Group {
+  id: string; name: string; color?: string | null;
+  sidebarPinned?: boolean;
+  sidebarRank?: number;
+}
 
 interface TrashItem { note: Note; deletedAt?: number; [k: string]: any }
 
@@ -122,6 +129,7 @@ interface AppSettings {
   sortMode?: string;
   ctxMenuMode?: 'compact' | 'full';
   noteToolbarCompact?: boolean;
+  boardShowUpdated?: boolean;
   noteToolbarHidden?: string[];
   shortcuts?: Record<string, string>;
   noteOrder?: string[];

@@ -1,0 +1,145 @@
+/* Measure inside the current workspace, including compact and drawer layouts. */
+#docList {
+  max-width: 1080px;
+  padding: clamp(22px, 3.2vw, 48px) clamp(18px, 4vw, 60px) 60px;
+}
+#docList .doc-picker-head, #docList .doc-picker {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+#docList .doc-picker-head { margin-bottom: 22px; }
+#docList .doc-picker-head h3 { font-size: clamp(27px, 3.6cqi, 36px); line-height: 1.3; }
+#docList .doc-picker-head .sp-hint { margin-top: 8px; font-size: 14px; }
+#docList .doc-pick-item { padding: 16px 20px; gap: 16px; border-radius: 14px; }
+#docList .doc-pick-item + .doc-pick-item { margin-top: 10px; }
+#docList .doc-pick-item .dp-title { font-size: 17px; }
+#docList .doc-pick-item .dp-icon { width: 38px; height: 38px; border-radius: 10px; }
+#docList .dp-icon .ui-icon { width: 19px; height: 19px; }
+#docList .doc-pick-item .dp-sub { font-size: 14px; margin-top: 4px; }
+#docList .large-list > .doc-pick-item:not(:focus-within, .dragging) { contain-intrinsic-block-size: auto 46px; }
+
+#docList:has(.doc-editor) {
+  max-width: 1580px;
+  padding: 0 clamp(16px, 3vw, 48px) 80px;
+  --paper: var(--bg);
+}
+.workspace-warm #docList { --paper: #faf9f7; }
+#docList .doc-toolbar, #docList .doc-editor {
+  width: min(100%, 940px);
+  margin-inline: auto;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  opacity: 1;
+}
+#docList .doc-toolbar {
+  top: 0;
+  background: var(--paper);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 0;
+  margin-bottom: 0;
+  color: var(--fg);
+}
+#docList .doc-toolbar :is(.doc-fmt-btn, .doc-back, .doc-highlight):not(:hover, [aria-pressed=true]) { background: transparent; }
+#docList .doc-toolbar :is(.doc-btn-label, .doc-export-btn) { font-size: 14px; }
+#docList .doc-toolbar .ui-icon { width: 18px; height: 18px; }
+#docList .doc-toolbar :is([aria-pressed=true], [aria-expanded=true]) { background: var(--accent-soft); border-color: transparent; }
+#docList .doc-popup { max-height: min(65vh, 390px); }
+#docList #btnDocReadTime[aria-pressed=true]::after { content: '✓'; margin-left: auto; }
+body.glass #docList .doc-toolbar { background-color: color-mix(in srgb, var(--paper) 90%, transparent) !important; }
+#docList .doc-editor { padding: clamp(20px, 2.6cqi, 38px) 0; }
+body #docList .doc-editor:not(.doc-custom-color) { background: transparent !important; color: var(--fg); }
+#docList .doc-editor.doc-custom-color, .workspace-wallpaper #docList .doc-editor {
+  padding-inline: clamp(14px, 3cqi, 32px);
+  border-radius: 14px;
+  margin-top: 12px;
+}
+body.workspace-wallpaper #docList .doc-editor:not(.doc-custom-color) {
+  background-color: color-mix(in srgb, var(--paper) 94%, transparent) !important;
+}
+#docList .doc-heading { display: block; border: 0; margin-bottom: 22px; }
+#docList .doc-title-input {
+  display: block;
+  padding: 0;
+  font-size: clamp(30px, 4.05cqi, 52px);
+  letter-spacing: -.025em;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+}
+#docList .doc-title-input:focus { text-overflow: clip; }
+.doc-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: 10px; }
+.doc-meta :is(#docSaved, #docChars, #docReadTime) { font-size: 14px; opacity: .75; }
+#docReadTime::before { content: '·'; margin-right: 10px; }
+#docSaved:not([hidden]) { display: inline-flex; gap: 4px; align-items: center; }
+#docSaved .ui-icon { color: var(--accent); }
+#docList .doc-editor .doc-content {
+  min-height: 38vh;
+  padding: 0;
+  font-size: calc(var(--note-font-size, var(--font-size)) + clamp(3px, .55cqi, 7px));
+  line-height: 1.85;
+}
+#docContent [role=heading] { font-size: 1.36em; font-weight: 700; line-height: 1.9; }
+#docContent [aria-level="1"] { font-size: 1.62em; }
+#docContent [aria-level="2"] { font-size: 1.48em; }
+.note-content.note-preview [role=heading] { font-weight: 700; }
+.memo-body .note-preview [role=heading] { font-size: 1.12em; line-height: 1.7; }
+#docContent.note-preview > .doc-cover:first-child:not(.img-missing) {
+  width: 100%; margin: 0 0 16px;
+}
+#docContent.note-preview > .doc-cover:first-child img {
+  width: 100% !important;
+  aspect-ratio: 3.65;
+  border-radius: 16px;
+  object-fit: cover;
+  object-position: var(--crop);
+}
+.doc-editor .memo-drawing { display: block; width: 100%; max-height: 265px; margin: 0 0 18px; }
+
+/* Anchor the outline to the sticky tools. No headings means no reserved rail. */
+#docOutline { position: absolute; top: calc(100% + 16px); font-size: 15px; color: var(--fg); }
+#docOutline > div:last-child {
+  position: relative; margin-top: 12px; max-height: 54vh; overflow: auto;
+  scrollbar-width: thin; overscroll-behavior: contain;
+}
+#docOutline button {
+  text-align: left; display: block; width: 100%; cursor: pointer;
+  border: none; border-left: 2px solid var(--border); background: transparent;
+  font: inherit; font-size: 14px; color: var(--fg-dim); padding: 9px 6px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#docOutline button:is(:hover,:focus-visible) { background: var(--accent-soft); color: var(--fg); outline-offset: -2px; }
+#docOutline button[aria-current] { color: var(--accent-contrast); border-color: var(--accent-contrast); }
+#docList #btnDocOutline[hidden], #docList #docOutline[hidden] { display: none; }
+@container (min-width: 960px) {
+  #docList .doc-toolbar:has(#docOutline.open:not([hidden])),
+  #docList .doc-toolbar:has(#docOutline.open:not([hidden])) ~ .doc-editor {
+    width: min(72cqi, 960px);
+    margin-left: max(9cqi, (100cqi - 1060px) / 2);
+  }
+  #docOutline { left: calc(100% + 2.5cqi); width: 16.5cqi; }
+  body.workspace-wallpaper #docOutline {
+    padding: 14px; border-radius: 12px; background: color-mix(in srgb, var(--paper) 94%, transparent);
+  }
+  #docList .doc-toolbar { --doc-rail: 1; }
+}
+#docOutline:not(.open) { display: none; }
+@container (width < 960px) {
+  #docOutline {
+    right: 0; width: min(100%, 260px); top: calc(100% + 4px); padding: 14px;
+    border-radius: 12px; background: var(--bg-soft); box-shadow: var(--shadow); border: 1px solid var(--border);
+  }
+}
+@container (width < 640px) {
+  #docList .doc-toolbar { padding-block: 7px; }
+  #docList .doc-toolbar .doc-btn-label, #docList .doc-export-btn span { display: none; }
+  #docList .doc-toolbar :is(.doc-back,.doc-preview-btn,.doc-export-btn) { min-width: 0; width: 32px; padding: 0; }
+  #docList .doc-toolbar, #docList .doc-group { gap: 2px; }
+  #docList .doc-pick-item { padding: 12px; gap: 10px; }
+}
+#workspace:has(#docList:not(.hidden) #btnDocWriting[aria-pressed=true]) { grid-template-columns: 0 minmax(0, 1fr); }
+#workspace:has(#docList:not(.hidden) #btnDocWriting[aria-pressed=true]) :is(#filterbar,#workspaceHeader) { display: none; }
+#workspace:has(#docList:not(.hidden) #btnDocWriting[aria-pressed=true]) #workspaceContent { grid-column: 2; }
+body:has(#docList:not(.hidden) #btnDocWriting[aria-pressed=true]) #titlebar :is(#workspaceHeader,.tb-center:not(:focus-within)) { visibility: hidden; }
+body:has(#docList:not(.hidden) #btnDocWriting[aria-pressed=true]) #titlebar :is(#btnSidebarToggle,#btnWorkspaceNav) { display: none; }
+body:has(#docList:not(.hidden) #btnDocWriting[aria-pressed=true]) #titlebar .brand-name { display: block; white-space: nowrap; }

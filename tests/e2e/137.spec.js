@@ -65,9 +65,9 @@ test('137 recurrence editor, time filters, task timer and component link',async(
     await expect.poll(()=>win.evaluate(()=>state.notes[0].reminder.enabled)).toBe(false);
     await win.locator('.tl-rule').click();
     await win.locator('.repeat-actions button').first().click();
-    await win.locator('[data-when=done]').click();
+    await win.locator('#taskWhen').selectOption('done');
     await expect(win.locator('.todo-line')).toHaveCount(1);
-    await win.locator('[data-when=future]').click();
+    await win.locator('#taskWhen').selectOption('future');
     await expect(win.locator('.todo-line')).toHaveCount(1);
     await win.screenshot({path:'local-performance-private/137todo.png'});
     await win.locator('.todo-line').hover();

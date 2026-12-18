@@ -155,6 +155,60 @@ test('desktop snap retries a failed native move only on a new drag', async () =>
   h.manager.dispose();
 });
 
+test('desktop snap serializes delayed preview moves and publishes only the latest edge', async () => {
+  const h = harness(), writes = [];
+  let done;
+  h.native.placePreview = (p, pixels) => new Promise(resolve => {
+    writes.push(pixels);
+    done = () => { p.physical = pixels; resolve(); };
+  });
+  h.begin(); h.move(); await tick();
+  h.move(1721); await tick();
+  h.move(1718); await tick();
+  assert.equal(writes.length, 1);
+  done(); await tick();
+  assert.equal(writes.length, 2);
+  assert.equal(h.previews[0].visible, false);
+  done(); await tick();
+  assert.equal(h.previews[0].visible, true);
+  assert.equal(writes[1].x, (2048 - 320 - 8) * 1.25);
+  h.end(); await tick();
+  assert.deepEqual(h.moves, [writes[1]]);
+  h.manager.dispose();
+});
+
+for (const action of ['release', 'cancel', 'close']) {
+  test('desktop snap ignores late native preview after ' + action, async () => {
+    const h = harness();
+    let done;
+    h.native.placePreview = () => new Promise(resolve => { done = resolve; });
+    h.begin(); h.move(); await tick();
+    if (action === 'cancel') h.manager.setEnabled(false);
+    if (action === 'close') h.window.destroy();
+    h.end();
+    done(); await tick();
+    assert.equal(h.moves.length, 0);
+    assert.equal(h.previews[0].visible, false);
+    assert.equal(h.errors.length, 0);
+    h.manager.dispose();
+  });
+}
+
+test('a failed native preview does not cancel a new drag or show a stale destination', async () => {
+  const h = harness(), place = h.native.placePreview;
+  let reject;
+  h.native.placePreview = () => new Promise((_, fail) => { reject = fail; });
+  h.begin(); h.move(); await tick(); h.end();
+  h.native.placePreview = place;
+  h.begin(); h.move(1721); await tick();
+  reject(new Error('Previous placement failed')); await tick();
+  assert.equal(h.errors.length, 0);
+  assert.equal(h.previews[0].visible, true);
+  h.end(); await tick();
+  assert.deepEqual(h.moves, [h.previews[0].physical]);
+  h.manager.dispose();
+});
+
 test('desktop snap recreates the preview after a failed load', async () => {
   const h = harness({ deferLoad: true });
   h.begin(); h.move(); await tick();

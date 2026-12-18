@@ -38,6 +38,17 @@ function bindGlobalInput() {
   // 结构操作撤销/重做：走「应用级(app)」快捷键体系（可改键）；输入/编辑区内交给浏览器原生撤销/重做
   const isEditableTarget = (t) => t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]');
   window.addEventListener('keydown', (e) => {
+    if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || e.key.toLowerCase() !== 'k' ||
+        e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+    const search = $('#searchInput');
+    if (!(search instanceof HTMLInputElement) || !search.hasAttribute('aria-keyshortcuts') ||
+        !search.offsetWidth || search.disabled || search.closest('[inert]') ||
+        document.querySelector('dialog[open], [data-modal-overlay], [id$="Overlay"]:not(.hidden), :popover-open')) return;
+    e.preventDefault();
+    search.focus();
+    search.select();
+  });
+  window.addEventListener('keydown', (e) => {
     if (isEditableTarget(e.target)) return;
     if (dataReadonly) {
       // 只读：仅放行复制等无副作用操作，撤销/重做会改结构并触发写入，直接拦截

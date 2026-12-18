@@ -20,7 +20,7 @@ export function createWorkspaceMemory({ canvas, storage, clampZoom }) {
   } catch { /* 缓存损坏或不可用不影响工作区启动。 */ }
 
   function capture() {
-    if (!active || !canvas.clientWidth) return;
+    if (!active || !canvas.clientWidth || canvas.classList?.contains('is-focusing')) return;
     positions.delete(active);
     positions.set(active, { x: canvas.scrollLeft, y: canvas.scrollTop, zoom });
     if (positions.size > limit) positions.delete(positions.keys().next().value);

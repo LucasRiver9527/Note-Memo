@@ -51,10 +51,11 @@ test('壁纸主题同步，且新建便签可切换跟随主题与记住的自�
     const buttonBefore = await colorOf('#btnAdd', 'backgroundColor');
     const mintNote = await win.evaluate(() => {
       document.getElementById('btnAdd').click();
-      return state.notes.find(note => note.color === '#d4efdf')?.id;
+      return state.notes.find(note => note.color === '#c3fae6')?.id;
     });
     expect(mintNote).toBeTruthy();
     await win.locator('#btnSettings').click();
+    await win.locator('#moreThemes summary').click();
     await win.locator('#themeGrid .theme-card', { hasText: '羊皮纸' }).click();
     await win.locator('[data-app-module="note"]').click();
     const follow = win.locator('#noteColorFollowsTheme');
@@ -81,7 +82,7 @@ test('壁纸主题同步，且新建便签可切换跟随主题与记住的自�
     const colors = await win.evaluate(id => ({ previous: state.notes.find(note => note.id === id).color,
       themed: state.notes.some(note => note.color === '#f7d65a'), savedCustom: state.settings.noteColor }), created);
     expect(colors).toEqual({ previous: '#fa8072', themed: true, savedCustom: '#fa8072' });
-    expect(await win.evaluate(id => state.notes.find(note => note.id === id)?.color, mintNote)).toBe('#d4efdf');
+    expect(await win.evaluate(id => state.notes.find(note => note.id === id)?.color, mintNote)).toBe('#c3fae6');
     await win.evaluate(() => saveNow());
     expect((await ux01ReadData(ctx.userDataDir)).settings.noteColorFollowsTheme).toBe(true);
   } finally { await closeApp(ctx); }

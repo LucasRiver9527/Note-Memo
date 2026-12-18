@@ -13,23 +13,27 @@
   'use strict';
 
 /* ============ 主题 ============ */
+// Keep the white monogram readable even with pastel or custom accents.
+function workspaceMarkColor(accent) {
+  if (!/^#[0-9a-f]{6}$/i.test(accent)) return '#38734f';
+  const rgb = accent.slice(1).match(/../g).map(pair => parseInt(pair, 16));
+  for (let level = 100; level > 0; level -= 2) {
+    const color = '#' + rgb.map(c => Math.round(c * level / 100).toString(16).padStart(2, '0')).join('');
+    if (NoteLogic.contrastRatio(color, '#ffffff') >= 4.5) return color;
+  }
+  return '#38734f';
+}
+
 function applyTheme() {
   const s = state.settings;
   const preset = getTheme();
-  const mode = s.appearanceMode || 'auto';
-  let light = preset.light;
-  if (mode === 'light') light = true;
-  if (mode === 'dark') light = false;
-
-  let bg = s.canvasColor || preset.bg;
-  if (!s.canvasColor) {
-    if (mode === 'light') bg = '#f4f5fa';
-    else if (mode === 'dark') bg = '#1e1f26';
-  }
+  const light = isLightTheme();
+  const bg = currentBg();
   const accent = s.accent || preset.accent;
   const root = document.documentElement;
 
   root.style.setProperty('--control-scheme', light ? 'light' : 'dark');
+  root.style.setProperty('--memo-tint', light ? '44%' : '14%');
   root.style.setProperty('--bg', bg);
   root.style.setProperty('--bg-soft', light ? 'rgba(0,0,0,0.045)' : 'rgba(255,255,255,0.06)');
   root.style.setProperty('--border', light ? 'rgba(0,0,0,0.09)' : 'rgba(255,255,255,0.09)');
@@ -41,7 +45,15 @@ function applyTheme() {
   }
   root.style.setProperty('--fg', fg);
   root.style.setProperty('--fg-dim', fgDim);
+  // Keep settings readable even when a custom font and background are nearly identical.
+  const settingsInk = NoteLogic.contrastRatio(fg, bg) >= 4.5 ? fg : NoteLogic.accentInk(bg);
+  root.style.setProperty('--settings-ink', settingsInk);
+  const markColor = workspaceMarkColor(accent);
+  const readableAccent = NoteLogic.contrastRatio(accent, bg) >= 3 ? accent
+    : NoteLogic.contrastRatio(markColor, bg) >= 3 ? markColor : settingsInk;
+  root.style.setProperty('--accent-contrast', readableAccent);
   root.style.setProperty('--accent', accent);
+  root.style.setProperty('--workspace-mark', markColor);
   root.style.setProperty('--accent-ink', NoteLogic.accentInk(accent));
   root.style.setProperty('--accent-soft', hexToRgba(accent, light ? 0.14 : 0.2));
   const hl = s.highlightColor || '#fff59d';
@@ -96,17 +108,21 @@ function todoAreaBg(color, opacity) {
 // 单一来源 = state.settings（defaults 在 state.js），这里只做「设置 → 变量」的映射。
 function applyNoteAppearance(s) {
   const root = document.documentElement;
-  const radius = (s.noteRadius != null ? s.noteRadius : 12);
+  const radius = s.noteRadius ?? DEFAULT_SETTINGS.noteRadius;
   root.style.setProperty('--note-radius', radius + 'px');
   root.style.setProperty('--note-radius-sm', Math.max(4, Math.round(radius * 0.55)) + 'px');
 
   // 阴影强度：0=默认，1~3 逐级加深（纯逻辑在 logic.noteShadowCss）
   const shadow = (s.noteShadow != null ? s.noteShadow : 0);
-  const sh = shadow === 0 && s.themeId === DEFAULT_THEME_ID && isLightTheme()
-    ? { base: '0 3px 10px rgba(28, 43, 35, 0.12)', hover: '0 5px 16px rgba(28, 43, 35, 0.18)' }
+  const sh = shadow === 0
+    ? isLightTheme()
+      ? { base: '0 8px 18px -8px rgba(28,43,35,.17)', hover: '0 10px 22px -8px rgba(28,43,35,.23)' }
+      : { base: '0 8px 20px -7px rgba(0,0,0,.32)', hover: '0 12px 26px -8px rgba(0,0,0,.44)' }
     : noteShadowCss(shadow);
-  root.style.setProperty('--note-shadow', sh.base);
-  root.style.setProperty('--note-shadow-hover', sh.hover);
+  const contact = isLightTheme() ? '0 1px 3px rgba(28,43,35,.08)' : '0 1px 4px rgba(0,0,0,.22)';
+  root.style.setProperty('--note-shadow', contact + ', ' + sh.base);
+  root.style.setProperty('--note-shadow-hover', contact + ', ' + sh.hover);
+  document.body.classList.toggle('board-show-updated', s.boardShowUpdated === true);
 
   // 边框：完全跟随用户值（0 = 无边框）。玻璃态下同样尊重用户，不做「强制 1px 玻璃细边」，
   // 以满足「边框调 0 就无边框」的需求；玻璃态靠半透明底 + 磨砂本身区分边缘。
@@ -127,7 +143,11 @@ function applyNoteAppearance(s) {
     const readout = document.getElementById(id + 'Value');
     if (input && readout) {
       input.style.setProperty('--range-fill', ((value - min) / (max - min) * 100) + '%');
-      readout.textContent = value + unit;
+      if (id === 'noteShadow') {
+        const key = ['shadow_default', 'shadow_soft', 'shadow_medium', 'shadow_strong'][value] || 'shadow_default';
+        readout.textContent = t(key);
+        input.setAttribute('aria-valuetext', readout.textContent);
+      } else readout.textContent = value + unit;
     }
   }
 
@@ -140,8 +160,8 @@ function applyTodoStyle() {
   const s = state.settings;
   const root = document.documentElement;
   root.style.setProperty('--todo-search-bg', todoAreaBg(s.todoSearchColor, s.todoSearchOpacity));
-  root.style.setProperty('--todo-items-bg', todoAreaBg(s.todoItemsColor, s.todoItemsOpacity));
-  root.style.setProperty('--todo-remind-bg', todoAreaBg(s.todoRemindColor, s.todoRemindOpacity));
+  root.style.setProperty('--todo-items-bg', s.todoItemsColor || s.todoItemsOpacity < 100 ? todoAreaBg(s.todoItemsColor, s.todoItemsOpacity) : 'transparent');
+  root.style.setProperty('--todo-remind-bg', s.todoRemindColor || s.todoRemindOpacity < 100 ? todoAreaBg(s.todoRemindColor, s.todoRemindOpacity) : 'transparent');
 }
 
 function applyBackground() {
@@ -178,11 +198,12 @@ function applyBackground() {
     }
   }
 
-  const warmWorkspace = isLightTheme() && s.themeId === DEFAULT_THEME_ID &&
+  const warmWorkspace = isLightTheme() && getTheme().id === DEFAULT_THEME_ID &&
     !s.canvasColor && !s.backgroundImage;
   document.body.classList.toggle('workspace-warm', warmWorkspace);
   document.body.classList.toggle('workspace-wallpaper', !!s.backgroundImage);
-  const borderBase = s.topBarColor || (warmWorkspace ? '#f1f3ed' : currentBg());
+  document.body.classList.toggle('clear-chrome', !s.topBarAcrylic && s.topBarOpacity < 55);
+  const borderBase = s.topBarColor || (warmWorkspace ? '#fcfbfa' : currentBg());
   let borderAlpha = (s.topBarOpacity != null ? s.topBarOpacity : 100) / 100;
   if (s.topBarAcrylic) borderAlpha = 0.12 + borderAlpha * 0.88;
   const bc = hexToRgba(borderBase, borderAlpha);
@@ -220,94 +241,40 @@ function applyWindowControls() {
 }
 
 function renderThemePanel() {
-  const grid = $('#themeGrid');
-  if (!grid) return;
-  grid.innerHTML = '';
-  const themes = [...PRESETS, ...(state.settings.customThemes || [])];
-  themes.forEach((p) => {
-    const isCustom = !PRESETS.some((x) => x.id === p.id);
-    const card = document.createElement('div');
-    card.className = 'theme-card' + (state.settings.themeId === p.id ? ' active' : '') + (isCustom ? ' custom' : '');
-    const mini = Array.isArray(p.mini) ? p.mini : [];
-    card.innerHTML = `
-      <div class="preview" style="background:${sanitizeCss(p.bg) || 'transparent'}">
-        <div class="mini-note" style="background:${sanitizeCss(mini[0]) || 'transparent'}"></div>
-        <div class="mini-note" style="background:${sanitizeCss(mini[1]) || 'transparent'}"></div>
-      </div>
-      <span class="theme-check" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-check"/></svg></span>
-      <span class="tname">${escapeHtml(themeName(p))}</span>
-      ${isCustom ? `<button class="t-del" title="${t('delete')}">✕</button>` : ''}`;
-    card.onclick = () => {
-      state.settings.themeId = p.id;
-      state.settings.canvasColor = null;
-      state.settings.accent = p.accent;
-      syncSettingsInputs();
-      applyTheme();
-      renderThemePanel();
-      save();
-    };
-    if (isCustom) {
-      $('.t-del', card).onclick = (e) => {
-        e.stopPropagation();
-        deleteCustomTheme(p.id);
-      };
-    }
-    grid.appendChild(card);
-  });
-
-  const addCard = document.createElement('div');
-  addCard.className = 'theme-card add-card';
-  addCard.innerHTML = `<span class="tname">${t('new_theme')}</span>`;
-  addCard.onclick = () => openThemeEditor();
-  grid.appendChild(addCard);
-
-  const sw = $('#accentSwatches');
-  if (sw) {
-    sw.innerHTML = '';
-    ACCENTS.forEach((c) => {
-      const s = document.createElement('button');
-      s.className = 'swatch' + (state.settings.accent === c ? ' active' : '');
-      s.style.background = c;
-      s.onclick = () => {
-        state.settings.accent = c;
-        applyTheme();
-        renderThemePanel();
-        save();
-      };
-      sw.appendChild(s);
-    });
-  }
-
-  $('#customAccent').value = state.settings.accent;
+  ThemeGallery.render();
 }
 
-function deleteCustomTheme(id) {
+async function deleteCustomTheme(id) {
+  if (!await confirmModal(t('delete'), t('theme_delete_confirm'))) return;
   state.settings.customThemes = (state.settings.customThemes || []).filter((t) => t.id !== id);
   if (state.settings.themeId === id) {
     const def = PRESETS.find((p) => p.id === DEFAULT_THEME_ID) || PRESETS[0];
     state.settings.themeId = def.id;
     state.settings.accent = def.accent;
     state.settings.canvasColor = null;
+    state.settings.appearanceMode = 'auto';
+    syncSettingsInputs();
     applyTheme();
   }
   renderThemePanel();
+  $('#btnAddTheme').focus({ preventScroll: true });
   save();
   toast(t('toast_theme_deleted'));
 }
 
 function openThemeEditor(existing) {
   const isEdit = !!existing;
-  const theme = existing || { id: 'ct' + uid(), name: '', light: false, bg: '#1e1f26', accent: '#6c5ce7', mini: ['#6c5ce7', '#f7d65a'] };
-
-  const overlay = document.createElement('div');
-  overlay.setAttribute('data-modal-overlay', '');
-  overlay.style.cssText = 'position:fixed;inset:0;z-index:6500;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;border-radius:14px;';
-  const modal = document.createElement('div');
+  const base = getTheme();
+  const theme = existing || { ...base, id: 'ct' + uid(), name: '', bg:currentBg(), light:isLightTheme(), accent:state.settings.accent || base.accent };
+  const modal = document.createElement('dialog');
+  modal.setAttribute('data-modal-overlay', '');
+  modal.setAttribute('aria-labelledby', 'themeEditorTitle');
   modal.className = 'theme-editor-modal';
   modal.innerHTML = `
-    <header style="padding:14px 16px;font-weight:700;border-bottom:1px solid var(--border)">${isEdit ? t('edit_theme') : t('create_theme')}</header>
+    <header id="themeEditorTitle">${isEdit ? t('edit_theme') : t('create_theme')}</header>
+    <div class="te-sample"></div>
     <div class="te-row">
-      <label><span>${t('theme_name')}</span></label>
+      <label for="teName"><span>${t('theme_name')}</span></label>
       <input type="text" id="teName" value="${escapeHtml(theme.name)}" placeholder="${t('my_theme')}" />
     </div>
     <div class="te-row">
@@ -327,53 +294,56 @@ function openThemeEditor(existing) {
       <button id="teCancel" class="sp-btn ghost" style="width:auto;padding:8px 18px">${t('cancel')}</button>
       <button id="teOk" class="sp-btn primary" style="width:auto;padding:8px 18px">${t('save')}</button>
     </footer>`;
-  overlay.appendChild(modal);
-  document.body.appendChild(overlay);
-
+  document.body.appendChild(modal);
   let light = theme.light;
-  $$('[data-te-light]', modal).forEach((b) => {
-    b.onclick = () => {
-      light = b.dataset.teLight === '1';
-      $$('[data-te-light]', modal).forEach((x) => x.classList.toggle('active', x === b));
-    };
+  const value = () => ({
+    id:theme.id, light, name:$('#teName', modal).value.trim() || t('my_theme'),
+    bg:$('#teBg', modal).value, accent:$('#teAccent', modal).value,
+    mini:[$('#teMini1', modal).value, $('#teMini2', modal).value]
   });
-
-  const done = (doSave) => {
-    overlay.remove();
-    if (!doSave) return;
-    const name = $('#teName', modal).value.trim() || t('my_theme');
-    const t = {
-      id: theme.id,
-      name,
-      light,
-      bg: $('#teBg', modal).value,
-      accent: $('#teAccent', modal).value,
-      mini: [$('#teMini1', modal).value, $('#teMini2', modal).value]
-    };
-    const arr = state.settings.customThemes || [];
-    const idx = arr.findIndex((x) => x.id === t.id);
-    if (idx >= 0) arr[idx] = t; else arr.push(t);
-    state.settings.customThemes = arr;
-    state.settings.themeId = t.id;
-    state.settings.accent = t.accent;
-    state.settings.canvasColor = null;
-    applyTheme();
-    renderThemePanel();
-    save();
-    toast(isEdit ? t('toast_theme_updated') : t('toast_theme_created'));
+  const preview = () => {
+    $('.te-sample', modal).replaceChildren(ThemeGallery.sample(value()));
+    $$('[data-te-light]', modal).forEach(button => {
+      const selected = light === (button.dataset.teLight === '1');
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
   };
-  $('#teOk', modal).onclick = () => done(true);
-  $('#teCancel', modal).onclick = () => done(false);
+  $$('[data-te-light]', modal).forEach(button => {
+    button.onclick = () => { light = button.dataset.teLight === '1'; preview(); };
+  });
+  modal.addEventListener('input', preview);
+  modal.addEventListener('close', () => modal.remove(), {once:true});
+  $('#teCancel', modal).onclick = () => modal.close();
+  $('#teOk', modal).onclick = () => {
+    const chosen = value();
+    const arr = [...(state.settings.customThemes || [])];
+    const idx = arr.findIndex(x => x.id === chosen.id);
+    if (idx >= 0) arr[idx] = chosen; else arr.push(chosen);
+    state.settings.customThemes = arr;
+    modal.close();
+    $('#moreThemes').open = true;
+    ThemeGallery.apply(chosen, $('#btnAddTheme'));
+    $('#classicThemes .active .theme-choice')?.focus();
+    toast(t(isEdit ? 'toast_theme_updated' : 'toast_theme_created'));
+  };
+  preview();
+  modal.showModal();
+  $('#teName', modal).focus();
 }
 
 function syncModeSeg() {
-  $$('#modeSeg .seg').forEach((b) => b.classList.toggle('active', b.dataset.mode === (state.settings.appearanceMode || 'auto')));
+  $$('#modeSeg .seg').forEach((b) => {
+    const selected = b.dataset.mode === (state.settings.appearanceMode || 'auto');
+    b.classList.toggle('active', selected);
+    b.setAttribute('aria-pressed', String(selected));
+  });
 }
 
 function syncSettingsInputs() {
   renderFontSelect();
   $('#noteOpacity').value = state.settings.noteOpacity;
-  $('#noteRadius').value = state.settings.noteRadius != null ? state.settings.noteRadius : 12;
+  $('#noteRadius').value = state.settings.noteRadius ?? DEFAULT_SETTINGS.noteRadius;
   $('#noteShadow').value = state.settings.noteShadow != null ? state.settings.noteShadow : 0;
   $('#noteBorderWidth').value = state.settings.noteBorderWidth != null ? state.settings.noteBorderWidth : 0;
   const nbc = $('#noteBorderColor'); if (nbc) nbc.value = state.settings.noteBorderColor || '#000000';
@@ -387,7 +357,7 @@ function syncSettingsInputs() {
   $('#btnResetNoteColor').disabled = followsTheme;
   $('#fontSize').value = state.settings.fontSize;
   $('#fontFamily').value = state.settings.fontFamily;
-  $('#canvasColor').value = state.settings.canvasColor || getTheme().bg;
+  $('#canvasColor').value = currentBg();
   $('#backgroundMode').value = state.settings.backgroundMode || 'cover';
   $('#noteTextColor').value = state.settings.noteTextColor || (isLightTheme() ? '#2d2f38' : '#ececf1');
   $('#bgOpacity').value = state.settings.bgOpacity != null ? state.settings.bgOpacity : 100;
@@ -411,6 +381,7 @@ function syncSettingsInputs() {
   const mo = $('#menuOpacity'); if (mo) mo.value = (state.settings.menuOpacity != null) ? state.settings.menuOpacity : 88;
   const ma = $('#menuAcrylicToggle'); if (ma) ma.checked = !!state.settings.menuAcrylic;
   // 便签工具栏：精简开关 + 每个按钮显隐
+  $('#boardShowUpdated').checked = state.settings.boardShowUpdated === true;
   const ntc = $('#noteToolbarCompact'); if (ntc) ntc.checked = state.settings.noteToolbarCompact !== false;
   const hiddenTools = new Set(state.settings.noteToolbarHidden || []);
   $$('#noteToolbarVis input[data-tool]').forEach((cb) => { cb.checked = !hiddenTools.has(cb.dataset.tool); });
@@ -540,6 +511,7 @@ function applyLanguage({ refreshViews = true } = {}) {
     if (el && r && r.ok) el.checked = !!r.enabled;
   }).catch(() => {});
   if (refreshViews) {
+    applyNoteAppearance(state.settings);
     renderFontSelect();
     renderFontList();
     renderGroupChips();
@@ -550,17 +522,21 @@ function applyLanguage({ refreshViews = true } = {}) {
 function renderGroupChips() {
   const wrap = $('#groupChips');
   wrap.innerHTML = '';
-  // 「最近使用」的分组排到最前，其余保持原相对顺序（纯逻辑 orderGroupsByRecent，见 board-layout.js）
-  const recent = (typeof BoardLayout !== 'undefined' && BoardLayout.orderGroupsByRecent)
-    ? BoardLayout.orderGroupsByRecent(state.groups, state.settings.recentGroups)
-    : state.groups;
-  recent.forEach((g) => {
+  SidebarGroups.ordered().forEach((g) => {
     const chip = document.createElement('button');
+    chip.dataset.groupId = g.id;
+    chip.draggable = !dataReadonly;
+    if (!dataReadonly) chip.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
     chip.className = 'chip' + (!filter.archive && filter.group === g.id ? ' active' : '');
     chip.innerHTML = `<span class="dot" style="background:${sanitizeCss(g.color) || 'transparent'}"></span><span class="workspace-group-name">${escapeHtml(g.name)}</span>${isGroupCollapsed(g.id) ? '<svg class="ui-icon chip-collapsed" aria-hidden="true"><use href="#ui-cm-chevron"/></svg>' : ''}`;
     chip.setAttribute('aria-pressed', String(!filter.archive && filter.group === g.id));
     if (isGroupCollapsed(g.id)) chip.setAttribute('aria-label', g.name + ' · ' + t('group_collapsed'));
-    chip.title = t('left_click_filter');
+    if (g.sidebarPinned === true) {
+      chip.insertAdjacentHTML('beforeend', '<svg class="ui-icon group-pin" aria-hidden="true"><use href="#ui-pin"/></svg>');
+      chip.setAttribute('aria-description', t('sidebar_pinned'));
+    }
+    chip.title = [g.name, g.sidebarPinned === true && t('sidebar_pinned'), t('left_click_filter'),
+      !dataReadonly && t('sidebar_move')].filter(Boolean).join(' · ');
     chip.onclick = () => setFilter('group', g.id);
     chip.addEventListener('contextmenu', (e) => {
       e.preventDefault();

@@ -50,6 +50,30 @@ test('1.3.5 分组独立记住缩放和位置，文档在完整重启后恢复�
   } finally { await closeApp(reopened || ctx); }
 });
 
+test('关联菜单忽略打开前排队的滚动，打开后实际滚动画布仍会收起', async () => {
+  const ctx = await openApp({ seed: fixture() });
+  const { win } = ctx;
+  try {
+    await win.evaluate(() => setFilter('group', 'red'));
+    const badge = win.locator('#board .link-count');
+    await expect(badge).toBeVisible();
+    const menu = win.locator('#linkNavigator');
+    // Scroll and open in the same task. Chromium delivers scroll on the next frame.
+    const moved = await badge.evaluate(async button => {
+      const canvas = document.querySelector('#canvas');
+      const before = canvas.scrollLeft;
+      canvas.scrollLeft = before + 12;
+      button.click();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return canvas.scrollLeft !== before;
+    });
+    expect(moved).toBe(true);
+    await expect(menu).toBeVisible();
+    await win.locator('#canvas').evaluate(canvas => { canvas.scrollLeft += 16; });
+    await expect(menu).toBeHidden();
+  } finally { await closeApp(ctx); }
+});
+
 test('1.3.5 关联跨组定位后返回搜索结果，撤销删除保留后续的编辑', async () => {
   const ctx = await openApp({ seed: fixture() });
   const { win } = ctx;

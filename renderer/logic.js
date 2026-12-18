@@ -106,6 +106,7 @@
     if (!n) return;
     const refs = refIdsOf(n);
     n.images = (n.images || []).filter((im) => refs.has(im.id));
+    if (n.boardCover && !n.images.some(im => im.id === n.boardCover.id)) delete n.boardCover;
     n.files = (n.files || []).filter((f) => refs.has(f.id));
     n.tables = (n.tables || []).filter((tb) => refs.has(tb.id));
   }

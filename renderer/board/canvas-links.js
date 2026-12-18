@@ -9,6 +9,35 @@
   let frame = 0;
   let actions;
   let leaveTimer;
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let pendingChanges = [];
+
+  // Consume once, on the next SVG redraw. Hover, zoom, filtering and boot
+  // must not make existing links look like new connections.
+  function cueLink(from, to, action) {
+    if (!reduceMotion.matches && pendingChanges.length < 12) pendingChanges.push({from, to, action});
+  }
+
+  function retractLinks(board, previous, changes) {
+    if (!previous || !changes.some(c => c.action === 'remove')) return;
+    const retiring = document.createElementNS(svgNS, 'svg');
+    retiring.classList.add('retiring-links');
+    retiring.setAttribute('aria-hidden', 'true');
+    for (const group of previous.querySelectorAll('g[data-from]')) {
+      const {from, to} = group.dataset;
+      if (!changes.some(c => c.action === 'remove' && c.from === from && c.to === to)) continue;
+      if (!boardEls.has(from) || !boardEls.has(to) ||
+          state.notes.find(n=>n.id===from)?.links?.some(link=>link.targetId===to)) continue;
+      // Reuse only the visible stroke. The old label and hit target vanish immediately.
+      const path = group.querySelector('.note-link-line');
+      path.setAttribute('pathLength', '1');
+      retiring.append(path);
+    }
+    if (!retiring.childElementCount) return;
+    board.prepend(retiring);
+    const animations = retiring.getAnimations({subtree:true});
+    Promise.allSettled(animations.map(a=>a.finished)).then(()=>retiring.remove());
+  }
 
   const boardIsAvailable = () =>
     state.settings.viewMode === 'board' && !docPickerReturn &&
@@ -49,6 +78,7 @@
 
   function startCanvasLink(startId = null) {
     if (!canLinkCanvasNotes() || (startId && !boardEls.has(startId))) return;
+    BoardNavigation.reset();
     clearTimeout(leaveTimer);
     leaveTimer = null;
     stopCanvasInk();
@@ -76,6 +106,7 @@
     }
     pushUndo();
     (source.links ||= []).push({ targetId: id, label: '' });
+    cueLink(source.id, id, 'add');
     hoverId = id;
     stopLinking();
     save();
@@ -91,12 +122,18 @@
       dx: horizontal ? Math.sign(dx) : 0, dy: horizontal ? 0 : Math.sign(dy) };
   }
 
+  function adjacent(from, to, id) {
+    if (multiSelect && selectedNotes.size) return selectedNotes.has(from) || selectedNotes.has(to);
+    return from === id || to === id;
+  }
+
   function emphasize(layer, id) {
     if (!layer) return;
+    id = BoardNavigation.anchor || id;
     const links = layer.querySelectorAll('g[data-from]');
     let found = false;
     for (const link of links) {
-      const match = link.dataset.from === id || link.dataset.to === id;
+      const match = adjacent(link.dataset.from, link.dataset.to, id);
       link.classList.toggle('related', match);
       found ||= match;
     }
@@ -104,14 +141,67 @@
   }
 
   const measure = document.createElement('canvas').getContext('2d');
+  const segments = new Intl.Segmenter();
+  function placeCaption(route, label, center, side, direction, gap, diagonal) {
+    const chars = [];
+    for (const { segment } of segments.segment(label)) {
+      if (chars.length === 25) break;
+      chars.push(segment);
+    }
+    const fit = (value, stacked = false) => {
+      const w = stacked ? 16 : Math.ceil(measure.measureText(value).width) + 10;
+      const h = stacked ? Array.from(value).length * 16 + 4 : 22;
+      if (gap && w + 2 > gap) return null;
+      const x = center.x + side * (w / 2 + 3);
+      const y = center.y + direction * (stacked ? h / 2 + 13 : 16);
+      const dy = direction || 1;
+      // Leave the crossing visible where diagonal links meet between two rows.
+      if (diagonal) {
+        const cx = x + diagonal * (w / 2 + 12);
+        if (route.reserveLabel(cx, y, w, h)) return { x: cx, y, w, h, value, stacked };
+      }
+      for (const [cx, cy] of [[x, y], [x, y + dy * 26], [x, y - dy * 32],
+        [center.x - w / 2 - 12, y], [center.x + w / 2 + 12, y], [x, y - dy * 58]]) {
+        if (route.reserveLabel(cx, cy, w, h)) return { x: cx, y: cy, w, h, value, stacked };
+      }
+      return null;
+    };
+    const full = chars.length <= 24 && fit(label);
+    if (full) return full;
+    // Compact arrange leaves an 18px gutter. Keep short East Asian labels legible.
+    if (gap >= 18 && (gap < 50 || chars.length <= 4)) {
+      const cjk = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]+$/u.test(chars.join(''));
+      if (cjk || gap < 26) {
+        const value = chars.length <= 4 ? label : chars.slice(0, 3).join('') + '…';
+        const vertical = fit(cjk ? value : '…', true);
+        if (vertical) return vertical;
+      }
+    }
+    // Try a few shorter captions. Never modify the stored label or its editor.
+    for (let count = Math.min(24, chars.length - 1); count >= 0; count -= count > 6 ? 3 : 1) {
+      const short = fit(chars.slice(0, count).join('') + '…');
+      if (short) return short;
+    }
+    return null;
+  }
   function drawLinks() {
     const board = $('#board');
-    board.querySelector('#canvasLinks')?.remove();
+    const previous = board.querySelector('#canvasLinks');
+    previous?.remove();
+    board.querySelector('.retiring-links')?.remove();
+    const changes = pendingChanges;
+    pendingChanges = [];
     if (!boardIsAvailable()) return;
+    if (changes.length && !reduceMotion.matches) retractLinks(board, previous, changes);
+    // Follow moving cards on small boards. Defer heavier routing to the
+    // final geometry instead of rebuilding dense SVG graphs on every frame.
+    const moving = board.classList.contains('shifting');
+    if (moving && (boardEls.size > 32 || state.notes.length > 100 ||
+        state.notes.reduce((count, n) => count + (n.links?.length || 0), 0) > 24)) return;
     const focusedId = document.activeElement?.closest('#board .note')?.dataset.id;
-    const currentId = actions?.source() || hoverId || focusedId;
+    const currentId = BoardNavigation.anchor || actions?.source() || hoverId || focusedId;
     const always = state.settings.showCanvasLinks !== false;
-    if (!active && !always && !currentId) return;
+    if (!active && !always && !currentId && !(multiSelect && selectedNotes.size)) return;
     const layer = document.createElementNS(svgNS, 'svg');
     layer.id = 'canvasLinks';
     if (!active && canLinkCanvasNotes()) layer.classList.add('interactive');
@@ -158,7 +248,10 @@
       const bend = Math.min(70, length * 0.42);
       const path = document.createElementNS(svgNS, 'path');
       // Reversing the direction also reverses the normal, so each line bends to its own side.
-      const separation = reciprocal ? Math.min(20 / zoom, length * 0.24) : 0;
+      // A shallow bow separates short horizontal relations from the caption above.
+      const bow = b && start.dx && end.dx && Math.abs(dy) < length * .35;
+      const separation = reciprocal ? Math.min(20 / zoom, length * 0.24)
+        : bow ? Math.sign(dx) * Math.min(14 / zoom, length * .16) : 0;
       const offsetX = -dy / length * separation, offsetY = dx / length * separation;
       const c1 = { x: start.x + start.dx * bend + offsetX, y: start.y + start.dy * bend + offsetY };
       const c2 = { x: end.x + end.dx * bend + offsetX, y: end.y + end.dy * bend + offsetY };
@@ -182,13 +275,17 @@
         hit.setAttribute('class', 'link-hit');
         group.append(hit);
       }
+      if (!point && changes.some(c => c.action === 'add' && c.from === from && c.to === to)) {
+        path.setAttribute('pathLength', '1');
+        group.classList.add('link-arriving');
+      }
       if (b && length * zoom >= 9) {
         const tip = bypass?.end || end;
         const tangentX = bypass?.tangent.x ?? (end.x - c2.x);
         const tangentY = bypass?.tangent.y ?? (end.y - c2.y);
         const tangent = Math.hypot(tangentX, tangentY);
         const ux = tangentX / (tangent || 1), uy = tangentY / (tangent || 1);
-        const size = Math.min(7 / zoom, length * 0.32);
+        const size = Math.min(10 / zoom, length * 0.32);
         const midX = tip.x - ux * size, midY = tip.y - uy * size;
         const wing = size * 0.53;
         const arrow = document.createElementNS(svgNS, 'path');
@@ -197,36 +294,51 @@
           'L', tip.x, tip.y, 'L', midX + uy * wing, midY - ux * wing].join(' '));
         group.append(arrow);
       }
-      if (label) {
+      if (label && !moving) {
+        const center = bypass?.label || {
+          x: (start.x + 3 * c1.x + 3 * c2.x + end.x) / 8,
+          y: (start.y + 3 * c1.y + 3 * c2.y + end.y) / 8
+        };
+        const side = !bypass && reciprocal && Math.abs(dy) > Math.abs(dx) ? Math.sign(offsetX) : 0;
+        const direction = bypass || side ? 0 : reciprocal && dx > 0 ? 1 : -1;
+        const gap = !bypass && start.dx && end.dx && Math.max(0, Math.abs(b.x - a.x) - (a.width + b.width) / 2);
+        const diagonal = !bypass && !reciprocal && start.dy && end.dy && Math.abs(dx) > 48
+          ? -Math.sign(dx * dy) : 0;
+        const caption = placeCaption(route, label, center, side, direction, gap, diagonal);
+        if (caption?.value !== label) {
+          const title = document.createElementNS(svgNS, 'title');
+          title.textContent = label;
+          group.prepend(title);
+        }
+        if (!caption) return;
+        const { x, y, w: pillW, h: pillH, value, stacked } = caption;
         const text = document.createElementNS(svgNS, 'text');
-        const chars = Array.from(label);
         text.classList.add('note-link-label');
-        const sideLabel = reciprocal && Math.abs(dy) > Math.abs(dx);
-        let x = (start.x + 3 * c1.x + 3 * c2.x + end.x) / 8;
-        let y = (start.y + 3 * c1.y + 3 * c2.y + end.y) / 8;
-        text.textContent = chars.length > 24 ? chars.slice(0, 24).join('') + '…' : label;
-        const width = Math.ceil(measure.measureText(text.textContent).width) + 10;
-        if (bypass) ({ x, y } = bypass.label);
-        else if (sideLabel) x += Math.sign(offsetX) * (width / 2 + 3);
-        else y += (dx >= 0) === !reciprocal ? -12 : 12;
+        text.textContent = value;
+        if (stacked) {
+          text.style.writingMode = 'vertical-rl';
+          text.style.dominantBaseline = 'central';
+          text.style.fontSize = '12px';
+        }
         const pill = document.createElementNS(svgNS, 'rect');
-        pill.setAttribute('x', String(x - width / 2));
-        pill.setAttribute('y', String(y - 9));
-        pill.setAttribute('width', String(width));
-        pill.setAttribute('height', '18');
+        pill.setAttribute('x', String(x - pillW / 2));
+        pill.setAttribute('y', String(y - pillH / 2));
+        pill.setAttribute('width', String(pillW));
+        pill.setAttribute('height', String(pillH));
         pill.setAttribute('rx', '8');
         text.setAttribute('x', String(x));
-        text.setAttribute('y', String(y + 4));
+        text.setAttribute('y', String(stacked ? y : y + 5));
         group.append(pill, text);
       }
     }
     if (active && sourceId && cursor) append(sourceId, hoverId !== sourceId ? hoverId : null, local(cursor.x, cursor.y));
     if (!active || always) {
-      measure.font = '11px ' + getComputedStyle(board).fontFamily;
+      measure.font = '14px ' + getComputedStyle(board).fontFamily;
       const visible = new Map(state.notes.filter(note => boardEls.has(note.id)).map(note => [note.id, note]));
       for (const note of visible.values()) {
         for (const link of note.links || []) {
-          if (!always && note.id !== currentId && link.targetId !== currentId) continue;
+          if (BoardNavigation.anchor && !BoardNavigation.includesLink(note.id, link.targetId)) continue;
+          if (!always && !adjacent(note.id, link.targetId, currentId)) continue;
           const target = visible.get(link.targetId);
           if (!target) continue;
           const reciprocal = target.links?.some(reverse => reverse.targetId === note.id);
@@ -237,6 +349,7 @@
     if (layer.childElementCount) {
       if (!active) emphasize(layer, currentId);
       board.prepend(layer);
+      if (moving) scheduleCanvasLinks();
     }
   }
 
@@ -248,7 +361,7 @@
   function bindCanvasLinks() {
     const board = $('#board');
     const canvas = $('#canvas');
-    actions = bindLinkActions(board, canvas, () => !active && canLinkCanvasNotes(), scheduleCanvasLinks);
+    actions = bindLinkActions(board, canvas, () => !active && canLinkCanvasNotes(), scheduleCanvasLinks, cueLink);
     $('#btnCanvasLinkExit').onclick = stopLinking;
     $('#btnCanvasLink').onclick = () => { if (active) stopLinking(); else startCanvasLink(); };
     const noteId = event => event.target.closest?.('#board .note')?.dataset.id || null;
@@ -394,6 +507,7 @@
         pushUndo();
         for (const { source, link, label, removed } of changes) {
           if (removed) {
+            cueLink(source.id, link.targetId, 'remove');
             source.links = source.links.filter(item => item !== link);
             if (!source.links.length) delete source.links;
           } else link.label = label;

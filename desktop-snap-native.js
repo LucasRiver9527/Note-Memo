@@ -3,7 +3,7 @@
 const koffi = require('koffi');
 const user32 = koffi.load('user32.dll');
 const getWindowRect = user32.func('bool __stdcall GetWindowRect(void *window, void *rect)');
-const setWindowPos = user32.func('bool __stdcall SetWindowPos(void *window, void *after, int x, int y, int width, int height, uint32_t flags)');
+const setWindowPos = user32.func('int __stdcall SetWindowPos(void *window, void *after, int x, int y, int width, int height, uint32_t flags)');
 const hwnd = (window) => {
   const buffer = window.getNativeWindowHandle();
   return buffer.length === 8 ? buffer.readBigUInt64LE() : BigInt(buffer.readUInt32LE());
@@ -14,9 +14,19 @@ function physicalBounds(window) {
   const [x,y,right,bottom] = [0,4,8,12].map(i => rect.readInt32LE(i));
   return { x, y, width: right-x, height: bottom-y };
 }
+// SetWindowPos sends window messages synchronously. Dispatch it off the UI
+// thread so Electron cannot re-enter JS on the FFI call's temporary stack.
+function position(window, p, width, height, flags) {
+  return new Promise((resolve, reject) => {
+    setWindowPos.async(hwnd(window), null, p.x, p.y, width, height, flags, (error, ok) => {
+      if (error || !ok) reject(error || new Error('SetWindowPos failed'));
+      else resolve();
+    });
+  });
+}
 function moveToPhysical(window, p) {
   // SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER
-  if (!setWindowPos(hwnd(window), null, p.x, p.y, 0, 0, 0x0215)) throw new Error('SetWindowPos failed');
+  return position(window, p, 0, 0, 0x0215);
 }
 function logicalBounds(window, screen) {
   const bounds = physicalBounds(window);
@@ -37,6 +47,6 @@ function targetPhysicalBounds(window, candidate, display, inset, screen) {
 }
 function placePreview(window, rect) {
   // Preview alone is resized; the user's note always uses SWP_NOSIZE.
-  if(!setWindowPos(hwnd(window),null,rect.x,rect.y,rect.width,rect.height,0x0214))throw new Error('Preview SetWindowPos failed');
+  return position(window, rect, rect.width, rect.height, 0x0214);
 }
 module.exports = () => ({physicalBounds, moveToPhysical, logicalBounds, targetPhysicalBounds, placePreview});

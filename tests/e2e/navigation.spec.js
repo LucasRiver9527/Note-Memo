@@ -121,9 +121,8 @@ test('UX-19A 文档工具栏：可访问命名分组、键盘预览焦点、宽�
     expect(todo).toEqual({ format: false, preview: false, export: true, del: true });
     await expect(ctx.win.locator("#btnDocRemind use")).toHaveAttribute("href", "#ui-clock");
     await stableClick(ctx.win.locator("#viewTodo"));
-    const emptyReminder = ctx.win.locator(".todo-empty").filter({ hasText: "No time todos yet" });
-    await expect(emptyReminder).toBeVisible();
-    await expect(emptyReminder.locator("use")).toHaveAttribute("href", "#ui-clock");
+    await expect(ctx.win.locator("#todoList .todo-empty")).toHaveText("No tasks yet. Type a task above and press Enter.");
+    await expect(ctx.win.locator("#todoQuickInput")).toBeVisible();
   } finally { await closeApp(ctx); }
 });
 
@@ -475,7 +474,9 @@ test('UX-22A 条件行：分组/搜索/归档/折叠逐个移除与全部清除�
     // 折叠便签视图计数单位（任务与提醒项）
     await stableClick(ctx.win.locator('#viewTodo'));
     await ctx.win.evaluate((id) => setFilter('group', id), groupId);
-    await expect(ctx.win.locator('#workspaceCount')).toHaveText('2 个任务与提醒项');
+    // The note's reminder is attached to its task instead of duplicating the row.
+    await expect(ctx.win.locator('#workspaceCount')).toHaveText('1 个任务与提醒项');
+    await expect(ctx.win.locator('.todo-line[data-item="i1"] .tl-rule')).toBeVisible();
     await stableClick(ctx.win.locator('#viewBoard'));
 
     // 归档：忽略底层分组，不显示为活动分组标签；有忽略说明；归档条件可移除

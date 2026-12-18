@@ -41,6 +41,7 @@ function mountWorkspaceView(mode, views) {
     element.classList.toggle('hidden', name !== mode);
   }
   if (lastRenderView === 'doc' && mode !== 'doc') DocTools.dispose();
+  if (lastRenderView === 'todo' && mode !== 'todo') todoView.disposeAgenda();
   if (lastRenderView === mode) return;
   if (lastRenderView === 'board') clearBoardSearchCache();
   for (const element of Object.values(views)) element.replaceChildren();
@@ -70,13 +71,13 @@ function refreshMemoRows(list, visible, query) {
     const old = rows.get(note.id);
     // Check object identity too: event handlers capture the original note. Rebuild
     // rich attachments, reminders and checklists with their own interactive state.
-    const simple = note.type === 'note' && !note.reminder && !note.images?.length &&
+    const simple = note.type === 'note' && !note.gadget && !note.ink?.length && !note.reminder && !note.images?.length &&
       !note.files?.length && !note.tables?.length;
     // Compare the body separately so a long document is never copied into a JSON key.
     const key = simple && JSON.stringify([note.title, note.updatedAt || note.createdAt,
       note.color, note.textColor, note.fontSize, note.fontFamily, note.pinned, note.archived,
       note.groupId, groups.get(note.groupId), note.contentLocked, note.preview,
-      settings.noteTextColor, settings.noteToolbarCompact, settings.noteToolbarHidden,
+      settings.noteTextColor, note.textColor && currentBg(), settings.noteToolbarCompact, settings.noteToolbarHidden,
       settings.language, settings.markdown, today, dataReadonly]);
     let row = old;
     if (!key || !old || old.__boundNote !== note || old.__memoKey !== key || old.__memoBody !== note.content) {
@@ -128,19 +129,31 @@ function renderAll(motion) {
   const query = filter.query.trim().toLowerCase();
   const detailOpen = !!docPickerReturn;
   const mode = detailOpen ? 'doc' : state.settings.viewMode;
+  const previous = mode === 'board' && (motion === 'layout' || motion === 'history')
+    ? WorkspaceMotion.captureLayout() : null;
+  WorkspaceMotion.interrupt();
+  BoardNavigation.beforeRender(mode);
   const visitingLink = syncLinkReturn(mode);
   const restorePosition = workspaceMemory?.prepare(state.settings, filter, mode, docNoteId, visitingLink);
   mountWorkspaceView(Object.hasOwn(views, mode) ? mode : 'board', views);
-  const resultCount = refreshWorkspaceContent(mode, views, visible, query, detailOpen, motion === 'cards');
+  const resultCount = refreshWorkspaceContent(mode, views, visible, query, detailOpen, motion === 'cards' || motion === 'history');
   $('#searchLocate').classList.toggle('hidden', mode !== 'board' || !query || !resultCount);
+  $('#btnRecentNotes').disabled = !!query || detailOpen || !visible.some(note => !note.gadget);
 
-  const empty = !state.notes.some(note => mode === 'board' || !note.gadget);
+  $('#memoHeading').classList.toggle('hidden', mode !== 'memo' || !resultCount);
+  if (mode === 'memo') {
+    const sort = $('#memoSort');
+    if (!sort.options.length) sort.replaceChildren(...Array.from($('#sortMode').options, o => o.cloneNode(true)));
+    sort.value = state.settings.sortMode || 'updated';
+  }
+  const empty = !state.notes.some(note => supportsNoteInView(note, mode));
   const hasFilter = !!query || !!filter.archive || filter.group !== 'all' ||
     Object.values(state.settings.collapsedGroups || {}).some(Boolean);
   const group = state.groups.find((g) => g.id === filter.group);
   $('#workspaceTitle').textContent = filter.archive ? t('archive_view') :
     filter.group === 'ungrouped' ? t('ungrouped') : group?.name || t('workspace_all');
-  const noMatches = !detailOpen && !empty && hasFilter && resultCount === 0;
+  const noMatches = !detailOpen && !empty && hasFilter && resultCount === 0 &&
+    !(mode === 'todo' && agendaFiltered());
   const showEmpty = !detailOpen && empty && mode !== 'todo';
   updateWorkspaceGreeting();
   const otherMatches = renderOtherMatches(detailOpen ? '' : query, resultCount);
@@ -169,6 +182,8 @@ function renderAll(motion) {
   syncCanvasGadgets();
   if (mode === 'board') syncBoardSize(visible);
   restorePosition?.();
+  BoardNavigation.refresh();
+  WorkspaceMotion.moveCards(previous);
   if (typeof syncZoomToolbar === 'function') syncZoomToolbar();
   syncCanvasLinks();
   if (typeof renderDesktopNotes === 'function') renderDesktopNotes();
@@ -202,6 +217,7 @@ function clearViewFilters() {
 
 // 新建内容必须立即可见：保留当前分组归属，仅退出会把空白新便签藏起来的条件。
 function prepareNewNoteVisibility() {
+  BoardNavigation.exit();
   if (filter.query) {
     filter.query = '';
     $('#searchInput').value = '';
@@ -225,7 +241,7 @@ function bindBoardEdgeFade(canvas, board) {
     const updates = new Map();
     const previous = faded;
     faded = new Set();
-    if (board.offsetWidth) {
+    if (board.offsetWidth && !canvas.classList.contains('is-focusing')) {
       const zoom = boardZoom();
       const scrollLeft = canvas.scrollLeft;
       const scrollTop = canvas.scrollTop;
@@ -309,6 +325,7 @@ function syncBoardSize(visible) {
   const boardH = Math.max(ch, maxBottom);
   board.dataset.uw = boardW;
   board.dataset.uh = boardH;
+  BoardNavigation.schedule();
   if (typeof setBoardScaledSize === 'function') setBoardScaledSize();
   else { board.style.width = boardW + 'px'; board.style.height = boardH + 'px'; }
 }

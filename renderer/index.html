@@ -7,21 +7,35 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="board/link-navigator.css" />
   <link rel="stylesheet" href="note-controls.css" />
+  <link rel="stylesheet" href="board/note-cover.css" />
   <link rel="stylesheet" href="gadgets.css" />
   <link rel="stylesheet" href="panels/workspace-controls.css" />
+  <link rel="stylesheet" href="board/board-navigation.css" />
   <link rel="stylesheet" href="motion.css" />
   <link rel="stylesheet" href="organizer.css" />
+  <link rel="stylesheet" href="board/memo-view.css" />
+  <link rel="stylesheet" href="editors/task-agenda.css" />
+  <link rel="stylesheet" href="editors/doc-reading.css" />
+  <link rel="stylesheet" href="panels/appearance.css" />
 </head>
 <body>
   <svg class="ui-icon-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="ui-focus-card" viewBox="0 0 24 24"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4"/><circle cx="12" cy="12" r="4"/></symbol>
+    <symbol id="ui-map" viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></symbol>
+    <symbol id="ui-theme-sketch" viewBox="0 0 110 45">
+      <g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 30 25 18l14 6L55 12l27 13 8-6 5 3 12-9M2 33q26-2 53-1t52 0M12 37h23m-12 4h8M32 9q3-2 6 0 3-3 6-2"/>
+        <path stroke="#ed9b0d" d="M73 6a7 7 0 1 1-.1 0M65 36h22m-18 4h13m-8 3h5"/>
+      </g>
+    </symbol>
     <symbol id="ui-font" viewBox="0 0 24 24"><path d="M4 20 12 4l8 16M7 14h10"/></symbol>
     <symbol id="ui-shortcuts" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM6 10h.1m4 0h.1m4 0h.1m4 0h.1M7 14h10"/></symbol>
     <symbol id="ui-backup" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></symbol>
     <symbol id="ui-data" viewBox="0 0 24 24"><path d="M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0"/></symbol>
     <symbol id="ui-about" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v5m0-8h.1"/></symbol>
     <symbol id="ui-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
-    <symbol id="ui-nm-brand" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#38734f"/>
-          <path d="M7.5 23V9.5L16 22V11l4.7 4.8 4.8-4.8v11" fill="none" stroke="#fffdf6" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="ui-nm-brand" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="currentColor" stroke="none"/>
+          <path d="M7.5 23V9.5L16 22V11l4.7 4.8 4.8-4.8v11" fill="none" stroke="#fff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="ui-cm-copy" viewBox="0 0 24 24"><path d="M8 8h12v12H8zM16 8V4H4v12h4"/></symbol>
     <symbol id="ui-cm-cut" viewBox="0 0 24 24"><path d="M8 9l12 11M8 15l12-11M9 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm0 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></symbol>
     <symbol id="ui-cm-paste" viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M8 3h8v5H8zM9 13h6m-6 4h4"/></symbol>
@@ -34,6 +48,9 @@
     <symbol id="ui-cm-table" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 10h18M3 15h18M9 10v10m6-10v10"/></symbol>
     <symbol id="ui-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="ui-cm-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="ui-bell" viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0c0 4 1 5 2 7H3c1-2 2-3 2-7Zm5 10q2 2 4 0M12 2v1"/></symbol>
+    <symbol id="ui-enter" viewBox="0 0 24 24"><path d="M20 5v10H4m6-6-6 6 6 6"/></symbol>
+    <symbol id="ui-filter" viewBox="0 0 24 24"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></symbol>
     <symbol id="ui-language" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z"/></symbol>
     <symbol id="ui-fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><rect x="8" y="9" width="8" height="6" rx="1"/></symbol>
     <symbol id="ui-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
@@ -47,6 +64,7 @@
     <symbol id="ui-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 14H7L6 7m4 4v6m4-6v6"/></symbol>
     <symbol id="ui-board" viewBox="0 0 24 24"><path d="M3 3h7v8H3zm11 0h7v5h-7zm0 9h7v9h-7zM3 15h7v6H3z"/></symbol>
     <symbol id="ui-memo" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h11"/></symbol>
+    <symbol id="ui-memo-expand" viewBox="0 0 24 24"><path d="M4 20 20 4m-6 0h6v6M4 14v6h6"/></symbol>
     <symbol id="ui-select-notes" viewBox="0 0 24 24"><rect x="3.5" y="8.5" width="12" height="12" rx="2"/><path d="M8.5 5.5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2M7 13h5m-5 3.5h3"/></symbol>
     <symbol id="ui-todo" viewBox="0 0 24 24"><path d="M20 12v8H4V4h12m-8 8 3 3 9-10"/></symbol>
     <symbol id="ui-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4m-9 4h6m-6 4h6"/></symbol>
@@ -64,6 +82,7 @@
     <symbol id="ui-window-top" viewBox="0 0 24 24"><path d="M6 8H4a1.5 1.5 0 0 0-1.5 1.5v10A1.5 1.5 0 0 0 4 21h12a1.5 1.5 0 0 0 1.5-1.5V18"/><rect x="6.5" y="3" width="15" height="13" rx="2"/><path d="M14 13V6.5m-3 3 3-3 3 3"/></symbol>
     <symbol id="ui-settings" viewBox="0 0 24 24"><path d="M10 3h4l.6 2.5 2 .9 2.2-1.3 2 3.4-1.8 1.8v2.4l1.8 1.8-2 3.4-2.2-1.3-2 .9-.6 2.5h-4l-.6-2.5-2-.9-2.2 1.3-2-3.4L5 12.7v-2.4L3.2 8.5l2-3.4 2.2 1.3 2-.9L10 3Zm5 8.5a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z"/></symbol>
     <symbol id="ui-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="ui-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
     <symbol id="ui-more" viewBox="0 0 24 24"><path d="M5 12h.1m6.9 0h.1m6.9 0h.1"/></symbol>
     <symbol id="ui-sun" viewBox="0 0 24 24"><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5m-3 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z"/></symbol>
     <symbol id="ui-moon" viewBox="0 0 24 24"><path d="M20.8 15.2A9 9 0 0 1 8.8 3.2a9 9 0 1 0 12 12Z"/></symbol>
@@ -92,9 +111,24 @@
     <div id="bgLayer"></div>
     <header id="titlebar">
       <div class="tb-left">
+        <button type="button" class="icon-btn" id="btnWorkspaceNav" aria-expanded="false" aria-controls="filterbar" data-i18n-aria-label="filter_scope" aria-label="筛选范围"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-sidebar"/></svg></button>
+        <button type="button" class="icon-btn" id="btnSidebarToggle" aria-expanded="true" aria-controls="filterbar" data-i18n-title="sidebar_collapse" data-i18n-aria-label="sidebar_collapse"><svg class="ui-icon" aria-hidden="true"><use href="#ui-sidebar"/></svg></button>
         <svg class="workspace-brand" aria-hidden="true" width="26" height="26"><use href="#ui-nm-brand"/></svg>
         <span class="brand-name">Note-Memo</span>
-        <span class="workspace-tagline" data-i18n="workspace_tagline">随手记录，轻松整理</span>
+      </div>
+      <div class="tb-center">
+        <div class="search-box">
+          <span class="search-icon"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-search"/></svg></span>
+          <input id="searchInput" data-i18n-aria-label="search" type="text" data-i18n-placeholder="search" placeholder="搜索便签…" />
+          <kbd id="searchHint" aria-hidden="true">Ctrl K</kbd>
+          <button type="button" id="searchLocate" class="icon-btn hidden" data-i18n-title="search_board_locate" data-i18n-aria-label="search_board_locate"><svg class="ui-icon" aria-hidden="true"><use href="#ui-locate"/></svg></button>
+          <button id="searchClear" class="icon-btn hidden" data-i18n-title="clear" title="清除" data-i18n-aria-label="clear" aria-label="清除"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-close"/></svg></button>
+        </div>
+        <button type="button" id="btnRecentNotes" class="icon-btn" aria-controls="recentNotes" aria-expanded="false" data-i18n-title="recent_notes" data-i18n-aria-label="recent_notes"><svg class="ui-icon" aria-hidden="true"><use href="#ui-history"/></svg></button>
+        <section id="recentNotes" class="hidden" aria-labelledby="recentNotesTitle">
+          <h2 id="recentNotesTitle" data-i18n="recent_notes">最近编辑</h2>
+          <div class="recent-note-list"></div>
+        </section>
       </div>
       <div class="tb-right">
         <button class="icon-btn" id="btnSettings" aria-controls="settingsPanel" aria-expanded="false" data-i18n-title="global_settings" title="全局设置" data-i18n-aria-label="global_settings" aria-label="全局设置"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-settings"/></svg></button>
@@ -109,16 +143,17 @@
         <div class="workspace-nav-fixed">
         <button class="tb-btn" id="btnAdd" title="新建便签"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-plus"/></svg><span class="ui-icon-label" data-i18n="new_note">新建</span></button>
         <div id="canvasShortcuts" class="canvas-shortcuts hidden" role="group" data-i18n-aria-label="canvas_tools">
-          <button class="ct-btn" type="button" id="btnCanvasDraw" aria-pressed="false" aria-controls="canvasInkTools"><svg class="ui-icon" aria-hidden="true"><use href="#ui-pen"/></svg><span data-i18n="canvas_draw">涂鸦</span></button>
-          <button class="ct-btn" type="button" id="btnCanvasLink" aria-pressed="false" aria-controls="canvasLinkPrompt"><svg class="ui-icon" aria-hidden="true"><use href="#ui-link"/></svg><span data-i18n="canvas_link_short">关联</span></button>
+          <button class="ct-btn" type="button" id="btnCanvasDraw" data-i18n-title="canvas_draw" aria-pressed="false" aria-controls="canvasInkTools"><svg class="ui-icon" aria-hidden="true"><use href="#ui-pen"/></svg><span data-i18n="canvas_draw">涂鸦</span></button>
+          <button class="ct-btn" type="button" id="btnCanvasLink" data-i18n-title="canvas_link_short" aria-pressed="false" aria-controls="canvasLinkPrompt"><svg class="ui-icon" aria-hidden="true"><use href="#ui-link"/></svg><span data-i18n="canvas_link_short">关联</span></button>
         </div>
       <div class="filter-scope" role="group" aria-label="筛选范围" data-i18n-aria-label="filter_scope">
-        <button class="chip active" data-group="all"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-layers"/></svg><span class="ui-icon-label" data-i18n="workspace_all">全部便签</span></button>
-        <button class="chip" data-group="ungrouped"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-folder"/></svg><span class="ui-icon-label" data-i18n="ungrouped">未分组</span></button>
-        <button class="chip" id="btnArchiveFilter"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-archive"/></svg><span class="ui-icon-label" data-i18n="archive_view">归档</span></button>
+        <button class="chip active" data-group="all" data-i18n-title="workspace_all"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-layers"/></svg><span class="ui-icon-label" data-i18n="workspace_all">全部便签</span></button>
+        <button class="chip" data-group="ungrouped" data-i18n-title="ungrouped"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-folder"/></svg><span class="ui-icon-label" data-i18n="ungrouped">未分组</span></button>
+        <button class="chip" id="btnArchiveFilter" data-i18n-title="archive_view"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-archive"/></svg><span class="ui-icon-label" data-i18n="archive_view">归档</span></button>
       </div>
+    <button class="chip rail-shortcut" type="button" popovertarget="desktopNotes" id="btnRailDesktop" data-i18n-title="desktop_notes" data-i18n-aria-label="desktop_notes"><svg class="ui-icon" aria-hidden="true"><use href="#ui-desktop"/></svg></button>
     <details id="desktopNotes" class="desktop-notes">
-      <summary id="desktopNotesSummary" class="dn-summary">
+      <summary id="desktopNotesSummary" data-i18n-title="desktop_notes" class="dn-summary">
         <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-desktop"/></svg>
         <span class="dn-title" data-i18n="desktop_notes">桌面便签</span>
         <span class="dn-meta">
@@ -143,15 +178,17 @@
       </div>
     </details>
 
-        <button type="button" class="chip workspace-trash" id="btnWorkspaceTrash"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-trash"/></svg><span class="ui-icon-label" data-i18n="tab_trash">回收站</span></button>
+        <button class="chip rail-shortcut" type="button" popovertarget="canvasGadgetEntries" id="btnRailGadgets" data-i18n-title="canvas_gadgets" data-i18n-aria-label="canvas_gadgets"><svg class="ui-icon" aria-hidden="true"><use href="#ui-puzzle"/></svg></button>
         <div id="canvasGadgetEntries" class="hidden" role="group" aria-label="新建组件" data-i18n-aria-label="canvas_gadgets">
           <div class="canvas-gadget-heading">
             <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-puzzle"/></svg>
             <span><span data-i18n="canvas_gadget_heading">组件</span> <span aria-hidden="true">+</span></span>
           </div>
-          <button class="chip" type="button" draggable="true" data-gadget="timer"><svg class="ui-icon" aria-hidden="true"><use href="#ui-clock"/></svg><span data-i18n="gadget_timer">专注计时</span></button>
-          <button class="chip" type="button" draggable="true" data-gadget="calendar"><svg class="ui-icon" aria-hidden="true"><use href="#ui-calendar"/></svg><span data-i18n="gadget_calendar">日历</span></button>
+          <button class="chip" type="button" draggable="true" data-gadget="timer" data-i18n-title="gadget_timer"><svg class="ui-icon" aria-hidden="true"><use href="#ui-clock"/></svg><span data-i18n="gadget_timer">专注计时</span></button>
+          <button class="chip" type="button" draggable="true" data-gadget="calendar" data-i18n-title="gadget_calendar"><svg class="ui-icon" aria-hidden="true"><use href="#ui-calendar"/></svg><span data-i18n="gadget_calendar">日历</span></button>
         </div>
+        <button class="chip rail-shortcut" type="button" popovertarget="railGroups" id="btnRailGroups" data-i18n-title="workspace_groups" data-i18n-aria-label="workspace_groups"><svg class="ui-icon" aria-hidden="true"><use href="#ui-folder"/></svg></button>
+        <div id="railGroups" popover="auto" role="group" data-i18n-aria-label="workspace_groups"></div>
         <div class="workspace-group-header">
           <span data-i18n="workspace_groups">我的分组</span>
       <button class="chip add-chip" id="btnAddGroup" data-i18n-title="new_group" title="新建分组"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-plus"/></svg><span class="ui-icon-label" data-i18n="add_group">分组</span></button>
@@ -159,43 +196,33 @@
         </div>
         <div id="groupChips" role="group" data-i18n-aria-label="workspace_groups" aria-label="我的分组"></div>
         </div>
+        <button type="button" class="chip workspace-trash" id="btnWorkspaceTrash" data-i18n-title="tab_trash"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-trash"/></svg><span class="ui-icon-label" data-i18n="tab_trash">回收站</span></button>
       </nav>
       <div id="workspaceContent">
         <div id="workspaceHeader">
         <div class="workspace-heading">
-          <button type="button" class="icon-btn" id="btnWorkspaceNav" aria-expanded="false" aria-controls="filterbar" data-i18n-aria-label="filter_scope" aria-label="筛选范围"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-menu"/></svg></button>
-          <div class="workspace-context"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-folder"/></svg>
+          <div class="workspace-context">
           <h1 id="workspaceTitle" data-i18n="workspace_all">全部便签</h1>
           <button type="button" id="btnLinkBack" class="hidden"></button>
           <span class="note-count" id="workspaceCount"><span id="noteCount">0</span></span>
+          <button type="button" class="icon-btn" id="btnWorkspaceScope" popovertarget="workspaceScope" data-i18n-aria-label="filter_scope" data-i18n-title="filter_scope"><svg class="ui-icon" aria-hidden="true"><use href="#ui-chevron-down"/></svg></button>
+          <div id="workspaceScope" popover="auto" role="group" data-i18n-aria-label="filter_scope"></div>
           </div>
           <div class="workspace-welcome"><svg class="ui-icon" aria-hidden="true" focusable="false"><use id="workspaceGreetingIcon" href="#ui-sun"/></svg><span id="workspaceGreeting"></span></div>
         </div>
         <div class="workspace-toolbar">
-      <div class="tb-center">
-        <div class="search-box">
-          <span class="search-icon"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-search"/></svg></span>
-          <input id="searchInput" type="text" data-i18n-placeholder="search" placeholder="搜索便签…" />
-          <button type="button" id="searchLocate" class="icon-btn hidden" data-i18n-title="search_board_locate" data-i18n-aria-label="search_board_locate"><svg class="ui-icon" aria-hidden="true"><use href="#ui-locate"/></svg></button>
-          <button id="searchClear" class="icon-btn hidden" data-i18n-title="clear" title="清除" data-i18n-aria-label="clear" aria-label="清除"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-close"/></svg></button>
-        </div>
-        <section id="recentNotes" class="hidden" aria-labelledby="recentNotesTitle">
-          <h2 id="recentNotesTitle" data-i18n="recent_notes">最近编辑</h2>
-          <div class="recent-note-list"></div>
-        </section>
-      </div>
       <div class="workspace-actions">
       <div class="view-toggle" role="group" aria-label="视图" data-i18n-aria-label="views_group">
-        <button class="view-btn active" id="viewBoard" data-i18n-title="board_view" title="便签视图" data-i18n-aria-label="board_view" aria-label="便签视图" aria-pressed="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-board"/></svg></button>
-        <button class="view-btn" id="viewMemo" data-i18n-title="memo_view" title="备忘录视图" data-i18n-aria-label="memo_view" aria-label="备忘录视图" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-memo"/></svg></button>
-        <button class="view-btn" id="viewTodo" data-i18n-title="todo_view" title="待办区" data-i18n-aria-label="todo_view" aria-label="待办区" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-todo"/></svg></button>
-        <button class="view-btn" id="viewDoc" data-i18n-title="doc_view" title="文档模式" data-i18n-aria-label="doc_view" aria-label="文档模式" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-doc"/></svg></button>
+        <button class="view-btn active" id="viewBoard" data-i18n-title="board_view" title="便签视图" data-i18n-aria-label="board_view" aria-label="便签视图" aria-pressed="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-board"/></svg><span data-i18n="view_short_board"></span></button>
+        <button class="view-btn" id="viewMemo" data-i18n-title="memo_view" title="备忘录视图" data-i18n-aria-label="memo_view" aria-label="备忘录视图" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-memo"/></svg><span data-i18n="view_short_memo"></span></button>
+        <button class="view-btn" id="viewTodo" data-i18n-title="todo_view" title="待办区" data-i18n-aria-label="todo_view" aria-label="待办区" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-todo"/></svg><span data-i18n="view_short_todo"></span></button>
+        <button class="view-btn" id="viewDoc" data-i18n-title="doc_view" title="文档模式" data-i18n-aria-label="doc_view" aria-label="文档模式" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-doc"/></svg><span data-i18n="view_short_doc"></span></button>
       </div>
         <button class="tb-btn secondary" id="btnBatchToggle" data-i18n-aria-label="workspace_batch_action" aria-label="批量选中" data-i18n-title="batch_select" title="批量选中"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-select-notes"/></svg><span class="ui-icon-label" data-i18n="batch_select">批量选中</span></button>
         <div class="workspace-layout-actions" role="group" aria-label="整理与布局" data-i18n-aria-label="workspace_arrange_layout">
           <button type="button" class="tb-btn secondary arrange-unavailable" disabled id="btnQuickArrange" aria-label="一键整理" data-i18n-aria-label="workspace_arrange_action" data-i18n-title="quick_arrange" title="一键整理"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-arrange"/></svg><span class="ui-icon-label" data-i18n="quick_arrange">一键整理</span></button>
         <div class="tb-more-wrap" id="toolbarMoreWrap">
-          <button class="tb-btn secondary" id="btnToolbarMore" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="toolbarMoreMenu" data-i18n-title="workspace_layout_menu" title="排序与布局" data-i18n-aria-label="workspace_layout_menu" aria-label="排序与布局"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-chevron-down"/></svg><svg class="ui-icon standalone-layout-icon" aria-hidden="true" focusable="false"><use href="#ui-sort"/></svg><span class="standalone-layout-label" data-i18n="workspace_layout_menu">排序与布局</span></button>
+          <button class="tb-btn secondary" id="btnToolbarMore" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="toolbarMoreMenu" data-i18n-title="workspace_layout_menu" title="排序与布局" data-i18n-aria-label="workspace_layout_menu" aria-label="排序与布局"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-chevron-down"/></svg><svg class="ui-icon standalone-layout-icon" aria-hidden="true" focusable="false"><use href="#ui-sort"/></svg><span class="standalone-layout-label"><span class="layout-long" data-i18n="workspace_layout_menu">排序与布局</span><span class="layout-short" data-i18n="workspace_sort_short">排序</span></span></button>
           <div class="tb-more-menu hidden" id="toolbarMoreMenu" role="menu" aria-labelledby="btnToolbarMore">
             <div id="toolbarSortRules" role="group" data-i18n-aria-label="sort_mode" aria-label="排序方式"></div>
             <button type="button" class="tb-btn secondary" role="menuitem" id="btnWorkspaceSort" title="排序" data-i18n-title="workspace_edit_order"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-sort"/></svg><span data-i18n="workspace_edit_order">编辑自定义顺序</span></button>
@@ -211,6 +238,7 @@
       <div id="canvasToolbar" class="hidden">
         <button class="ct-btn ct-toggle" id="ctExpand" type="button" aria-controls="ctGroup" aria-expanded="false" aria-label="画布缩放 / 平移，100%"><span class="ct-label" id="zoomLabel">100%</span><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-cm-chevron"/></svg></button>
         <span id="ctGroup" class="ct-group" inert>
+          <button type="button" class="ct-btn" id="btnOverview" data-i18n-title="board_overview" data-i18n-aria-label="board_overview" aria-controls="boardOverview" aria-expanded="false"><svg class="ui-icon" aria-hidden="true"><use href="#ui-map"/></svg></button>
           <button class="ct-btn" id="btnZoomOut" data-i18n-title="canvas_zoom_out" title="缩小" data-i18n-aria-label="canvas_zoom_out" aria-label="缩小"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-minus"/></svg></button>
           <button class="ct-btn" id="btnZoomIn" data-i18n-title="canvas_zoom_in" title="放大" data-i18n-aria-label="canvas_zoom_in" aria-label="放大"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-plus"/></svg></button>
           <button class="ct-btn" id="btnZoomReset" data-i18n-title="canvas_zoom_reset" title="重置缩放" data-i18n-aria-label="canvas_zoom_reset" aria-label="重置缩放"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-reset"/></svg></button>
@@ -236,8 +264,19 @@
       <button class="batch-btn" id="btnBatchExit" data-i18n-aria-label="batch_exit" data-i18n-title="batch_exit"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-close"/></svg><span data-i18n="batch_exit">退出批量</span></button>
     </div>
 
+    <div id="selectionTools" role="group" class="hidden" data-i18n-aria-label="selection_format">
+      <button type="button" tabindex="-1" data-format="bold" data-i18n-title="bold" data-i18n-aria-label="bold"><svg class="ui-icon" aria-hidden="true"><use href="#ui-cm-bold"/></svg></button>
+      <button type="button" tabindex="-1" data-format="highlight" data-i18n-title="highlight" data-i18n-aria-label="highlight"><svg class="ui-icon" aria-hidden="true"><use href="#ui-cm-highlight"/></svg></button>
+    </div>
     <main id="canvas">
       <div id="board"></div>
+      <header id="memoHeading" class="hidden">
+        <h1 data-i18n="view_short_memo">备忘录</h1>
+        <button type="button" id="memoScope" popovertarget="workspaceScope" data-i18n-title="filter_scope" data-i18n-aria-label="filter_scope">
+          <svg class="ui-icon" aria-hidden="true"><use href="#ui-filter"/></svg>
+        </button>
+        <label><select id="memoSort" data-i18n-aria-label="sort_mode"></select><svg class="ui-icon" aria-hidden="true"><use href="#ui-chevron-down"/></svg></label>
+      </header>
       <div id="memoList" class="hidden"></div>
       <div id="todoList" class="hidden"></div>
       <div id="docList" class="hidden"></div>
@@ -256,6 +295,20 @@
         <span id="emptyPinTip" class="hidden"><svg class="ui-icon" aria-hidden="true"><use href="#ui-pin"/></svg><span data-i18n="empty_pin_tip">用图钉把便签留在桌面</span></span>
       </div>
     </main>
+    <div id="focusStrip" class="board-float hidden" role="group" data-i18n-aria-label="board_focus">
+      <button type="button" class="ct-btn" id="focusSingle" aria-pressed="true"><svg class="ui-icon" aria-hidden="true"><use href="#ui-focus-card"/></svg><span data-i18n="focus_one"></span></button>
+      <button type="button" class="ct-btn" id="focusLinked" aria-pressed="false"><svg class="ui-icon" aria-hidden="true"><use href="#ui-link"/></svg><span data-i18n="focus_links"></span><span id="focusCount"></span></button>
+      <button type="button" class="icon-btn" id="focusExit" data-i18n-title="exit_focus" data-i18n-aria-label="exit_focus"><svg class="ui-icon" aria-hidden="true"><use href="#ui-close"/></svg></button>
+    </div>
+    <section id="boardOverview" class="board-float hidden" data-i18n-aria-label="board_overview">
+      <div><svg class="ui-icon" aria-hidden="true"><use href="#ui-map"/></svg><strong data-i18n="board_overview"></strong>
+        <button type="button" class="icon-btn" id="overviewFit" data-i18n-title="canvas_zoom_fit" data-i18n-aria-label="canvas_zoom_fit"><svg class="ui-icon" aria-hidden="true"><use href="#ui-fit"/></svg></button>
+        <button type="button" class="icon-btn" id="overviewClose" data-i18n-title="close_map" data-i18n-aria-label="close_map"><svg class="ui-icon" aria-hidden="true"><use href="#ui-close"/></svg></button>
+      </div>
+      <div id="overviewMap" tabindex="0" role="group" data-i18n-aria-label="map_help" data-i18n-title="map_help">
+        <canvas aria-hidden="true"></canvas><div id="overviewFrame"></div>
+      </div>
+    </section>
     <div id="canvasInkTools" class="hidden" role="group" data-i18n-aria-label="canvas_draw">
       <div class="ink-brushes">
         <button class="ct-btn" type="button" data-ink-tool="pen" aria-pressed="true" data-i18n-aria-label="canvas_ink_pen" data-i18n-title="canvas_ink_pen"><svg class="ui-icon" aria-hidden="true"><use href="#ui-pen"/></svg></button>
@@ -287,7 +340,10 @@
         <div class="sp-content">
           <!-- 外观 -->
           <section class="sp-tab" data-tab="appearance">
-            <h2 class="sp-page-title" data-i18n="tab_appearance">外观</h2>
+            <div class="appearance-heading">
+              <h2 class="sp-page-title" data-i18n="tab_appearance">外观</h2>
+              <button type="button" id="btnDefaultTheme"><svg class="ui-icon" aria-hidden="true"><use href="#ui-reset"/></svg><span data-i18n="default_theme">恢复默认主题</span></button>
+            </div>
             <div class="appearance-side">
 <details class="appearance-preview" open>
               <summary><svg class="ui-icon" aria-hidden="true"><use href="#ui-eye"/></svg><span data-i18n="appearance_preview">实时预览</span></summary>
@@ -314,8 +370,8 @@
             </details>
 <nav class="sp-group appearance-index appearance-index-main" aria-labelledby="appearanceIndexMain">
 <h4 id="appearanceIndexMain"><svg class="ui-icon" aria-hidden="true"><use href="#ui-menu"/></svg><span data-i18n="appearance_index">本页导航</span></h4>
-<button type="button" data-appearance-jump="appearance-mode" data-i18n="mode">模式</button>
 <button type="button" data-appearance-jump="appearance-theme" data-i18n="theme">主题</button>
+<button type="button" data-appearance-jump="appearance-mode" data-i18n="mode">模式</button>
 <button type="button" data-appearance-jump="appearance-accent" data-i18n="accent">强调色</button>
 <button type="button" data-appearance-jump="appearance-canvas_bg" data-i18n="canvas_bg">画布背景</button>
 <button type="button" data-appearance-jump="appearance-topbar_bg" data-i18n="topbar_bg">标题栏与操作栏</button>
@@ -339,7 +395,18 @@
             </div>
 
             <div id="appModuleMain">
-              <div class="sp-group">
+              <div class="sp-group theme-gallery">
+                <h4 id="appearance-theme" tabindex="-1" data-i18n="theme">主题</h4>
+                <div id="themeGrid">
+                  <div class="theme-grid" id="featuredThemes"></div>
+                  <details id="moreThemes">
+                    <summary><svg class="ui-icon" aria-hidden="true"><use href="#ui-chevron-down"/></svg><span data-i18n="theme_library">经典与自定义主题</span><span id="extraThemeName"></span></summary>
+                    <div class="theme-grid" id="classicThemes"></div>
+                  </details>
+                </div>
+                <button type="button" class="add-card" id="btnAddTheme" data-i18n="new_theme">＋ 新建主题</button>
+              </div>
+              <div class="sp-group appearance-row">
                 <h4 id="appearance-mode" tabindex="-1"><svg class="ui-icon" aria-hidden="true"><use href="#ui-sun"/></svg><span data-i18n="mode">模式</span></h4>
                 <div class="seg-row" id="modeSeg">
                   <button class="seg" data-mode="auto" data-i18n="mode_auto">跟随主题</button>
@@ -347,17 +414,15 @@
                   <button class="seg" data-mode="dark" data-i18n="mode_dark">夜间（深色）</button>
                 </div>
               </div>
-              <div class="sp-group">
-                <h4 id="appearance-theme" tabindex="-1"><svg class="ui-icon" aria-hidden="true"><use href="#ui-layers"/></svg><span data-i18n="theme">主题</span></h4>
-                <div class="theme-grid" id="themeGrid"></div>
-              </div>
-              <div class="sp-group">
+              <div class="sp-group appearance-row">
                 <h4 id="appearance-accent" tabindex="-1"><svg class="ui-icon" aria-hidden="true"><use href="#ui-color"/></svg><span data-i18n="accent">强调色</span></h4>
-                <div class="swatch-row" id="accentSwatches"></div>
-                <label class="color-field">
-                  <span data-i18n="custom">自定义</span>
-                  <input type="color" id="customAccent" value="#6c5ce7" />
-                </label>
+                <div class="accent-palette">
+                  <div class="swatch-row" id="accentSwatches"></div>
+                  <label class="accent-picker" data-i18n-title="custom_accent">
+                    <svg class="ui-icon" aria-hidden="true"><use href="#ui-plus"/></svg>
+                    <input type="color" id="customAccent" data-i18n-aria-label="custom_accent" value="#6c5ce7" />
+                  </label>
+                </div>
               </div>
               <div class="sp-group">
                 <h4 id="appearance-canvas_bg" tabindex="-1"><svg class="ui-icon" aria-hidden="true"><use href="#ui-image"/></svg><span data-i18n="canvas_bg">画布背景</span></h4>
@@ -441,11 +506,8 @@
                 </label>
                 <button class="sp-btn ghost" id="btnResetTodoArea" data-i18n="reset_todo">恢复待办区默认（跟随主题）</button>
 
-                <div class="stack" style="margin-top:4px">
-                  <button class="sp-btn ghost" id="btnDefaultTheme" data-i18n="default_theme">恢复默认主题</button>
-                  <button class="sp-btn ghost" id="btnResetTheme" data-i18n="reset_theme">恢复默认外观</button>
-                </div>
               </div>
+              <button class="sp-btn ghost" id="btnResetTheme" data-i18n="reset_theme">恢复默认外观</button>
             </div>
 
             <div id="appModuleNote" class="hidden">
@@ -471,7 +533,7 @@
                 <h4 id="appearance-note_style" tabindex="-1"><svg class="ui-icon" aria-hidden="true"><use href="#ui-layers"/></svg><span data-i18n="note_style">便签样式</span></h4>
                 <label class="field">
                   <span data-i18n="note_radius">圆角</span>
-                  <span class="sp-range"><input type="range" id="noteRadius" min="0" max="28" value="12" /><span class="sp-range-value" id="noteRadiusValue" aria-hidden="true"></span></span>
+                  <span class="sp-range"><input type="range" id="noteRadius" min="0" max="28" value="18" /><span class="sp-range-value" id="noteRadiusValue" aria-hidden="true"></span></span>
                 </label>
                 <label class="field">
                   <span data-i18n="note_shadow">阴影</span>
@@ -508,6 +570,10 @@
               </div>
               <div class="sp-group">
                 <h4 id="appearance-note_toolbar" tabindex="-1"><svg class="ui-icon" aria-hidden="true"><use href="#ui-board"/></svg><span data-i18n="note_toolbar">便签工具栏</span></h4>
+                <label class="field">
+                  <span data-i18n="board_show_updated">始终显示画布便签的修改时间</span>
+                  <input type="checkbox" id="boardShowUpdated" />
+                </label>
                 <label class="field">
                   <span data-i18n="note_toolbar_compact">精简显示（次要按钮收进「更多」）</span>
                   <input type="checkbox" id="noteToolbarCompact" />
@@ -788,6 +854,7 @@
                 <div class="about-logo"><svg width="52" height="52" aria-hidden="true" focusable="false"><use href="#ui-nm-brand"/></svg></div>
                 <div class="about-name" data-i18n="app_name">Note-Memo</div>
                 <div class="about-ver">v<span id="aboutVersion"></span></div>
+                <div class="about-tagline" data-i18n="workspace_tagline">随手记录，轻松整理</div>
                 <div class="about-desc" data-i18n="about_desc">美观可定制的 Windows 桌面便签。</div>
               </div>
             </div>
@@ -912,9 +979,11 @@
   <script src="sort-state.js"></script>
   <script src="rich-content.js"></script>
   <script src="editors/text-editing.js"></script>
+  <script src="panels/theme-gallery.js"></script>
   <script src="settings-panel.js"></script>
   <script src="table-logic.js"></script>
   <script src="board/note-media.js"></script>
+  <script src="board/note-cover.js"></script>
   <script src="board/table-editor.js"></script>
   <script src="board/table-dialogs.js"></script>
   <script src="board/table-toolbar.js"></script>
@@ -923,6 +992,8 @@
   <script src="board/note-card-events.js"></script>
   <script src="board/note-card.js"></script>
   <script src="board/canvas-zoom.js"></script>
+  <script src="board/board-navigation.js"></script>
+  <script src="board/workspace-motion.js"></script>
   <script src="board/group-collapse.js"></script>
   <script src="board/workspace-notes.js"></script>
   <script src="board/link-routing.js"></script>
@@ -932,10 +1003,13 @@
   <script src="board/canvas-gadgets.js"></script>
   <script src="editors/rich-tools.js"></script>
   <script src="workspace-navigation.js"></script>
+  <script src="editors/doc-reading.js"></script>
   <script src="editors/doc-tools.js"></script>
   <script src="editors/doc-view.js"></script>
+  <script src="editors/task-agenda.js"></script>
   <script src="editors/todo-view.js"></script>
   <script src="panels/note-history.js"></script>
+  <script src="panels/sidebar-groups.js"></script>
   <script src="panels/popovers.js"></script>
   <script src="panels/trash-panel.js"></script>
   <script src="panels/batch-select.js"></script>
@@ -950,6 +1024,8 @@
   <script src="system/dialogs.js"></script>
   <script src="system/ipc-bridge.js"></script>
   <script src="bind/board-bind.js"></script>
+  <script src="board/card-tools.js"></script>
+  <script src="board/selection-tools.js"></script>
   <script src="bind/batch-bind.js"></script>
   <script src="bind/settings-bind.js"></script>
   <script src="bind/appearance-bind.js"></script>

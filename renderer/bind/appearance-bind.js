@@ -13,6 +13,16 @@
   'use strict';
 
 function bindAppearance() {
+  const compactPreview = window.matchMedia('(max-width: 1049px), (max-height: 519px)');
+  const placePreview = () => { $('.appearance-preview').open = !compactPreview.matches; };
+  compactPreview.addEventListener('change', placePreview);
+  placePreview();
+  $('#btnAddTheme').onclick = () => openThemeEditor();
+  systemDark.addEventListener('change', () => {
+    if (state.settings.themeId !== 'system' || state.settings.appearanceMode !== 'auto') return;
+    applyTheme();
+    if ($('#settingsPanel:not(.hidden) #appModuleMain')) syncSettingsInputs();
+  });
   $$('[data-appearance-jump]').forEach((button) => {
     button.addEventListener('click', () => {
       const heading = document.getElementById(button.dataset.appearanceJump);
@@ -121,25 +131,29 @@ function bindAppearance() {
     save();
     toast(t('toast_bg_cleared'));
   };
-  $('#btnResetTheme').onclick = () => {
-    state.settings = { ...DEFAULT_SETTINGS, boardInk: state.settings.boardInk };
+  $('#btnResetTheme').onclick = async () => {
+    if (!await confirmModal(t('reset_theme'), t('theme_reset_confirm'))) return;
+    // Only reset visual fields. Never replace the settings object: it also
+    // owns group order, shortcut bindings, media, backups and drawing data.
+    for (const key of [
+      'themeId','appearanceMode','accent','canvasColor','backgroundImage','backgroundMode',
+      'backgroundReadability','bgOpacity','topBarColor','topBarOpacity','topBarAcrylic',
+      'winOpacity','noteOpacity','noteTextColor','noteRadius','noteShadow','noteBorderWidth',
+      'noteBorderColor','noteLetterSpacing','noteColor','noteColorFollowsTheme','glass',
+      'desktopMica','menuOpacity','menuAcrylic','highlightColor','todoSearchColor',
+      'todoSearchOpacity','todoItemsColor','todoItemsOpacity','todoRemindColor','todoRemindOpacity'
+    ]) state.settings[key] = DEFAULT_SETTINGS[key];
     syncSettingsInputs();
     renderThemePanel();
-    applyTheme();
+    renderAll();
+    WorkspaceMotion.theme($('#btnResetTheme'));
     save();
     toast(t('toast_reset'));
   };
 
-  $('#btnDefaultTheme').onclick = () => {
+  $('#btnDefaultTheme').onclick = (event) => {
     const def = PRESETS.find((p) => p.id === DEFAULT_THEME_ID) || PRESETS[0];
-    state.settings.themeId = def.id;
-    state.settings.canvasColor = null;
-    state.settings.accent = def.accent;
-    state.settings.appearanceMode = 'auto';
-    syncSettingsInputs();
-    renderThemePanel();
-    applyTheme();
-    save();
+    ThemeGallery.apply(def, event.currentTarget);
     toast(t('toast_theme_updated'));
   };
 
@@ -152,6 +166,11 @@ function bindAppearance() {
   $('#menuOpacity').addEventListener('change', save);
   $('#menuAcrylicToggle').addEventListener('change', (e) => { state.settings.menuAcrylic = e.target.checked; applyMenuAppearance(); save(); });
   // 便签工具栏：精简开关 + 按钮显隐（即时重建便签卡片）
+  $('#boardShowUpdated').addEventListener('change', event => {
+    state.settings.boardShowUpdated = event.target.checked;
+    document.body.classList.toggle('board-show-updated', event.target.checked);
+    save();
+  });
   const ntc = $('#noteToolbarCompact');
   if (ntc) ntc.addEventListener('change', (e) => { state.settings.noteToolbarCompact = e.target.checked; renderAll(); save(); });
   $$('#noteToolbarVis input[data-tool]').forEach((cb) => {

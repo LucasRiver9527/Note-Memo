@@ -83,22 +83,24 @@ test('待办计数明确区分未完成和全部任务，勾选及语言切换�
   try {
     const win = ctx.win;
     const badge = win.locator('#todoList .todo-panel-head .count');
-    const section = win.locator('#todoList .todo-section.items h4');
+    const items = win.locator('#todoList .todo-line[data-item]');
     await expect(badge).toHaveText('未完成 1');
-    await expect(section).toHaveText('全部任务（3）');
+    await expect(items).toHaveCount(3);
+    await expect(badge).toHaveAttribute('title','全部任务（3）');
     await win.locator('#todoList .todo-line[data-item="open"] input[type="checkbox"]').check({ force: true });
     await expect(badge).toHaveText('未完成 0');
     await win.locator('#todoList .todo-line[data-item="done1"] input[type="checkbox"]').uncheck({ force: true });
     await expect(badge).toHaveText('未完成 1');
     await win.locator('#todoList .todo-line[data-item="done2"] input[type="checkbox"]').uncheck({ force: true });
     await expect(badge).toHaveText('未完成 2');
-    await expect(section).toHaveText('全部任务（3）');
+    await expect(items).toHaveCount(3);
+    await expect(badge).toHaveAttribute('title','全部任务（3）');
 
     await stableClick(win.locator('#btnSettings'));
     await stableClick(win.locator('.sp-nav-item[data-tab="data"]'));
     await win.locator('#languageSelect').selectOption('en');
     await expect(badge).toHaveText('Open 2');
-    await expect(section).toHaveText('All tasks (3)');
+    await expect(badge).toHaveAttribute('title','All tasks (3)');
   } finally { await closeApp(ctx); }
 });
 

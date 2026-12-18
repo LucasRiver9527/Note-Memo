@@ -1,5 +1,184 @@
+/* Workspace navigation. The 820px drawer stays independent of the desktop preference. */
+:is(#btnSidebarToggle,#btnWorkspaceNav) { flex: none; color: var(--fg); margin-left: 2px; margin-right: 4px; }
+:is(#btnSidebarToggle,#btnWorkspaceNav) svg { width: 19px; height: 19px; }
+:is(#btnSidebarToggle,#btnWorkspaceNav)[inert] { visibility: hidden; }
+#titlebar:not(:has(> #workspaceHeader)) {
+  display: grid; grid-template-columns: 1fr min(40vw, 580px, 100vw - 468px) 1fr;
+  padding-inline: 12px;
+}
+#titlebar:not(:has(> #workspaceHeader)) .tb-center { margin: 0; }
+#titlebar:not(:has(> #workspaceHeader)) #btnRecentNotes { position: absolute; left: calc(100% + 6px); }
+#titlebar:not(:has(> #workspaceHeader)) .tb-right { margin-right: 138px; }
+#titlebar .tb-divider { display: none; }
+@media (max-width: 820px) {
+  #titlebar .brand-name { display: none; }
+  #titlebar:not(:has(> #workspaceHeader)) { grid-template-columns: 1fr min(40vw, 100vw - 388px) 1fr; }
+  #titlebar:not(:has(> #workspaceHeader)) #btnRecentNotes { left: auto; right: calc(100% + 6px); }
+  #titlebar .search-box:has(#searchClear:not(.hidden)) { padding-inline: 3px; gap: 0; }
+}
+#filterbar .workspace-trash { margin: 0 12px 10px; color: var(--fg-dim); }
+#filterbar .workspace-trash:hover { color: var(--fg); }
+/* Keep the header transparent. Reinforce only foreground text over wallpaper. */
+body.clear-chrome.bright-bg.workspace-wallpaper :is(#filterbar,#titlebar,#workspaceHeader) {
+  --fg: var(--settings-ink);
+  --fg-dim: var(--fg);
+  --wall-edge: color-mix(in srgb, var(--bg) 90%, transparent);
+  text-shadow: 0 0 1px var(--wall-edge), 0 0 3px var(--wall-edge), 0 0 5px var(--wall-edge);
+}
+body.clear-chrome.bright-bg.workspace-wallpaper #filterbar :is(.chip,.dn-summary,.workspace-trash,.workspace-group-header,.canvas-gadget-heading,.ct-btn) svg {
+  filter: drop-shadow(0 0 1px var(--wall-edge)) drop-shadow(0 0 2px var(--wall-edge));
+}
+body.clear-chrome.bright-bg.workspace-wallpaper #filterbar :is(.chip,.dn-summary,.workspace-trash,.workspace-group-header,.canvas-gadget-heading,.ct-btn) {
+  color: var(--fg); text-shadow: inherit;
+}
+body.clear-chrome.bright-bg.workspace-wallpaper #filterbar :is(.chip,.dn-summary,.workspace-trash,.ct-btn):hover {
+  background-color: color-mix(in srgb, var(--bg) 80%, transparent);
+}
+body.clear-chrome.bright-bg.workspace-wallpaper #filterbar :is(.chip.active,.ct-btn[aria-pressed=true]) {
+  background: color-mix(in srgb, var(--accent) 19%, var(--bg));
+}
+#filterbar .filter-scope { padding-top: 9px; border-top: 1px solid var(--border); }
+#filterbar .workspace-nav-items { padding-bottom: 8px; }
+#filterbar :is(.chip, .dn-summary, .canvas-gadget-heading) { padding-inline: 10px; gap: 9px; }
+#filterbar .chip.active { border-color: transparent; }
+#filterbar .chip.active, #filterbar .chip.active .ui-icon {
+  color: color-mix(in srgb, var(--accent) 32%, var(--fg));
+}
+#filterbar .workspace-group-header .add-chip { gap: 4px; padding-inline: 6px; }
+#workspace.sidebar-compact { grid-template-columns: 60px minmax(0, 1fr); }
+.sidebar-compact #filterbar .workspace-nav-items { padding-inline: 10px; }
+.sidebar-compact #filterbar .workspace-trash { margin-inline: 10px; }
+.sidebar-compact #canvasShortcuts { grid-template-columns: 1fr; gap: 4px; }
+.sidebar-compact #filterbar :is(.chip:not([data-gadget]), .ct-btn), .sidebar-compact #filterbar #btnAdd {
+  display: flex; justify-content: center; padding: 0; min-height: 34px; gap: 0;
+}
+.sidebar-compact #filterbar #btnAdd .ui-icon { margin: 0; }
+#workspace:not(.sidebar-compact) .rail-shortcut,
+.sidebar-compact #filterbar :is(.workspace-group-header,.chip-collapsed,.filter-scope .chip:not([data-group="all"])),
+.sidebar-compact #filterbar #btnRailGadgets:has(+ .hidden),
+.sidebar-compact #filterbar [popover]:not(:popover-open) { display: none; }
+.sidebar-compact #filterbar .workspace-nav-fixed { gap: 5px; }
+.sidebar-compact #filterbar .workspace-nav-items { gap: 10px; }
+.sidebar-compact #filterbar #groupChips { border-top: 1px solid var(--border); padding-top: 8px; }
+.sidebar-compact #filterbar .filter-scope { margin-top: 5px; }
+.sidebar-compact #filterbar .rail-shortcut:has(+ :popover-open) { background: var(--accent-soft); }
+.sidebar-compact #filterbar:has(.filter-scope .chip.active:not([data-group="all"])) #btnRailGroups {
+  background: var(--accent-soft); color: var(--fg);
+}
+.sidebar-compact #filterbar :is(#desktopNotes,#canvasGadgetEntries,#railGroups):popover-open {
+  position: fixed; inset: var(--rail-top) auto auto 68px; width: 244px; max-height: calc(100vh - 20px);
+  margin: 0; padding: 7px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--bg); color: var(--fg); box-shadow: 0 5px 22px #0002;
+  transform: translateY(min(0px, 100vh - var(--rail-top) - 10px - 100%));
+}
+.sidebar-compact #filterbar #canvasGadgetEntries:popover-open { width: 186px; }
+.sidebar-compact #filterbar .dn-summary { gap: 4px; }
+.sidebar-compact #filterbar .dn-summary > .ui-icon { flex: none; }
+.sidebar-compact #filterbar .dn-summary::before { display: none; }
+.sidebar-compact #filterbar #canvasGadgetEntries .chip { justify-content: flex-start; }
+/* Retain text for screen readers, even for the group colour dots. */
+.sidebar-compact #filterbar :is(.ui-icon-label, .ct-btn span, .workspace-group-name) {
+  position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap;
+}
+.sidebar-compact #groupChips .dot { width: 11px; height: 11px; }
+.sidebar-compact #groupChips .active .dot { outline: 1px solid currentColor; outline-offset: 3px; }
+#groupChips .chip { position: relative; }
+#groupChips .group-pin { width: 14px; height: 14px; margin-left: auto; color: currentColor; }
+.sidebar-compact #groupChips .group-pin { position: absolute; top: 1px; right: 1px; width: 11px; height: 11px; }
+#groupChips .chip[data-insert]::before {
+  content: ""; position: absolute; inset-inline: 3px; height: 2px; border-radius: 2px;
+  background: var(--accent); pointer-events: none;
+}
+#groupChips .chip[data-insert="before"]::before { top: -1px; }
+#groupChips .chip[data-insert="after"]::before { bottom: -1px; }
+
+/* Keep the heading and actions on one row, including when the horizontal zoom controls open. */
+.workspace-context { flex: 0 1 auto; }
+.workspace-context:has(#btnLinkBack:not(.hidden)) #workspaceCount { display: none; }
+#btnLinkBack { white-space: nowrap; }
+.workspace-heading { container: heading / inline-size; }
+.workspace-welcome { flex: 0 4 auto; }
+@container heading (width < 345px) {
+  .workspace-welcome { display: none; }
+}
+#workspaceHeader .workspace-toolbar .tb-btn.secondary:not([role]) {
+  background: transparent; border-color: transparent; font-size: clamp(12px, var(--font-size) - 1px, 15px);
+  white-space: nowrap; padding-inline: 8px;
+}
+#workspaceHeader .workspace-toolbar .tb-btn.secondary:not([role]):is(:hover, [aria-expanded=true], .active) {
+  background: var(--bg-soft); transform: none; box-shadow: none;
+}
+/* Keep the zoom slot at the trailing edge so Undo and Redo stay put too. */
+#workspaceHeader { --layout-space: 136px; }
+#workspaceHeader .workspace-layout-actions { grid-template-columns: minmax(0, 1fr) 28px; width: var(--layout-space); }
+#workspaceHeader #ctExpand { width: 72px; }
+#workspaceHeader:has(#canvasToolbar.hidden) .workspace-toolbar { margin-inline-end: 84px; }
+#workspaceHeader .layout-short { display: none; }
+#workspaceHeader:lang(en) .workspace-layout-actions:has(.arrange-unavailable) #btnToolbarMore > .ui-icon:first-child { display: none; }
+#workspaceHeader #btnBatchToggle.hidden { display: inline-flex !important; visibility: hidden; }
+#workspaceHeader #btnBatchToggle { width: 104px; justify-content: center; }
+@container header (min-width: 1050px) {
+  :lang(en) #workspaceHeader #btnBatchToggle { width: 124px; padding-inline: 4px; }
+}
+#workspaceHeader #btnQuickArrange { padding-inline: 0 3px; }
+#workspaceHeader #btnToolbarMore { padding: 0; }
+#workspaceHeader .workspace-layout-actions:has(.arrange-unavailable) #btnToolbarMore { padding-inline: 6px; }
+#workspaceHeader:has(.expanded) .workspace-welcome, .workspace-heading:has(#btnLinkBack:not(.hidden)) .workspace-welcome { display: none; }
+@container header (width < 1050px) {
+  #workspaceHeader .workspace-layout-actions { --layout-space: 64px; }
+  #workspaceHeader #btnQuickArrange { padding: 0; }
+  #workspaceHeader #btnBatchToggle { padding: 0; width: 36px; }
+  #workspaceHeader .workspace-layout-actions:has(.arrange-unavailable) #btnToolbarMore > .ui-icon:first-child { display: none; }
+  #workspaceHeader .workspace-layout-actions:has(.arrange-unavailable) .standalone-layout-label,
+  #workspaceHeader .layout-short { display: inline; }
+  #workspaceHeader .layout-long { display: none; }
+  #workspaceHeader .workspace-layout-actions:has(.arrange-unavailable) #btnToolbarMore { padding: 0; font-size: 12px; }
+}
+@container header (width < 810px) {
+  #workspaceHeader:has(#canvasToolbar.hidden) .workspace-toolbar { margin-inline-end: 78px; }
+  .workspace-welcome, #workspaceCount { display: none; }
+  .workspace-heading { gap: 4px; padding-inline: 6px; }
+  .workspace-actions { gap: 2px; }
+  .workspace-toolbar { padding-inline-end: 4px; }
+  #canvasToolbar { margin-right: 6px; }
+  #workspaceHeader:has(.expanded) .workspace-actions > button { width: 28px; }
+  #workspaceHeader:has(.expanded) #btnQuickArrange { width: 28px; }
+}
+@container header (width < 1140px) {
+  #workspaceHeader:has(.expanded) .view-toggle { --item: 36px; }
+  #workspaceHeader:has(.expanded) .view-btn span { display: none; }
+  #workspaceHeader:has(.expanded) #workspaceCount { display: none; }
+}
+@container header (width < 710px) {
+  #workspaceHeader:has(.expanded) .view-toggle { --item: 30px; }
+  #workspaceHeader:has(.expanded) #workspaceTitle { display: none; }
+  #workspaceHeader:has(.expanded) .workspace-context { gap: 0; }
+  #workspaceHeader:has(.expanded) #btnLinkBack { font-size: 0; padding-inline: 3px; }
+  #workspaceHeader:has(.expanded) .workspace-layout-actions { --layout-space: 56px; }
+  #workspaceHeader:has(.expanded) #btnLinkBack::before { content: '←'; font-size: 14px; }
+}
+@media (max-width: 820px) {
+  .workspace-heading #btnAdd { display: grid; place-items: center; flex: none; width: 32px; padding: 0; margin-left: auto; }
+  #workspace .workspace-heading #btnAdd .ui-icon { margin: 0; }
+  .workspace-heading #btnAdd span { position: absolute; clip-path: inset(50%); }
+}
+
 /* Desktop note list and matches outside the current workspace. */
 #filterbar .dn-summary { flex-wrap: wrap; }
+#filterbar .dn-summary .dn-title { flex: 1 1 0; }
+#filterbar .dn-summary .dn-meta { row-gap: 2px; }
+#workspace:not(.sidebar-compact) #filterbar .dn-summary { gap: 5px; }
+#workspace:not(.sidebar-compact) #filterbar .dn-summary > .ui-icon { margin-right: 3px; }
+#workspace:not(.sidebar-compact) #filterbar .dn-summary:has(.dn-visibility:not(.hidden)) { gap: 2px; }
+#workspace:not(.sidebar-compact) #filterbar:lang(en) .dn-summary .dn-title {
+  font-size: min(var(--font-size), 14px);
+  min-width: 7em;
+  white-space: normal;
+  line-height: 1.22;
+}
+#workspace:not(.sidebar-compact) #filterbar:lang(en) .dn-summary:has(.dn-visibility:not(.hidden)) .dn-title {
+  min-width: 4.8em;
+}
 .dn-meta {
   display: flex; align-items: center; gap: 6px; order: 2; flex: 0 0 100%; min-width: 0;
   padding-left: 22px; text-align: left; color: var(--fg-dim); white-space: nowrap;
@@ -50,4 +229,163 @@
 body.topbar-acrylic #otherMatches { backdrop-filter: blur(18px); }
 @media (max-width: 820px) {
   .match-list { max-height: 18vh; }
+}
+
+/* Wide workspaces use the paper palette and keep short windows dense. */
+body.workspace-warm:not(.topbar-acrylic) :is(#titlebar, #filterbar, #workspaceHeader) {
+  --fg-dim: color-mix(in srgb, var(--fg) 76%, transparent);
+}
+#titlebar #searchHint {
+  padding: 1px 6px; background: color-mix(in srgb, var(--bg) 70%, transparent);
+  border: 1px solid var(--border); border-radius: 5px; line-height: 1.5;
+}
+#workspaceHeader .view-toggle {
+  border-radius: 12px; box-shadow: inset 0 0 0 1px var(--border);
+  background: color-mix(in srgb, var(--bg) 18%, transparent);
+}
+#workspaceHeader .view-btn:not(:hover) { color: var(--fg); }
+#workspaceHeader .view-toggle::before { border-radius: 9px; }
+@media (min-width: 1080px) {
+  #titlebar .workspace-brand { width: 30px; height: 30px; }
+  .brand-name { font-size: 17px; }
+  #titlebar .search-box { height: 36px; }
+  #searchInput { font-size: clamp(14px, var(--font-size), 16px); }
+  #workspaceHeader .view-btn { height: 33px; font-size: 14px; }
+  #workspaceHeader .view-toggle { padding: 4px; }
+  #workspaceHeader .view-toggle::before { inset: 4px auto 4px 4px; }
+  #workspaceHeader .workspace-context h1 { font-size: 18px; }
+  #workspaceHeader .note-count, #workspaceHeader .ct-toggle { font-size: 14px; }
+  #workspaceHeader .workspace-welcome { font-size: 13px; }
+  #filterbar :is(.chip, .dn-summary, .canvas-gadget-heading) > .ui-icon { color: inherit; width: 18px; height: 18px; }
+  body.light-mode #filterbar .chip.active > .ui-icon { color: var(--workspace-mark); }
+  #filterbar :is(.chip, .dn-summary, .canvas-gadget-heading, .workspace-group-header) {
+    font-size: clamp(14px, var(--font-size) + 1px, 17px);
+  }
+  #filterbar .workspace-group-header { color: var(--fg); }
+  #filterbar .workspace-trash { color: var(--fg); }
+  #filterbar #canvasShortcuts .ct-btn { font-size: 14px; min-height: 34px; }
+  #filterbar #canvasShortcuts .ct-btn:not([aria-pressed=true], :hover) { background: transparent; }
+  #filterbar #canvasShortcuts .ui-icon { width: 16px; height: 16px; }
+  #filterbar #btnAdd { font-size: 16px; min-height: 40px; }
+  #filterbar #btnAdd .ui-icon { width: 20px; height: 20px; }
+  #filterbar .dot { width: 11px; height: 11px; }
+}
+@media (min-width: 1080px) and (min-height: 800px) {
+  #filterbar :is(.chip, .dn-summary, .canvas-gadget-heading) { min-height: 38px; }
+  #filterbar .workspace-nav-fixed { gap: 13px; }
+  #filterbar .workspace-nav-items { padding-top: 18px; }
+}
+
+/* The title bar still reserves the rightmost 150px for Windows. Blank space drags. */
+#titlebar:has(> #workspaceHeader) {
+  --brand-width: 76px;
+  --header-start: calc(12px + var(--brand-width) + 4px);
+  --search-width: clamp(190px, 50vw - 352px, 342px);
+  --search-end: calc(50vw - 128px);
+  gap: 4px;
+}
+#titlebar:has(> #workspaceHeader) .tb-left {
+  width: var(--brand-width); height: 100%;
+}
+#titlebar:has(> #workspaceHeader) :is(.brand-name, .tb-divider, #searchHint) { display: none; }
+#titlebar #workspaceHeader {
+  flex: 1; min-height: 0; height: 100%; background: transparent; border: 0; backdrop-filter: none;
+}
+#titlebar #workspaceHeader[inert] { visibility: hidden; }
+#titlebar #workspaceHeader :is(button, .view-toggle, .tb-more-menu, #canvasToolbar) { -webkit-app-region: no-drag; }
+#titlebar #workspaceHeader button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#titlebar #workspaceHeader :is(.workspace-welcome, .view-btn span,
+  #btnBatchToggle span, #btnQuickArrange span) { display: none; }
+#titlebar #workspaceHeader .workspace-heading {
+  padding-inline: 4px; gap: 5px;
+  max-width: calc(var(--search-end) - var(--header-start) - var(--search-width) - 6px);
+}
+#titlebar #workspaceHeader .workspace-toolbar { margin-inline-start: auto; padding: 0; }
+#titlebar #workspaceHeader .workspace-actions { gap: 3px; }
+#titlebar #workspaceHeader :is(#btnBatchToggle, #btnQuickArrange) {
+  display: grid; place-items: center; width: 32px; padding: 0;
+}
+#titlebar #workspaceHeader .workspace-layout-actions:has(.arrange-unavailable) #btnToolbarMore > .ui-icon:first-child { display: none; }
+#titlebar #workspaceHeader #canvasToolbar { margin: 0; }
+#titlebar #workspaceHeader .workspace-layout-actions { --layout-space: 60px; }
+#titlebar #workspaceHeader:has(#canvasToolbar.hidden) .workspace-toolbar { margin-inline-end: 72px; }
+#titlebar #workspaceHeader .layout-long { display: none; }
+#titlebar #workspaceHeader .layout-short { display: inline; }
+#titlebar #workspaceHeader:has(#canvasToolbar.hidden) #btnToolbarMore { font-size: 12px; }
+#titlebar #workspaceHeader .view-toggle {
+  position: absolute; left: calc(50vw - var(--header-start)); transform: translateX(-50%);
+  --item: clamp(40px, 4vw, 50px); margin: 0;
+  box-shadow: inset 0 0 0 1px var(--border), 0 2px 6px -3px #14272021;
+}
+@media (max-width: 1599px) {
+  /* Zoom borrows the secondary actions' space, never the four view buttons. */
+  #titlebar #canvasToolbar { position: relative; }
+  #titlebar #ctGroup { position: absolute; right: 100%; }
+  #titlebar #workspaceHeader:has(#canvasToolbar.expanded) .workspace-actions > :not(.view-toggle) {
+    visibility: hidden;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #titlebar #workspaceHeader:has(#canvasToolbar:not(.expanded,.hidden)) .workspace-actions > :not(.view-toggle) {
+      transition: visibility 0s 160ms;
+    }
+  }
+}
+#titlebar:has(> #workspaceHeader) .tb-center {
+  position: absolute; left: var(--search-end); transform: translateX(-100%); width: var(--search-width);
+  margin: 0; gap: 3px; z-index: 4;
+}
+#titlebar:has(> #workspaceHeader):has(.tb-center:not(:focus-within,.hold-search-width) #searchInput:placeholder-shown) {
+  --search-width: 68px;
+}
+#titlebar:has(> #workspaceHeader) .tb-center:not(:focus-within,.hold-search-width):has(#searchInput:placeholder-shown) {
+  .search-box { padding: 0; border: 0; position: relative; background: transparent; }
+  .search-box:hover { background: var(--accent-soft); }
+  .search-icon { margin: auto; pointer-events: none; }
+  #searchInput { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+}
+#titlebar:has(> #workspaceHeader) #recentNotes { left: auto; right: 0; width: max(100%, 320px); }
+#filterbar > #btnSettings { flex: none; align-self: flex-start; margin: 0 0 10px 12px; width: 38px; height: 38px; color: var(--fg); }
+.sidebar-compact #filterbar > #btnSettings { margin-left: 10px; }
+#workspace:not(.sidebar-compact) #filterbar > #btnSettings { justify-content: flex-start; width: calc(100% - 24px); padding-left: 11px; gap: 9px; }
+#workspace:not(.sidebar-compact) #filterbar > #btnSettings::after { content: attr(aria-label); font-family: inherit; font-size: 14px; font-weight: 500; }
+.sidebar-compact #filterbar #canvasShortcuts .ct-btn { border: 0; height: 38px; }
+.sidebar-compact #filterbar #canvasShortcuts .ui-icon { width: 19px; height: 19px; }
+.sidebar-compact #filterbar .workspace-trash { margin-bottom: 2px; }
+
+/* Scope shortcuts stay accessible even when the sidebar has no text. */
+.workspace-context { position: relative; }
+#btnWorkspaceScope { flex: none; width: 22px; height: 26px; color: inherit; }
+#btnWorkspaceScope::before { content: ''; position: absolute; inset: 0; }
+.workspace-context:has(#btnLinkBack:not(.hidden)) #btnWorkspaceScope { display: none; }
+#workspaceScope {
+  margin: 0; width: min(296px, 50vw); max-height: min(55vh, 430px); padding: 5px;
+  border: 1px solid var(--border); border-radius: 12px; color: var(--fg); background: var(--bg);
+  box-shadow: 0 6px 22px #0002; -webkit-app-region: no-drag;
+}
+:is(#workspaceScope,#railGroups) button {
+  display: flex; gap: 10px; align-items: center; padding: 8px 10px;
+  width: 100%; background: transparent; color: inherit; border: 0; font: inherit;
+  border-radius: 8px; cursor: pointer;
+}
+:is(#workspaceScope,#railGroups) button[aria-pressed=true] { background: var(--accent-soft); }
+:is(#workspaceScope,#railGroups) button:hover { background: var(--bg-soft); }
+:is(#workspaceScope,#railGroups) button span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:is(#workspaceScope,#railGroups) .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; margin-inline: 3px; }
+@container header (width < 810px) {
+  #btnWorkspaceScope { display: none; }
+}
+#titlebar #workspaceHeader .workspace-context { -webkit-app-region: no-drag; }
+#titlebar #workspaceHeader #btnWorkspaceScope { display: inline-flex; }
+@media (max-width: 1350px) {
+  #titlebar:has(.tb-center:focus-within, #searchInput:not(:placeholder-shown)) #workspaceCount { display: none; }
+}
+#titlebar #workspaceHeader #workspaceScope { -webkit-app-region: no-drag; }
+@media (min-width: 1080px) and (min-height: 790px) {
+  #filterbar #btnAdd { border-radius: 10px; }
+  .sidebar-compact #filterbar :is(.chip, .dn-summary, .workspace-nav-fixed > #btnAdd) { min-height: 40px; }
+  .sidebar-compact #filterbar :is(.chip, .dn-summary, .workspace-nav-fixed > #btnAdd) > .ui-icon { width: 20px; height: 20px; }
+  .sidebar-compact #groupChips .dot { width: 13px; height: 13px; }
+  .sidebar-compact #filterbar #canvasShortcuts { gap: 9px; }
+  #titlebar #workspaceHeader .view-btn { font-size: 15px; }
+  #titlebar #workspaceHeader .view-btn svg { width: 19px; height: 19px; }
 }

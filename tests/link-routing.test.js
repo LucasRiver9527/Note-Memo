@@ -3,6 +3,18 @@ const assert = require('node:assert/strict');
 const { createLinkRouter } = require('../renderer/board/link-routing.js');
 
 const card = (x, y) => ({ x, y, width: 160, height: 120 });
+test('captions avoid cards, board edges and neighbouring labels across cells without rerouting arrows', () => {
+  const a = card(120, 70), b = card(720, 70);
+  const route = createLinkRouter([a, b], 900, 420);
+  assert.equal(route.reserveLabel(215, 70, 60, 22), false);
+  assert.equal(route.reserveLabel(740, 70, 60, 22), false);
+  assert.equal(route.reserveLabel(320, 4, 60, 22), false);
+  assert.equal(route.reserveLabel(308, 70, 60, 22), true);
+  assert.equal(route.reserveLabel(340, 70, 20, 22), false);
+  assert.equal(route.reserveLabel(340, 96, 20, 22), true);
+  assert.equal(route(a, b, a, a, b, b, false, 0), null);
+});
+
 function connect(a, b, cards, reciprocal = false, width = 900, height = 900) {
   const route = createLinkRouter([a, ...cards, b].values(), width, height);
   return route(a, b, a, a, b, b, reciprocal, 0);

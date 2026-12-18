@@ -112,7 +112,8 @@ test('便签外观：圆角/阴影/边框/字距设置实时作用于便签卡�
       borderW: getComputedStyle(document.documentElement).getPropertyValue('--note-border-width').trim(),
       ls: getComputedStyle(document.documentElement).getPropertyValue('--font-letter-spacing').trim()
     }));
-    expect(defVars.radius).toBe('12px');
+    expect(defVars.radius).toBe(require('../../renderer/state.js').DEFAULT_SETTINGS.noteRadius + 'px');
+    await expect(ctx.win.locator('#board .note').first()).toHaveCSS('border-radius', defVars.radius);
     expect(defVars.borderW).toBe('0px');
 
     // 自定义：圆角 6 / 阴影 3 / 边框 2 / 字距 2
@@ -258,21 +259,21 @@ test('画布缩放：工具栏按钮改变缩放并持久化，重置恢复 100%
     await expect(ctx.win.locator('#ctExpand')).toHaveAttribute('aria-expanded', 'false');
     expect(await ctx.win.evaluate(() => state.settings.boardZoom)).toBe(1);
     const zoom = ctx.win.locator('#ctExpand');
-    for (const width of [640, 1080, 1480]) {
+    for (const width of [640, 822, 1080, 1480]) {
       await ctx.electronApp.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(size, 700), width);
       await expect.poll(() => ctx.win.evaluate(() => innerWidth)).toBe(width);
-      if (width > 820) await expect(ctx.win.locator('#workspaceGreeting')).toBeVisible();
-      const actions = ctx.win.locator('.workspace-actions');
-      const original = await actions.boundingBox();
+      if (width >= 1080) await expect(ctx.win.locator('#workspaceGreeting')).toBeVisible();
+      const original = await zoom.boundingBox();
       await zoom.click();
       await expect(ctx.win.locator('#btnZoomOut')).toBeVisible();
       await expect.poll(() => ctx.win.evaluate(() => {
         const clip = document.querySelector('#ctGroup').getBoundingClientRect();
         const toggle = document.querySelector('#ctExpand').getBoundingClientRect();
         const row = document.querySelector('.workspace-toolbar').getBoundingClientRect();
-        return clip.width >= 149 && clip.right <= toggle.left + 1 && clip.bottom < row.top;
+        return clip.width >= 149 && clip.right <= toggle.left + 1 && clip.left >= row.right - 1 &&
+          Math.abs(clip.top + clip.height / 2 - row.top - row.height / 2) < 2;
       })).toBe(true);
-      expect(await actions.boundingBox()).toEqual(original);
+      expect(await zoom.boundingBox()).toEqual(original);
       await ctx.win.screenshot({ path: test.info().outputPath('zoom-left-' + width + '.png') });
       await ctx.win.locator('#btnZoomOut').focus();
       await ctx.win.keyboard.press('Escape');

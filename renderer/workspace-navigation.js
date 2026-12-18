@@ -5,10 +5,14 @@ function openNoteDetail(id, trigger) {
   if (!state.notes.some((note) => note.id === id && !note.gadget)) return;
   const canvas = $('#canvas');
   const source = trigger?.closest('.note, .memo-row, .todo-line, .doc-pick-item');
+  const from = WorkspaceMotion.surface(source);
+  BoardNavigation.exit();
   docPickerReturn = {
     id, mode: state.settings.viewMode, top: canvas.scrollTop, left: canvas.scrollLeft,
     rowId: source?.dataset.item,
     more: !!trigger?.closest('.t-more'),
+    memoTarget: trigger?.closest('.memo-photo') ? '.memo-photo' :
+      trigger?.closest('.memo-open-detail') ? '.note-content' : null,
     fromRecent: !!trigger?.closest('#recentNotes'),
     fromMatches: !!trigger?.closest('#otherMatches'),
   };
@@ -16,10 +20,12 @@ function openNoteDetail(id, trigger) {
   renderAll();
   if (filter.query.trim() || filter.archive) canvas.scrollTo(0, 0);
   $('#btnDocBack')?.focus({ preventScroll: true });
+  WorkspaceMotion.detail(from, $('#docList .doc-editor'));
 }
 
 function returnFromNoteDetail(restoreFocus = true) {
   const origin = docPickerReturn;
+  const from = restoreFocus && origin && WorkspaceMotion.surface($('#docList .doc-editor'));
   docPickerReturn = null;
   docNoteId = null;
   renderAll();
@@ -44,13 +50,14 @@ function returnFromNoteDetail(restoreFocus = true) {
   const row = $$(rows[origin.mode]).find((item) =>
     (item.dataset.id || item.dataset.note) === origin.id && item.dataset.item === origin.rowId);
   const target = origin.mode === 'doc' ? row : row?.querySelector(
-    origin.mode === 'todo' ? '[data-goto]' : origin.more ? '.t-more' : '.note-title'
+    origin.mode === 'todo' ? '[data-goto]' : origin.more ? '.t-more' : origin.memoTarget || '.note-title'
   );
   (target || $('#searchInput'))?.focus({ preventScroll: true });
   // 长列表重建后屏外行高是估算值，原 scrollTop 不一定还能看到焦点行。
   if (origin.mode === 'doc' && row?.closest('.large-list')) {
     row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
+  WorkspaceMotion.detail(from, row, true);
 }
 
 function syncViewToggles(mode) {
@@ -78,9 +85,13 @@ function syncLinkReturn(mode) {
   if (!back) return false;
   if (linkOrigin && (mode !== 'board' || filter.group !== linkOrigin.destination ||
       filter.query !== linkOrigin.query || filter.archive !== linkOrigin.archive ||
-      !state.notes.includes(linkOrigin.note))) linkOrigin = null;
+      !state.notes.includes(linkOrigin.note))) {
+    linkOrigin = null;
+    $('#board .link-destination')?.classList.remove('link-destination');
+  }
   back.classList.toggle('hidden', !linkOrigin);
   back.textContent = '← ' + t('link_back');
+  back.title = t('link_back');
   back.onclick = returnFromLink;
   return !!linkOrigin;
 }
@@ -99,13 +110,20 @@ let highlightTimer;
 function highlightLinkedCard(id) {
   const card = boardEls.get(id);
   if (!card) return;
-  $('#board .link-destination')?.classList.remove('link-destination');
-  card.classList.add('link-destination');
+  const last = $('#board .link-destination');
+  if (last === card) {
+    const animation = card.getAnimations().find(a => a.animationName === 'locate-card');
+    if (animation) animation.currentTime = 0;
+  } else {
+    last?.classList.remove('link-destination');
+    card.classList.add('link-destination');
+  }
   clearTimeout(highlightTimer);
   highlightTimer = setTimeout(() => card.classList.remove('link-destination'), 1700);
 }
 
 function rememberBoardOrigin(note, fromSearch) {
+  BoardNavigation.exit();
   const canvas = $('#canvas');
   linkOrigin ||= {
     note, fromSearch, scope: { ...filter }, left: canvas.scrollLeft, top: canvas.scrollTop,
@@ -128,7 +146,7 @@ function locateSearchResult(direction) {
   linkOrigin.matchId = note.id;
   syncLinkReturn('board');
   $('#searchInput').focus({ preventScroll: true });
-  card.scrollIntoView({ block: 'center', inline: 'center' });
+  WorkspaceMotion.locate(card);
   highlightLinkedCard(note.id);
   return true;
 }
@@ -146,12 +164,14 @@ function navigateToLinkedNote(id, anchor) {
   linkOrigin.destination = boardEls.has(id) || filter.group === 'all' ? filter.group : note.groupId || 'ungrouped';
   linkOrigin.archive = !!note.archived;
   applyLinkFilter({ group: linkOrigin.destination, archive: linkOrigin.archive, query: '' });
-  boardEls.get(id)?.scrollIntoView({ block: 'center', inline: 'center' });
+  const card = boardEls.get(id);
+  if (card) WorkspaceMotion.locate(card);
   highlightLinkedCard(id);
   linkNavigator.back.focus({ preventScroll: true });
 }
 
 function returnFromLink() {
+  BoardNavigation.exit();
   const origin = linkOrigin;
   if (!origin) return;
   linkOrigin = null;

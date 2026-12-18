@@ -7,16 +7,21 @@ const ACCENTS = ['#6c5ce7', '#e84393', '#00b894', '#0984e3', '#e17055', '#fdcb6e
 const HIGHLIGHT_COLORS = ['#fff59d', '#ffd54f', '#ffb3c1', '#a8e6cf', '#a0d8ff', '#d0b3ff', '#ffd8a8', '#ff8a80', '#b2ff59', '#80d8ff'];
 
 const PRESETS = [
-  { id: 'mint', name: '薄荷', en: 'Mint', light: true, bg: '#f7f7f1', accent: '#00b894', mini: ['#00b894', '#d4efdf'] },
+  { id: 'mint', name: '薄荷', en: 'Mint', light: true, bg: '#faf9f7', accent: '#008354', mini: ['#008354', '#c3fae6'] },
+  { id: 'paper-white', name: '纸白', en: 'Porcelain', light: true, bg: '#ffffff', accent: '#53646a', mini: ['#eeeae3', '#f4f6f5'] },
+  { id: 'carbon', name: '石墨', en: 'Graphite', light: false, bg: '#171c22', accent: '#64d6b4', mini: ['#736047', '#205449'] },
+  { id: 'dusk', name: '暮色', en: 'Dusk', light: true, bg: '#fff3e8', accent: '#ad5126', mini: ['#ffeaa9', '#ffddbe'] },
+  { id: 'sea-salt', name: '海盐', en: 'Sea salt', light: true, bg: '#edf6fc', accent: '#146e9c', mini: ['#d7ebfa', '#c4e6ff'] },
+  { id: 'system', name: '跟随系统', en: 'System', light: true, bg: '#faf9f7', accent: '#008354', mini: ['#008354', '#c3fae6'] },
   { id: 'dark', name: '深夜', en: 'Midnight', light: false, bg: '#1e1f26', accent: '#6c5ce7', mini: ['#6c5ce7', '#f7d65a'] },
   { id: 'light', name: '纯净', en: 'Clean', light: true, bg: '#f4f5fa', accent: '#6c5ce7', mini: ['#6c5ce7', '#ffd8a8'] },
   { id: 'midnight', name: '午夜蓝', en: 'Navy', light: false, bg: '#131726', accent: '#5b8cff', mini: ['#5b8cff', '#00cec9'] },
   { id: 'forest', name: '森林', en: 'Forest', light: false, bg: '#152019', accent: '#2ecc71', mini: ['#2ecc71', '#a8e6cf'] },
-  { id: 'sunset', name: '暮色', en: 'Sunset', light: false, bg: '#241820', accent: '#e84393', mini: ['#e84393', '#ffb3c1'] },
+  { id: 'sunset', name: '暮色·经典', en: 'Sunset', light: false, bg: '#241820', accent: '#e84393', mini: ['#e84393', '#ffb3c1'] },
   { id: 'paper', name: '羊皮纸', en: 'Paper', light: true, bg: '#f3ecd9', accent: '#b8860b', mini: ['#b8860b', '#f7d65a'] },
   { id: 'ocean', name: '海洋', en: 'Ocean', light: false, bg: '#0e1f2f', accent: '#00bcd4', mini: ['#00bcd4', '#a0d8ff'] },
   { id: 'sakura', name: '樱花', en: 'Sakura', light: true, bg: '#fff0f3', accent: '#ff6b9d', mini: ['#ff6b9d', '#ffd8e6'] },
-  { id: 'graphite', name: '石墨', en: 'Graphite', light: false, bg: '#202124', accent: '#9aa0a6', mini: ['#9aa0a6', '#5f6368'] },
+  { id: 'graphite', name: '石墨·经典', en: 'Graphite Classic', light: false, bg: '#202124', accent: '#9aa0a6', mini: ['#9aa0a6', '#5f6368'] },
   { id: 'coffee', name: '咖啡', en: 'Coffee', light: false, bg: '#2b1d14', accent: '#c47f5a', mini: ['#c47f5a', '#8a5a3a'] },
   { id: 'aurora', name: '极光', en: 'Aurora', light: false, bg: '#101d2b', accent: '#48c6ef', mini: ['#48c6ef', '#7b68ee'] }
 ];
@@ -48,13 +53,13 @@ function t(key) {
   return T(key, lang);
 }
 
-// v1.3.8 用户可见更新。
+// v1.4.0 用户可见更新。
 const CHANGELOG = [
-  { zh: "选中关联线后按 Delete 解除关联。右键可以改名或反转方向，误删也能撤销。", en: "Select a link and press Delete to remove it. Right-click to rename or reverse it. You can undo removals." },
-  { zh: "画布搜索时按 Enter 或 Shift+Enter 逐条定位。沿关联跳转后，可以返回原来的搜索和位置。", en: "Use Enter or Shift+Enter in canvas search. Follow a link and return to the same spot." },
-  { zh: "速记直接写正文，选好颜色和分组后按 Ctrl+Enter 保存。钉桌失败可单独重试。", en: "Pick a color and group in Quick Capture. Press Ctrl+Enter to save. Retry pinning without duplicates." },
-  { zh: "在「桌面便签」里找回最近取消钉桌的便签。调整卡片大小时显示宽高，按 Esc 取消。", en: "Find recently unpinned notes under Desktop notes. Press Esc to cancel a resize." },
-  { zh: "拖动与列表刷新更快。用 3,000 张模拟便签测试，连打 12 个字符，草稿写入量减少约 92%。", en: "In a test with 3,000 notes, typing 12 characters wrote about 92% fewer draft bytes." }
+  { zh: "按 Ctrl+K 搜索，收起侧栏可留出更多空间。1080×760 窗口下，常规布局的画布可见高度增加约 7.1%。", en: "Press Ctrl+K to search. At 1080×760, the standard layout gives you about 7.1% more vertical canvas space." },
+  { zh: "用画布概览快速定位，聚焦一张便签或它的关联，按 Esc 回到原位。图片可设为封面，原图保留。", en: "Navigate with the canvas overview, focus on a note and its links, or set a photo as a cover without cropping the original." },
+  { zh: "备忘录里可以直接勾选清单、调整专注时长和写备注。待办按日期分段，安排日期无需设置闹钟。", en: "Check items and adjust focus timers in Memos. Schedule tasks by day without setting an alarm." },
+  { zh: "在文档里沉浸写作，按 Markdown 标题跳转章节，还可查看预计阅读时长。", en: "Write distraction-free in Docs, jump between Markdown headings and see estimated reading time." },
+  { zh: "在外观设置里预览主题、跟随系统明暗，或保存自己的配色。旧主题仍可使用。", en: "Preview themes, follow system appearance or save your own colors. Classic themes are still available." }
 ];
 
 const APP_VERSION = (window.api && window.api.appVersion) || '';
@@ -107,6 +112,8 @@ function noteFingerprint(n) {
     n.id, n.title || '', n.content || '',
     n.color || '', n.textColor || '', n.fontSize || '', n.fontFamily || '',
     n.pinned ? 1 : 0, n.groupId || '', n.type || '',
+    n.ink?.length && n.inkLayout !== 'paper' ? 'legacy-ink' : '',
+    n.boardCover ? JSON.stringify(n.boardCover) : '',
     n.archived ? 1 : 0, n.preview ? 1 : 0, n.contentLocked ? 1 : 0, n.desktopPin ? 1 : 0,
     p.x || 0, p.y || 0, n.w || 0, n.h || 0, n.z || 0,
     n.reminder?.enabled ? (n.reminder.time || '') + '/' + (n.reminder.fired ? 1 : 0) : '',
@@ -154,7 +161,7 @@ function applySnapshot(snap) {
   // 排序设置 UI 与真实排序模式保持一致（设置面板排序页 / 排序面板 / 可见控制）
   if (typeof syncSettingsInputs === 'function') syncSettingsInputs();
   if (typeof renderSortPanel === 'function') renderSortPanel();
-  renderAll('cards');
+  renderAll('history');
   // 撤销/重做可能改变分组或回收站，刷新相应列表（若有）
   if (typeof renderGroupChips === 'function') renderGroupChips();
   if (typeof renderTrashPanel === 'function') renderTrashPanel();
@@ -181,11 +188,18 @@ function defaultNoteColor() {
     : state.settings.noteColor || DEFAULT_NOTE_COLOR;
 }
 
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
 function getTheme() {
-  const id = state.settings.themeId;
+  const selected = state.settings.themeId;
+  const id = selected === 'system' ? (isSystemDark() ? 'carbon' : 'mint') : selected;
   return PRESETS.find((p) => p.id === id)
     || (state.settings.customThemes || []).find((t) => t.id === id)
     || PRESETS.find((p) => p.id === DEFAULT_THEME_ID) || PRESETS[0];
+}
+
+function isSystemDark() {
+  const mode = state.settings.appearanceMode || 'auto';
+  return mode === 'dark' || (mode === 'auto' && systemDark.matches);
 }
 
 function isLightTheme() {
@@ -197,17 +211,10 @@ function isLightTheme() {
 
 function currentBg() {
   const s = state.settings;
-  const preset = getTheme();
-  const mode = s.appearanceMode || 'auto';
-  let light = preset.light;
-  if (mode === 'light') light = true;
-  if (mode === 'dark') light = false;
-  let bg = s.canvasColor || preset.bg;
-  if (!s.canvasColor) {
-    if (mode === 'light') bg = '#f4f5fa';
-    else if (mode === 'dark') bg = '#1e1f26';
-  }
-  return bg;
+  if (s.canvasColor) return s.canvasColor;
+  if (s.appearanceMode === 'light') return '#f4f5fa';
+  if (s.appearanceMode === 'dark') return '#1e1f26';
+  return getTheme().bg;
 }
 
 function themeName(p) {

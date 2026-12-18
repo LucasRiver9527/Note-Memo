@@ -36,7 +36,12 @@ test('DEFAULT_SETTINGS 默认值完整且稳定', () => {
   assert.strictEqual(DEFAULT_SETTINGS.language, 'zh');
   assert.strictEqual(DEFAULT_SETTINGS.markdown, true);
   // 便签外观自定义默认值（阶段 B：新自定义美化）
-  assert.strictEqual(DEFAULT_SETTINGS.noteRadius, 12);
+  assert.strictEqual(DEFAULT_SETTINGS.noteRadius, 18);
+  assert.strictEqual(DEFAULT_SETTINGS.accent, '#008354');
+  const existing = {settings:{noteRadius:12,accent:'#00b894'},notes:[],trash:[],groups:[]};
+  migrateData(existing);
+  assert.strictEqual(existing.settings.noteRadius, 12);
+  assert.strictEqual(existing.settings.accent, '#00b894');
   assert.strictEqual(DEFAULT_SETTINGS.noteShadow, 0);
   assert.strictEqual(DEFAULT_SETTINGS.noteBorderWidth, 0);
   assert.strictEqual(DEFAULT_SETTINGS.noteBorderColor, null);
@@ -115,4 +120,18 @@ test("migrateData retains valid directed links across active notes and trash", (
   assert.deepStrictEqual(data.trash[0].note.links, [link("source", "Reciprocal")]);
   assert.strictEqual(data.notes[1].links, undefined);
   assert.strictEqual(data.notes[2].links, undefined);
+});
+
+test('画布封面只引用已有图片，修正异常取景且不改图片与正文', () => {
+  const images = [{id:'lake',src:'mynotes-media://image/lake',w:240}];
+  const note = {id:'photo',content:'[[img:lake]]',images,boardCover:{id:'lake',height:120,x:-3,y:'50%',src:'other'}};
+  migrateNote(note);
+  assert.deepEqual(note.boardCover,{id:'lake',height:64,x:0,y:50});
+  assert.deepEqual(note.images,images);
+  assert.equal(note.content,'[[img:lake]]');
+  for (const cover of [null,{}, {id:'missing'}, {id:null}]) {
+    note.boardCover=cover;
+    migrateNote(note);
+    assert.equal(Object.hasOwn(note,'boardCover'),false);
+  }
 });

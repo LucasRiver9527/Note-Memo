@@ -59,7 +59,7 @@ function wireCommon(el, n) {
 
   titleInput?.addEventListener('keydown', (event) => {
     if (event.key !== 'Tab' || event.shiftKey || event.isComposing) return;
-    const firstTool = el.querySelector('.note-tools button:not(:disabled), .memo-tools button:not(:disabled)');
+    const firstTool = el.querySelector('.note-tools button:not(:disabled,.t-focus), .memo-tools .t-more:not(:disabled)');
     if (!firstTool) return;
     event.preventDefault();
     titleInput.blur();
@@ -87,7 +87,14 @@ function wireCommon(el, n) {
       }
     });
     if (!n.preview && !n.contentLocked) {
-    content.addEventListener('input', () => { n.content = readRichContent(content); n.updatedAt = Date.now(); save({ editedNote: n }); });
+    content.addEventListener('input', () => {
+      n.content = readRichContent(content);
+      const now = Date.now();
+      const minuteChanged = Math.floor(n.updatedAt / 60000) !== Math.floor(now / 60000);
+      n.updatedAt = now;
+      if (minuteChanged) refreshFoot(el, n);
+      save({ editedNote: n });
+    });
     content.addEventListener('paste', async (e) => {
       const cd = e.clipboardData || window.clipboardData;
       const text = cd ? cd.getData('text/plain') : '';
@@ -121,17 +128,25 @@ function wireCommon(el, n) {
       }
     });
     content.addEventListener('blur', (e) => {
-      n.content = readRichContent(content);
-      n.updatedAt = Date.now();
+      const text = readRichContent(content);
+      if (n.content !== text) { n.content = text; n.updatedAt = Date.now(); }
+      refreshFoot(el, n);
       const rt = e.relatedTarget;
       const inTable = rt && rt.closest && rt.closest('.note-table-block');
-      if (!savedRange && !inTable) content.innerHTML = renderRichCached(n);
+      if (!savedRange && !inTable && !rt?.closest?.('.inline-img')) {
+        content.innerHTML = renderRichCached(n);
+        if (n.images?.length) {
+          wireImages(el, n);
+          if (el.classList.contains('note')) BoardCover.bind(el, n);
+        }
+      }
       save();
     });
     content.addEventListener('wheel', (e) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
-      adjustNoteFontSize(n, e.deltaY < 0 ? 1 : -1, (sz) => { el.style.setProperty('--note-font-size', sz + 'px'); });
+      const size = Math.round(parseFloat(getComputedStyle(content).fontSize));
+      adjustNoteFontSize(n, e.deltaY < 0 ? 1 : -1, (sz) => { el.style.setProperty('--note-font-size', sz + 'px'); }, size);
     }, { passive: false });
     content.addEventListener('keydown', (e) => {
       if (e.target !== content || TextEditing.isComposing(e)) return;
@@ -162,6 +177,7 @@ function wireCommon(el, n) {
       n.items[idx].text = inp.value;
       inp.previousElementSibling.setAttribute('aria-label', inp.value || t('empty_item'));
       n.updatedAt = Date.now();
+      refreshFoot(el, n);
       save();
     });
   });
@@ -171,6 +187,7 @@ function wireCommon(el, n) {
       n.items[idx].done = cb.checked;
       cb.closest('.todo-item').classList.toggle('done', cb.checked);
       n.updatedAt = Date.now();
+      refreshFoot(el, n);
       save();
     });
   });
@@ -180,6 +197,7 @@ function wireCommon(el, n) {
   // 「更多」：复用便签操作菜单作为溢出面板（见 noteToolsHtml 注释）
   onTool('.lock-badge', () => toggleContentLock(n));
   onTool('.t-more', (e) => { e.stopPropagation(); showNoteContextMenu(e, n); });
+  onTool('.t-focus', () => BoardNavigation.focus(n.id));
   onTool('.t-pin', () => { pushUndo(); n.pinned = !n.pinned; n.updatedAt = Date.now(); save(); renderAll(); });
   onTool('.t-preview', () => { n.preview = !n.preview; n.updatedAt = Date.now(); save(); renderAll(); });
   onTool('.t-del', () => deleteNote(n.id));
@@ -265,25 +283,30 @@ function wireCommon(el, n) {
 
 function wireNoteEvents(el, n) {
   wireCommon(el, n);
+  if (n.images?.length && !n.gadget && n.type !== 'todo') BoardCover.bind(el, n);
 
   const head = $('.note-head', el);
-  head.addEventListener('pointerdown', (e) => {
+  const grab = (e) => {
+    if (BoardNavigation.anchor) return;
     if (e.button !== 0) return;
     if (e.target.closest('button, input, .note-tools')) return;
     e.preventDefault();
     if (multiSelect) {
       // 点击未选中的便签：选中；点击已选中的便签：拖动整组
       if (!selectedNotes.has(n.id)) { toggleSelectNote(n.id); return; }
-      head.setPointerCapture(e.pointerId);
+      e.currentTarget.setPointerCapture(e.pointerId);
       startDrag(el, n, e);
       return;
     }
-    head.setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     startDrag(el, n, e);
-  });
+  };
+  head.addEventListener('pointerdown', grab);
+  $('.board-cover', el)?.addEventListener('pointerdown', grab);
 
   const handle = $('.resize-handle', el);
   handle.addEventListener('pointerdown', (e) => {
+    if (BoardNavigation.anchor) return;
     if (e.button !== 0 || !e.isPrimary || dataReadonly) return;
     e.preventDefault();
     e.stopPropagation();
@@ -292,6 +315,7 @@ function wireNoteEvents(el, n) {
   });
 
   el.addEventListener('mousedown', (e) => {
+    if (BoardNavigation.anchor) return;
     if (multiSelect) {
       if (isBatchDragging) return;
       e.preventDefault();
@@ -306,6 +330,14 @@ function wireNoteEvents(el, n) {
 
 function wireMemoEvents(el, n) {
   wireCommon(el, n);
+  const format = $('.memo-format', el);
+  if (format) {
+    const editor = $('.note-content', el);
+    format.addEventListener('mousedown', e => e.preventDefault());
+    $('.memo-bold', format)?.addEventListener('click', () => toggleBold(editor));
+    $('.memo-highlight', format)?.addEventListener('click', () => toggleHighlight(editor));
+    $('.memo-open-detail', format).onclick = event => openNoteDetail(n.id, event.currentTarget);
+  }
 
   if (multiSelect) el.classList.toggle('selected', selectedNotes.has(n.id));
   // 批量模式：mousedown 即选中并阻止进入编辑（contenteditable 在 mousedown 时聚焦，click 已太晚）

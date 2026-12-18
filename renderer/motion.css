@@ -8,11 +8,33 @@
 
 @keyframes surface-appear { from { opacity: .42; } }
 @keyframes surface-rise { from { opacity: .3; translate: 0 4px; } }
-@keyframes card-appear { from { opacity: 0; } }
+@keyframes card-appear { from { opacity: .15; scale: .965; } }
+@keyframes card-shift { from { translate: var(--shift-from); } }
+@keyframes sheet-travel {
+  from { transform: var(--sheet-from); opacity: .94; }
+  63% { transform: none; opacity: .94; }
+  to { transform: none; opacity: 0; }
+}
+@keyframes reveal-paper { from { opacity: 0; } }
 @keyframes card-retire { to { opacity: 0; scale: .96; } }
 
 @media (prefers-reduced-motion: no-preference) {
-  :is(.color-pop, .ctx-menu, .doc-popup:popover-open, .tb-more-menu, .cm-submenu, #batchBar) {
+  /* Never cross-fade opposite text/background colours through grey. */
+  :root.theme-reveal::view-transition { pointer-events: none; }
+  :root.theme-reveal::view-transition-group(root) { animation: none; }
+  :root.theme-reveal::view-transition-old(root),
+  :root.theme-reveal::view-transition-new(root) {
+    animation: none; mix-blend-mode: normal;
+  }
+  :root.theme-reveal::view-transition-new(root) {
+    animation: theme-open 300ms cubic-bezier(.22,.65,.34,1) both;
+  }
+  @keyframes theme-open {
+    from { clip-path: circle(0 at var(--theme-point)); }
+    to { clip-path: circle(var(--theme-reach) at var(--theme-point)); }
+  }
+  :is(.color-pop, .ctx-menu, .doc-popup:popover-open, .tb-more-menu, .cm-submenu, #batchBar, #selectionTools,
+      .note-tools:popover-open, #filterbar :popover-open) {
     animation: surface-appear var(--motion-quick) var(--motion-ease);
   }
   :is(#settingsPanel .sp-tab, #reminderModal, #changelogModal, #alarmModal,
@@ -20,7 +42,21 @@
     animation: surface-rise var(--motion-normal) var(--motion-ease);
   }
   .note.card-appear:not(.dragging) {
-    animation: card-appear var(--motion-normal) var(--motion-ease);
+    animation: card-appear 180ms var(--motion-ease);
+  }
+  #board .note.card-shift:not(.dragging) {
+    animation: card-shift 260ms var(--motion-ease);
+    mask-image: none;
+  }
+  #board.shifting #canvasLinks :is(rect, text) { visibility: hidden; }
+  .motion-sheet {
+    position: absolute; pointer-events: none; z-index: 0;
+    border-radius: var(--note-radius, 12px); transform-origin: 0 0;
+    box-shadow: var(--note-shadow); animation: sheet-travel 260ms cubic-bezier(.22,.67,.33,1) both;
+  }
+  .motion-sheet.returning { animation-duration: 210ms; z-index: 3; }
+  #workspaceContent:has(> .motion-sheet:not(.returning)) .doc-editor {
+    animation: reveal-paper 125ms 68ms var(--motion-ease) backwards;
   }
   .card-retire {
     position: absolute;

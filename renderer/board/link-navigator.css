@@ -43,6 +43,24 @@
 #linkNavigator button:last-child { color: var(--fg-dim); border-top: 1px solid var(--border); margin-top: 4px; }
 #board .note.link-destination { outline: 2px solid var(--accent); outline-offset: 3px; z-index: 2147483646 !important; }
 @media (prefers-reduced-motion: no-preference) {
-  #board .note.link-destination { animation: locate-card 420ms ease-out; }
-  @keyframes locate-card { from { outline-offset: 10px; } to { outline-offset: 3px; } }
+  #board .note.link-destination { animation: locate-card 1550ms ease-out both; }
+  @keyframes locate-card {
+    from { outline-offset: 9px; outline-color: transparent; }
+    16%, 68% { outline-offset: 3px; outline-color: var(--accent); }
+    to { outline-offset: 3px; outline-color: transparent; }
+  }
+  #canvasLinks .link-arriving .note-link-line { animation: draw-link 230ms var(--motion-ease); }
+  #canvasLinks .link-arriving :is(.note-link-arrow, text, rect) { animation: link-tip 100ms 140ms ease-out backwards; }
+  .retiring-links path { animation: retract-link 165ms ease-in both; }
+  @keyframes draw-link {
+    from { stroke-dasharray: 1; stroke-dashoffset: 1; }
+    to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+  }
+  @keyframes link-tip { from { opacity: 0; } }
+  @keyframes retract-link {
+    from { stroke-dasharray: 1; stroke-dashoffset: 0; }
+    to { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+  }
 }
+.retiring-links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.retiring-links path { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }

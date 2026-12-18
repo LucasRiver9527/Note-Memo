@@ -41,6 +41,10 @@ function bindBatch() {
     if (restoreFocus) moreButton.focus();
   };
   const sortMode = $('#sortMode');
+  $('#memoSort').addEventListener('change', event => {
+    sortMode.value = event.target.value;
+    sortMode.dispatchEvent(new Event('change'));
+  });
   const sortRules = $('#toolbarSortRules');
   const openMore = () => {
     sortRules.replaceChildren(...Array.from(sortMode.options, (option) => {
@@ -130,12 +134,128 @@ function bindBatch() {
   }
 
   const nav = $('#filterbar');
+  // The compact rail only shows colour dots. Reuse its real filters and order.
+  function fillScope(scope, includeAdd) {
+    const choices = nav.querySelectorAll('.filter-scope .chip, #groupChips .chip' + (includeAdd ? ', #btnAddGroup' : ''));
+    scope.replaceChildren(...Array.from(choices, chip => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      const icon = chip.querySelector('.ui-icon, .dot');
+      if (icon) button.append(icon.cloneNode(true));
+      const label = document.createElement('span');
+      label.textContent = chip.id === 'btnAddGroup' ? t('new_group') : chip.textContent.trim();
+      button.append(label);
+      const active = chip.classList.contains('active');
+      if (chip.id !== 'btnAddGroup') button.setAttribute('aria-pressed', String(active));
+      button.autofocus = active;
+      button.onclick = () => {
+        scope.hidePopover();
+        if (!active) chip.click();
+      };
+      return button;
+    }));
+  }
+  function scopeKeys(event) {
+    const scope = event.currentTarget;
+    if (!['ArrowDown', 'ArrowUp', 'End', 'Home'].includes(event.key)) return;
+    event.preventDefault();
+    const choices = Array.from(scope.children);
+    const index = choices.indexOf(document.activeElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? choices.length - 1 :
+      (index + (event.key === 'ArrowUp' ? -1 : 1) + choices.length) % choices.length;
+    choices[next]?.focus();
+  }
+  const scope = $('#workspaceScope');
+  scope.addEventListener('beforetoggle', event => {
+    if (event.newState !== 'open') return;
+    const memoScope = $('#memoScope');
+    const inMemo = (event.source || document.activeElement) === memoScope;
+    const anchor = (inMemo ? memoScope : $('.workspace-context')).getBoundingClientRect();
+    scope.style.left = (inMemo ? Math.min(anchor.left, innerWidth - Math.min(296, innerWidth / 2) - 12) : anchor.left) + 'px';
+    scope.style.top = anchor.bottom + 7 + 'px';
+    fillScope(scope, false);
+  });
+  scope.addEventListener('keydown', scopeKeys);
+  $('#railGroups').addEventListener('keydown', scopeKeys);
+  SidebarGroups.bind($('#groupChips'));
   const navToggle = $('#btnWorkspaceNav');
   const setNav = (open) => {
     nav.classList.toggle('workspace-nav-open', open);
     navToggle.setAttribute('aria-expanded', String(open));
   };
   const narrowNav = window.matchMedia('(max-width: 820px)');
+  const fitsSingleRow = window.matchMedia('(min-width: 1080px)');
+  const header = $('#workspaceHeader');
+  const titlebar = $('#titlebar');
+  const content = $('#workspaceContent');
+  const gear = $('#btnSettings');
+  // Keep one set of controls, including the native shortcuts, menu state and focus.
+  function placeHeader(singleRow) {
+    const focused = document.activeElement;
+    if (singleRow !== (header.parentElement === titlebar)) {
+      if (singleRow) titlebar.insertBefore(header, $('.tb-center', titlebar));
+      else content.prepend(header);
+    }
+    placeSettingsButton();
+    if (focused instanceof HTMLElement && (header.contains(focused) || focused === gear)) {
+      focused.focus({ preventScroll:true });
+    }
+  }
+  const collapse = $('#btnSidebarToggle');
+  const desktop = $('#desktopNotes');
+  const gadgets = $('#canvasGadgetEntries');
+  const railGroups = $('#railGroups');
+  const panels = [scope, desktop, gadgets, railGroups];
+  function dismissPanels() {
+    for (const panel of panels) if (panel.matches(':popover-open')) panel.hidePopover();
+  }
+  window.addEventListener('resize', dismissPanels);
+  nav.querySelector('.workspace-nav-items').addEventListener('scroll', dismissPanels);
+  // Reuse the real controls (scene switching, drag creation and keyboard focus).
+  // Native popovers escape the scrolling rail without changing its width.
+  for (const trigger of nav.querySelectorAll('.rail-shortcut')) {
+    const panel = document.getElementById(trigger.getAttribute('popovertarget'));
+    panel.addEventListener('beforetoggle', event => {
+      if (event.newState !== 'open') return;
+      if (panel === railGroups) fillScope(panel, true);
+      if (panel === desktop) desktop.open = true;
+      const anchor = trigger.getBoundingClientRect();
+      panel.style.setProperty('--rail-top', anchor.top + 'px');
+    });
+  }
+  desktop.addEventListener('click', event => {
+    if (desktop.matches(':popover-open') && event.target.closest('.dn-row, .dn-repin')) desktop.hidePopover();
+  });
+  desktop.addEventListener('toggle', () => {
+    if (!desktop.open && desktop.matches(':popover-open')) desktop.hidePopover();
+  });
+  const railKey = 'note-memo.sidebar-compact';
+  let compact = false;
+  try { compact = localStorage.getItem(railKey) === '1'; } catch {}
+  function setCompact(value) {
+    compact = value;
+    const rail = value && !narrowNav.matches;
+    const workspace = $('#workspace');
+    const changed = workspace.classList.contains('sidebar-compact') !== rail;
+    if (changed) {
+      dismissPanels();
+      desktop.open = false;
+      for (const panel of [desktop, gadgets]) panel.popover = rail ? 'auto' : null;
+    }
+    workspace.classList.toggle('sidebar-compact', rail);
+    placeHeader(rail && fitsSingleRow.matches);
+    if (changed && state.settings.viewMode === 'board' && !docPickerReturn) syncBoardSize();
+    const key = rail ? 'sidebar_expand' : 'sidebar_collapse';
+    collapse.dataset.i18nTitle = collapse.dataset.i18nAriaLabel = key;
+    if (collapse.hasAttribute('data-tip-text')) collapse.dataset.tipText = t(key);
+    else collapse.title = t(key);
+    collapse.setAttribute('aria-label', t(key));
+    collapse.setAttribute('aria-expanded', String(!rail));
+  }
+  collapse.onclick = () => {
+    setCompact(!compact);
+    try { localStorage.setItem(railKey, compact ? '1' : '0'); } catch {}
+  };
   const add = $('#btnAdd');
   const navItems = nav.querySelector('.workspace-nav-items');
   const fixedNav = nav.querySelector('.workspace-nav-fixed');
@@ -150,14 +270,16 @@ function bindBatch() {
   navResize.observe(navItems);
   navResize.observe(fixedNav);
   const placeAdd = () => {
+    setCompact(compact);
     if (narrowNav.matches) {
-      navToggle.parentElement.appendChild(add);
+      $('.workspace-heading', header).appendChild(add);
       return;
     }
     fixedNav.prepend(add);
     setNav(false);
   };
   narrowNav.addEventListener('change', placeAdd);
+  fitsSingleRow.addEventListener('change', () => setCompact(compact));
   placeAdd();
   navToggle.onclick = () => {
     const open = !nav.classList.contains('workspace-nav-open');

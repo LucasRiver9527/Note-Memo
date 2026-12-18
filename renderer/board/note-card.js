@@ -30,6 +30,7 @@ function noteSummary(n, limit) {
   let text = noteText(n);
   if (n.type !== 'todo') {
     text = text.replace(/\[\[(?:align(?:img)?:(?:left|center|right)|\/align(?:img)?)\]\]/g, '\n');
+    if (state.settings.markdown !== false) text = text.replace(/^ {0,3}#{1,6}[ \t]+/gm, '');
     // 与 formatInlineText 一样只处理成对标记。URL、待办输入框中的符号按字面显示。
     if (state.settings.markdown !== false && (text.includes('**') || text.includes('=='))) {
       text = text.replace(/(?:https?:\/\/|www\.)[^\s<>"']+|\*\*([^*\n]+)\*\*|==([^=\n]+)==/gi, (match, bold, highlight) => {
@@ -76,11 +77,12 @@ function noteToolHtml(id, n, isTodo) {
   const A = (key) => `title="${escapeHtml(t(key))}" aria-label="${escapeHtml(t(key))}"`;
   const pressed = (on) => `aria-pressed="${on ? 'true' : 'false'}"`;
   switch (id) {
+    case 'focus': return `<button class="t-focus" ${A('board_focus')}><svg class="ui-icon" aria-hidden="true"><use href="#ui-focus-card"/></svg></button>`;
     case 'desktop': return `<button class="t-desktop" ${A(n.gadget && n.desktopPin ? 'unpin' : 'desktop')}><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-pin"/></svg></button>`;
     case 'todo': return `<button class="t-todo ${isTodo ? 'active' : ''}" ${A('todo_mode')} ${pressed(isTodo)}><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-todo"/></svg></button>`;
     case 'group': return `<button class="t-group ${n.groupId ? 'active' : ''}" ${A(n.groupId && !n.gadget ? 'remove_from_group' : 'add_to_group')}><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-folder"/></svg></button>`;
     case 'image': return `<button class="t-image" ${A('insert_image')}><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-image"/></svg></button>`;
-    case 'table': return `<button class="t-table" ${A('insert_table')}><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-arrange"/></svg></button>`;
+    case 'table': return `<button class="t-table" ${A('insert_table')}><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-cm-table"/></svg></button>`;
     case 'remind': return `<button class="t-remind" ${A('todo_remind')}><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-clock"/></svg></button>`;
     case 'color': return `<button class="t-color" ${A('color')}><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-color"/></svg></button>`;
     case 'preview': return isTodo ? '' : `<button class="t-preview ${n.preview ? 'active' : ''}" ${A(n.preview ? 'note_preview_off' : 'note_preview')} ${pressed(n.preview)}><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-eye"/></svg></button>`;
@@ -98,6 +100,7 @@ function noteToolsHtml(n, isTodo, onBoard = false) {
   const allTools = NOTE_TOOL_PRIMARY.concat(NOTE_TOOL_SECONDARY);
   if (!compact && onBoard) return render(allTools);
   const primaryTools = onBoard ? NOTE_TOOL_PRIMARY.filter((id) => id !== 'pin') : NOTE_TOOL_PRIMARY;
+  if (onBoard) primaryTools.splice(primaryTools.indexOf('del'), 0, 'focus');
   const quickTools = render(compact ? primaryTools : allTools);
   return `<div class="${compact ? 'compact-quick-tools' : 'memo-full-tools'}">${quickTools}</div><button class="t-more" title="${escapeHtml(t('more'))}" aria-label="${escapeHtml(t('more'))}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-more"/></svg></button>`;
 }
@@ -128,6 +131,9 @@ function buildNoteEl(n) {
 
   const group = state.groups.find((g) => g.id === n.groupId);
   const groupName = escapeHtml(group ? group.name : t('ungrouped'));
+  el.classList.toggle('ungrouped', !group);
+  // Pre-1.4 strokes may align to individual words. Keep their original text box.
+  el.classList.toggle('paper-card', !n.ink?.length || n.inkLayout === 'paper');
   if (n.gadget) {
     buildCanvasGadget(el, n, noteToolsHtml(n, false, true), groupName, sanitizeCss(group && group.color));
     noteCardEvents.wireNoteEvents(el, n);
@@ -157,8 +163,46 @@ function buildNoteEl(n) {
     <div class="resize-handle"></div>`;
 
   noteCardEvents.wireNoteEvents(el, n);
+  DocReading.cardPreview(el, n);
   cardSearchView.bindCardSearch(el, n);
   return el;
+}
+
+function memoTime(ts) {
+  const formatted = formatDate(ts);
+  return formatted.startsWith(t('today') + ' ') ? formatted.slice(-5) : formatted;
+}
+
+function memoProgress(items) {
+  return items.filter(item => item.done).length + '/' + items.length;
+}
+
+// Fit the actual strokes, not the whitespace between the drawing and the card title.
+function memoDrawing(strokes) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const stroke of strokes) {
+    const pad = stroke.width / 2;
+    for (const [x, y] of stroke.points) {
+      left = Math.min(left, x - pad);
+      top = Math.min(top, y - pad);
+      right = Math.max(right, x + pad);
+      bottom = Math.max(bottom, y + pad);
+    }
+    NoteInk.append(svg, stroke);
+  }
+  svg.setAttribute('viewBox', [left, top, right - left, bottom - top].join(' '));
+  svg.classList.add('memo-drawing');
+  svg.setAttribute('aria-hidden', 'true');
+  return svg;
+}
+
+function memoEditTools(n) {
+  if (n.gadget || n.type === 'todo' || n.contentLocked || n.preview || state.settings.noteToolbarCompact === false) return '';
+  const action = (name, icon) => `<button type="button" class="memo-${name.replace('_', '-')}" title="${escapeHtml(t(name))}" aria-label="${escapeHtml(t(name))}"><svg class="ui-icon" aria-hidden="true"><use href="#ui-${icon}"/></svg></button>`;
+  const image = state.settings.noteToolbarHidden?.includes('image') ? '' : noteToolHtml('image', n, false);
+  const format = state.settings.markdown === false ? '' : action('bold', 'cm-bold') + action('highlight', 'cm-highlight');
+  return `<div class="memo-format">${format}${image}${action('open_detail', 'memo-expand')}</div>`;
 }
 
 function buildMemoEl(n) {
@@ -167,36 +211,66 @@ function buildMemoEl(n) {
   el.dataset.id = n.id;
   el.style.setProperty('--note-color', n.color);
   if (n.fontSize) el.style.setProperty('--note-font-size', n.fontSize + 'px');
-
-  let textColor = n.textColor || state.settings.noteTextColor;
-  if (!textColor) textColor = autoTextColor(n.color);
-  el.style.color = textColor;
-  el.classList.toggle('note-text-light', !isDarkColor(textColor));
-  if (n.fontFamily && n.fontFamily !== 'system') el.style.fontFamily = FONTS[n.fontFamily] || n.fontFamily;
+  // The reader uses the workspace background. Keep a custom ink only when legible.
+  if (n.textColor && NoteLogic.contrastRatio(n.textColor, currentBg()) >= 4.5) {
+    el.style.setProperty('--memo-custom', n.textColor);
+  }
+  el.style.setProperty('--memo-ink', autoTextColor(n.color));
+  if (n.fontFamily && n.fontFamily !== 'system') el.style.setProperty('--memo-font', FONTS[n.fontFamily] || n.fontFamily);
 
   const group = state.groups.find((g) => g.id === n.groupId);
   const isTodo = n.type === 'todo';
   const reminder = n.reminder && n.reminder.enabled && n.reminder.time;
   const overdue = reminder && !n.reminder.fired && new Date(n.reminder.time).getTime() < Date.now();
-
-  const bodyHtml = renderCardBody(n, isTodo);
-
+  const time = n.updatedAt || n.createdAt;
+  const title = n.gadget ? t('gadget_timer') : n.title;
   el.innerHTML = `
+    <div class="memo-foot">
+      <span class="memo-grip" title="${t('drag_sort')}"></span>
+      <span class="date" title="${formatDate(time)}">${memoTime(time)}</span>
+      <button type="button" class="group-tag${group ? '' : ' memo-ungrouped'}" title="${escapeHtml(group?.name || t('set_group'))}">${group ? escapeHtml(group.name) : t('ungrouped')}</button>
+      ${reminder ? `<span class="reminder-chip ${overdue ? 'overdue' : ''}" title="${formatDate(n.reminder.time)}"><svg class="ui-icon" aria-hidden="true"><use href="#ui-clock"/></svg><span>${formatDate(n.reminder.time)}</span></span>` : ''}
+    </div>
     <div class="memo-content">
       <div class="memo-head">
-        <span class="memo-grip" title="${t('drag_sort')}"></span>${lockBadge(n)}
-        <input class="note-title" ${n.contentLocked ? 'readonly ' : ''}value="${escapeHtml(n.title || '')}" placeholder="${t('note_title')}" />
-        <div class="memo-tools${state.settings.noteToolbarCompact !== false ? ' compact-tools' : ''}">${noteToolsHtml(n, isTodo)}</div>
+        ${lockBadge(n)}${n.gadget ? '<svg class="ui-icon memo-clock" aria-hidden="true"><use href="#ui-clock"/></svg>' : ''}
+        <input class="note-title" ${n.contentLocked || n.gadget ? 'readonly ' : ''}value="${escapeHtml(title || '')}" placeholder="${t('note_title')}" />
+        ${n.pinned ? '<svg class="ui-icon memo-pin" aria-hidden="true"><use href="#ui-pin"/></svg>' : ''}
+        <div class="memo-tools${n.gadget || state.settings.noteToolbarCompact !== false ? ' compact-tools' : ''}">${memoEditTools(n)}${noteToolsHtml(n, isTodo)}</div>
       </div>
-      <div class="memo-body">${bodyHtml}</div>
-      <div class="memo-foot">
-        <span class="group-tag${group ? '' : ' memo-ungrouped'}" title="${t('set_group')}"><span class="dot" style="background:${sanitizeCss(group && group.color) || '#999'}"></span>${group ? escapeHtml(group.name) : t('ungrouped')}</span>
-        ${reminder ? `<span class="reminder-chip ${overdue ? 'overdue' : ''}" title="${formatDate(n.reminder.time)}"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-clock"/></svg><span>${formatDate(n.reminder.time)}</span></span>` : ''}
-        <span class="date">${formatDate(n.updatedAt || n.createdAt)}</span>
-      </div>
+      <div class="memo-body">${n.gadget ? '' : renderCardBody(n, isTodo)}</div>
+      ${isTodo ? `<span class="memo-progress">${memoProgress(n.items || [])}</span>` : ''}
     </div>`;
 
+  const body = $('.memo-body', el);
+  if (n.gadget) {
+    mountWorkspaceGadget(el, body, n);
+  } else if (n.ink?.length) {
+    $('.memo-content', el).append(memoDrawing(n.ink));
+  } else {
+    // The editable image stays in its original place for selection and serialization.
+    const original = n.images?.length && body.querySelectorAll('.inline-img').length === 1 && $('.inline-img img', body);
+    if (original) {
+      const thumb = document.createElement('button');
+      thumb.className = 'memo-photo';
+      thumb.type = 'button';
+      thumb.title = t('open_detail');
+      const image = new Image();
+      image.alt = '';
+      image.loading = 'lazy';
+      image.src = original.src;
+      thumb.append(image);
+      thumb.onclick = () => { if (!multiSelect) openNoteDetail(n.id, thumb); };
+      $('.memo-content', el).append(thumb);
+      body.addEventListener('focusout', () => {
+        const first = $('.inline-img img', body);
+        if (!first || body.querySelectorAll('.inline-img').length !== 1) thumb.remove();
+        else if (image.src !== first.src) image.src = first.src;
+      });
+    }
+  }
   noteCardEvents.wireMemoEvents(el, n);
+  DocReading.cardPreview(el, n);
   cardSearchView.bindCardSearch(el, n);
   return el;
 }
@@ -308,8 +382,16 @@ function refreshBoardCards(board, visible, animateCards = false) {
 
 function refreshFoot(el, n) {
   const date = $('.date', el);
-  if (date) date.textContent = formatDate(n.updatedAt || n.createdAt);
+  if (!date) return;
+  const time = n.updatedAt || n.createdAt;
+  const full = formatDate(time);
+  if (date.title !== full) {
+    date.title = full;
+    date.textContent = el.classList.contains('memo-row') ? memoTime(time) : full;
+  }
+  const progress = $('.memo-progress', el);
+  if (progress) progress.textContent = memoProgress(n.items);
 }
 
-  return { noteText, noteSummary, buildNoteEl, buildMemoEl, refreshBoardCards, refreshFoot, clearBoardSearchCache };
+  return { noteText, noteSummary, memoDrawing, buildNoteEl, buildMemoEl, refreshBoardCards, refreshFoot, clearBoardSearchCache };
 }));

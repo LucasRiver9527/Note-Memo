@@ -14,6 +14,7 @@
 
 /* ============ 颜色 / 分组弹窗 ============ */
 function closePops() {
+  document.removeEventListener('mousedown', closePopsOnce);
   if (activeColorPop) { activeColorPop.remove(); activeColorPop = null; }
   if (activeGroupPop) { activeGroupPop.remove(); activeGroupPop = null; }
 }
@@ -79,6 +80,7 @@ function showBoardContextMenu(e) {
   separator.className = 'cm-separator';
   pop.appendChild(separator);
   addItem('arrange', t('board_arrange'), () => arrangeNotes());
+  if (BoardNavigation.available) addItem('map', t('board_overview'), () => BoardNavigation.toggleMap());
   if (!dataReadonly) {
     const always = state.settings.showCanvasLinks !== false;
     const toggle = addItem('eye', t('canvas_link_show_always'), () => {
@@ -437,6 +439,7 @@ function showNoteContextMenu(e, n) {
 
     // —— 便签操作：精简收进「便签 ▸」，完整平铺 ——
     const noteHost = compact ? addSubmenu('doc', t('ctx_menu_note')) : pop;
+    if (boardEls.has(n.id) && !multiSelect) addItem('focus-card', t('board_focus'), () => BoardNavigation.focus(n.id), false, null, noteHost);
     if (!n.contentLocked) addItem('cm-table', t('insert_table'), fnTable, false, null, noteHost);
     if (!n.contentLocked) addItem('image', t('insert_image'), fnImage, false, null, noteHost);
     addItem('raise', n.pinned ? t('unpin_note') : t('pin'), fnPin, false, null, noteHost);
@@ -465,6 +468,7 @@ function showNoteContextMenu(e, n) {
   document.body.appendChild(pop);
   activeColorPop = pop;
   if (n.gadget) {
+    if (boardEls.has(n.id) && !multiSelect) addItem('focus-card', t('board_focus'), () => BoardNavigation.focus(n.id));
     addItem('pin', t(n.desktopPin ? 'unpin' : 'desktop'), () => {
       if (n.desktopPin) window.api.unpinFromDesktop(n.id);
       else fnDesktop();
@@ -607,7 +611,14 @@ function openGroupPop(el, n) {
   pop.style.minWidth = '140px';
   pop.style.padding = '6px';
 
-  const assignGroup = (id) => { pushUndo(); n.groupId = id; n.updatedAt = Date.now(); save(); renderAll(); };
+  const assignGroup = (id) => {
+    closePops();
+    pushUndo();
+    n.groupId = id;
+    n.updatedAt = Date.now();
+    save();
+    renderAll();
+  };
 
   // 标签建议：按笔记文本 + 最近使用推荐最可能归属的分组（顶到最前面，便于快速选择）
   const suggestIds = (typeof BoardLayout !== 'undefined' && BoardLayout.suggestGroupIds)
@@ -713,6 +724,10 @@ function openGroupEditPop(anchorEl, g) {
   addBtn(collapsed ? 'cm-chevron' : 'chevron-down', collapseLabel, () => {
     toggleGroupCollapse(g.id);
   });
+  if (!dataReadonly) {
+    addBtn('pin', t(g.sidebarPinned === true ? 'sidebar_unpin' : 'sidebar_pin'), () => SidebarGroups.togglePin(g));
+    if (SidebarGroups.manual()) addBtn('history', t('sidebar_restore_recent'), () => SidebarGroups.reset(g));
+  }
 
   const colorLabel = document.createElement('div');
   colorLabel.className = 'group-edit-color-label';

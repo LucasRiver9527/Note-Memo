@@ -60,11 +60,17 @@ test('cross-view layout: narrow wallpaper, wide light, widgets and detached chec
     for (const mode of ['Doc', 'Todo', 'Memo']) {
       if (mode !== 'Doc') await win.locator('#view' + mode).click();
       if (mode === 'Todo') {
-        await expect(win.locator('.remind .todo-line')).toHaveCount(1);
+        // The note reminder now appears alongside its open checklist item.
+        const reminder = win.locator('.todo-line[data-note=pack][data-item=map] .tl-rule');
+        const completed = win.locator('[data-period=done] .todo-line.done[data-item=weather]');
+        await expect(reminder).toBeVisible();
+        await expect(win.locator('#todoList .tl-rule')).toHaveCount(1);
+        await expect(completed).toHaveCount(1);
         await win.locator('#toggleCompleted').press('Enter');
-        await expect(win.locator('.items .todo-line.done')).toHaveCount(0);
+        await expect(completed).toHaveCount(0);
+        await expect(reminder).toBeVisible();
         await win.locator('#toggleCompleted').press('Enter');
-        await expect(win.locator('.items .todo-line.done')).toHaveCount(1);
+        await expect(completed).toHaveCount(1);
       }
       await capture(win, 'dark-' + mode);
     }

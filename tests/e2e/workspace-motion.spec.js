@@ -64,6 +64,127 @@ test('card motion is scoped to explicit changes and quick undo never duplicates 
   } finally { await closeApp(ctx); }
 });
 
+test('整理、连续撤销和重做沿当前可见位置移动，缩放与减少动态效果可中断', async ({}, info) => {
+  const data = seed({ boardZoom:1.25 });
+  Object.assign(data.notes[0], {positionAll:{x:120,y:275}, content:'上午九点，在北门见。',links:[{targetId:'books',label:'准备'}]});
+  data.notes[1].content = '读完第三章，整理摘录。';
+  const ctx = await openApp({seed:data, enableMotion:true});
+  const {win} = ctx;
+  try {
+    await win.emulateMedia({reducedMotion:'no-preference'});
+    const result = await win.evaluate(() => {
+      const point = () => boardEls.get('walk').getBoundingClientRect().top;
+      function sample(time) {
+        for (const animation of document.getAnimations()) {
+          if (animation.animationName !== 'card-shift') continue;
+          animation.pause();
+          animation.currentTime = time;
+        }
+        return point();
+      }
+      const old = point();
+      arrangeNotes();
+      const start = sample(0), midway = sample(65), end = sample(259);
+      sample(65);
+      undo();
+      const reversed = sample(0), restored = sample(259);
+      redo();
+      sample(90);
+      return {old, start, midway, end, reversed, restored};
+    });
+    expect(result.start).toBeCloseTo(result.old,0);
+    expect(result.midway).toBeLessThan(result.old-1);
+    expect(result.midway).toBeGreaterThan(result.end+1);
+    expect(result.reversed).toBeCloseTo(result.midway,0);
+    expect(result.restored).toBeCloseTo(result.old,0);
+    await expect(win.locator('#canvasLinks .note-link-line')).toHaveCount(1);
+    await win.screenshot({path:info.outputPath('arrange.png'),scale:'css'});
+    await win.evaluate(()=>zoomStep(-1));
+    await expect(win.locator('.card-shift,#board.shifting')).toHaveCount(0);
+    await expect(win.locator('#canvasLinks text')).toHaveText('准备');
+    const label = await win.locator('#canvasLinks text').boundingBox();
+    for (const card of await win.locator('#board .note').all()) {
+      const box = await card.boundingBox();
+      expect(box.x + box.width <= label.x || label.x + label.width <= box.x).toBe(true);
+    }
+    await win.screenshot({path:info.outputPath('settled.png'),scale:'css'});
+    const grab = await win.evaluate(()=>{
+      undo();
+      for (const a of document.getAnimations()) {
+        if (a.animationName === 'card-shift') {a.pause(); a.currentTime=95;}
+      }
+      const box = boardEls.get('walk').querySelector('.note-grip').getBoundingClientRect();
+      return {x:box.x+box.width/2,y:box.y+box.height/2};
+    });
+    await win.mouse.move(grab.x,grab.y);
+    await win.mouse.down();
+    await win.mouse.move(grab.x+36,grab.y+30,{steps:3});
+    const card=win.locator('#board .note[data-id=walk]');
+    await expect(card).toHaveClass(/dragging/);
+    await expect.poll(async()=>{
+      const box=await card.locator('.note-grip').boundingBox();
+      return Math.abs(box.y+box.height/2-grab.y-30);
+    }).toBeLessThan(2);
+    await win.keyboard.press('Escape');
+    await win.mouse.up();
+    await expect(card).not.toHaveClass(/dragging/);
+    await win.evaluate(()=>redo());
+    await expect(win.locator('.card-shift')).toHaveCount(0);
+    await win.evaluate(()=>undo());
+    await expect(win.locator('.card-shift')).toHaveCount(0);
+    await win.emulateMedia({reducedMotion:'reduce'});
+    expect(await win.evaluate(()=>{
+      redo();
+      return document.querySelectorAll('.card-shift,#board.shifting').length;
+    })).toBe(0);
+  } finally { await closeApp(ctx); }
+});
+
+test('详情过渡从来源便签展开，输入立即接管，返回没有重复编辑器', async ({}, info) => {
+  const data = seed();
+  data.notes[1].content = '把第三章的批注整理成索引。';
+  const ctx = await openApp({seed:data, enableMotion:true});
+  const {win} = ctx;
+  try {
+    await win.emulateMedia({reducedMotion:'no-preference'});
+    const open = () => win.evaluate(()=>openNoteDetail('books',boardEls.get('books').querySelector('.t-more')));
+    const bounds = await win.evaluate(()=>{
+      const source=boardEls.get('books');
+      const rect=source.getBoundingClientRect();
+      openNoteDetail('books',source.querySelector('.t-more'));
+      const sheet=document.querySelector('.motion-sheet');
+      const animation=sheet.getAnimations()[0];
+      animation.pause();
+      animation.currentTime=0;
+      const box=sheet.getBoundingClientRect();
+      for(const a of document.getAnimations()) {
+        if (['sheet-travel','reveal-paper'].includes(a.animationName)) { a.pause(); a.currentTime=110; }
+      }
+      return {error:Math.max(...['left','top','width','height'].map(k=>Math.abs(box[k]-rect[k]))),
+        empty:!sheet.childNodes.length,pointer:getComputedStyle(sheet).pointerEvents};
+    });
+    expect(bounds.error).toBeLessThan(1);
+    expect(bounds).toMatchObject({empty:true,pointer:'none'});
+    await win.screenshot({path:info.outputPath('detail.png'),scale:'css'});
+    expect(await win.locator('.doc-editor').evaluate(el=>Number(getComputedStyle(el).opacity))).toBeGreaterThan(.5);
+    await win.locator('#docTitle').focus();
+    await win.keyboard.press('End');
+    await win.keyboard.insertText('笔记');
+    await expect(win.locator('.motion-sheet')).toHaveCount(0);
+    const back = await win.evaluate(()=>{
+      returnFromNoteDetail();
+      return !!document.querySelector('.motion-sheet.returning');
+    });
+    expect(back).toBe(true);
+    await expect(win.locator('[data-id=books] .note-title')).toHaveValue('本周阅读笔记');
+    await expect(win.locator('.motion-sheet,.doc-editor')).toHaveCount(0);
+    await win.emulateMedia({reducedMotion:'reduce'});
+    await open();
+    await expect(win.locator('#btnDocBack')).toBeFocused();
+    await expect(win.locator('.motion-sheet')).toHaveCount(0);
+  } finally { await closeApp(ctx); }
+});
+
 test('menus, settings and batch controls respect reduced motion without losing keyboard actions', async () => {
   const ctx = await openApp({ seed: seed(), enableMotion: true });
   const { win } = ctx;

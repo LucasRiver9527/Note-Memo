@@ -37,6 +37,7 @@
     "renderer/core/app-state.js",
     "renderer/core/persistence.js",
     "renderer/core/detached-save.js",
+    "renderer/editors/doc-reading.js",
     "renderer/editors/doc-tools.js",
     "renderer/editors/text-editing.js",
     "renderer/system/ipc-bridge.js",

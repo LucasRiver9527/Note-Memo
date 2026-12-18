@@ -82,7 +82,7 @@ test('1.3.5 搜索定位钉窗、归档查看并返回，排除回收站', async
   } finally { await closeApp(ctx); }
 });
 
-test('1.3.5 窄窗搜索和视图同排，批量未选不可删除，设置英文导航完整', async () => {
+test('窄窗搜索位于视图上方，批量未选不可删除，设置英文导航完整', async () => {
   const seed = sample();
   seed.settings.language = 'en';
   const ctx = await openApp({ seed });
@@ -92,7 +92,8 @@ test('1.3.5 窄窗搜索和视图同排，批量未选不可删除，设置英�
     await expect.poll(() => win.evaluate(() => innerWidth)).toBe(640);
     const search = await win.locator('#searchInput').boundingBox();
     const views = await win.locator('.view-toggle').boundingBox();
-    expect(Math.abs(search.y + search.height / 2 - views.y - views.height / 2)).toBeLessThan(3);
+    expect(search.y + search.height).toBeLessThan(views.y);
+    expect(views.y + views.height).toBeLessThanOrEqual(108);
     await win.locator('#btnBatchToggle').click();
     for (const id of ['Move','Delete','Clear','Arrange']) await expect(win.locator('#btnBatch'+id)).toBeDisabled();
     await win.locator('#btnBatchSelectAll').click();
@@ -117,7 +118,10 @@ test('1.3.5 待办折叠保留草稿，搜索找回完成项，编辑可取消�
   const ctx = await openApp({ seed });
   const { win } = ctx;
   try {
-    await expect(win.locator('.todo-section.items')).toHaveCSS('background-color','rgba(212, 238, 241, 0.8)');
+    await expect(win.locator('.todo-section.items')).toHaveCount(2);
+    for (const section of await win.locator('.todo-section.items').all()) {
+      await expect(section).toHaveCSS('background-color','rgba(212, 238, 241, 0.8)');
+    }
     await win.locator('#todoQuickInput').fill('新任务');
     await win.locator('#toggleCompleted').click();
     await expect(win.locator('#todoQuickInput')).toHaveValue('新任务');

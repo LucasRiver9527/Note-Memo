@@ -88,10 +88,9 @@ test('最小窗口宽度下搜索与新建互不遮挡，次要操作可从菜�
     const bounds = await ctx.win.evaluate(() => {
       const search = document.querySelector('#searchInput').getBoundingClientRect();
       const add = document.querySelector('#btnAdd').getBoundingClientRect();
-      return { search: { top: search.top, left: search.left, right: search.right, width: search.width },
-        add: { bottom: add.bottom } };
+      return { search: { bottom: search.bottom, width: search.width }, add: { top: add.top } };
     });
-    expect(bounds.search.top).toBeGreaterThanOrEqual(bounds.add.bottom);
+    expect(bounds.search.bottom).toBeLessThanOrEqual(bounds.add.top);
     expect(bounds.search.width).toBeGreaterThan(200);
     await ctx.win.locator('#searchInput').fill('可用搜索');
     await ctx.win.locator('#searchInput').fill('');
@@ -177,10 +176,10 @@ test('画布、备忘录和文档搜索无结果时有清除入口，真实空�
   } finally { await closeApp(ctx); }
 });
 
-test('窄窗搜索与视图共用一行，中窗工具保持同排，宽窗搜索限宽', async () => {
+test('工作区双行布局：标题栏可拖动，常用操作与视图同排，宽窗搜索限宽', async () => {
   const ctx = await openApp({ seed: searchViewSeed() });
   try {
-    const sizes = [640, 800, 1024, 1080, 1200, 1320, 1600];
+    const sizes = [640, 721, 800, 821, 1024, 1080, 1200, 1320, 1600];
     const inputWidths = {};
     for (const width of sizes) {
       await ctx.electronApp.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setSize(w, 700), width);
@@ -189,33 +188,37 @@ test('窄窗搜索与视图共用一行，中窗工具保持同排，宽窗搜�
         const search = document.querySelector('.search-box').getBoundingClientRect();
         const input = document.querySelector('#searchInput').getBoundingClientRect();
         const add = document.querySelector('#btnAdd').getBoundingClientRect();
-        const toolbar = document.querySelector('.workspace-toolbar').getBoundingClientRect();
+        const title = document.querySelector('#titlebar');
         const controls = document.querySelector('.workspace-actions').getBoundingClientRect();
         const heading = document.querySelector('.workspace-heading').getBoundingClientRect();
-        return { width: window.innerWidth, search: { left: search.left, right: search.right, top: search.top },
-          inputWidth: input.width, searchWidth: search.width, controlsTop: controls.top, controlsRight: controls.right, headingBottom: heading.bottom, toolbarLeft: toolbar.left, add: { bottom: add.bottom } };
+        const center = document.querySelector('.tb-center');
+        const rightControls = document.querySelector('#btnPin').getBoundingClientRect();
+        const recent = document.querySelector('#btnRecentNotes').getBoundingClientRect();
+        return {
+          width: innerWidth, searchBottom: search.bottom, inputWidth: input.width, searchWidth: search.width,
+          draggable: getComputedStyle(title).webkitAppRegion,
+          searchRegion: getComputedStyle(center).webkitAppRegion,
+          dragGap: rightControls.left - Math.max(recent.right, search.right),
+          toolbarY: controls.top + controls.height / 2,
+          headingY: heading.top + heading.height / 2,
+          addRight: add.right, actionsLeft: controls.left,
+          contentTop: document.querySelector('#canvas').getBoundingClientRect().top
+        };
       });
       expect(Math.abs(bounds.width - width)).toBeLessThanOrEqual(2);
       inputWidths[width] = bounds.inputWidth;
-      if (bounds.width <= 820) {
-        expect(bounds.search.left - bounds.toolbarLeft).toBeCloseTo(16, 0);
-        expect(bounds.inputWidth).toBeGreaterThan(110);
-        expect(Math.abs(bounds.controlsTop - bounds.search.top)).toBeLessThan(6);
-        expect(bounds.controlsRight).toBeCloseTo(bounds.width - 16, 0);
-        expect(bounds.search.top).toBeGreaterThanOrEqual(bounds.add.bottom);
-      } else {
-        expect(bounds.inputWidth).toBeGreaterThan(110);
-        expect(bounds.searchWidth).toBeLessThanOrEqual(bounds.width >= 1320 ? 951 : 461);
-        expect(Math.abs(bounds.controlsTop - bounds.search.top)).toBeLessThan(6);
-        if (bounds.width >= 1320) {
-          expect(bounds.search.top).toBeGreaterThanOrEqual(bounds.headingBottom);
-          expect(bounds.controlsRight).toBeCloseTo(bounds.width - 16, 0);
-        } else {
-          expect(bounds.search.left).toBeGreaterThan(bounds.toolbarLeft);
-        }
-      }
+      expect(bounds.draggable).toBe('drag');
+      expect(bounds.searchRegion).toBe('no-drag');
+      expect(bounds.dragGap, 'drag space ' + width).toBeGreaterThanOrEqual(10);
+      expect(bounds.inputWidth).toBeGreaterThan(110);
+      expect(bounds.searchWidth).toBeLessThan(600);
+      expect(bounds.searchBottom).toBeLessThan(50);
+      expect(bounds.addRight).toBeLessThan(bounds.actionsLeft);
+      expect(Math.abs(bounds.toolbarY - bounds.headingY)).toBeLessThan(2);
+      expect(bounds.contentTop).toBeGreaterThanOrEqual(96);
+      expect(bounds.contentTop).toBeLessThanOrEqual(108);
     }
-    expect(inputWidths[1600] - inputWidths[1320]).toBeGreaterThan(100);
+    expect(inputWidths[1600]).toBeGreaterThan(inputWidths[1320]);
     for (const width of [640, 1080, 1600]) {
       await ctx.electronApp.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setSize(w, 700), width);
       await expect.poll(() => ctx.win.evaluate(() => innerWidth)).toBe(width);
@@ -228,13 +231,14 @@ test('窄窗搜索与视图共用一行，中窗工具保持同排，宽窗搜�
           return {
             compact: maxGap <= 10,
             quickArrangeHidden: getComputedStyle(toolbar.querySelector('#btnQuickArrange')).visibility === 'hidden',
-            rightAligned: Math.abs(rect('.workspace-actions').right - (toolbar.getBoundingClientRect().right - 16)) <= 1,
-            searchBesideActions: rect('.search-box').right <= views.left && Math.abs(rect('.search-box').top - views.top) < 6,
+            rightAligned: Math.abs(rect('.workspace-actions').right - (toolbar.getBoundingClientRect().right - parseFloat(getComputedStyle(toolbar).paddingRight))) <= 1,
+            searchAboveActions: document.querySelector('.search-box').getBoundingClientRect().bottom < views.top,
+            viewLabels: rect('#viewMemo span').width > 0,
             sortLabelVisible: rect('.standalone-layout-label').width > 0
           };
         });
         expect(layout).toEqual({ compact: true, quickArrangeHidden: true, rightAligned: true,
-          searchBesideActions: true, sortLabelVisible: width > 1120 });
+          searchAboveActions: true, viewLabels: width === 1600, sortLabelVisible: true });
       }
     }
   } finally { await closeApp(ctx); }

@@ -83,14 +83,22 @@ test('desktop edits are recorded, stale main save merges and pinned restore is r
   const { win } = ctx;
   try {
     await win.evaluate(() => window.api.configureNoteHistory(true));
+    // A queued save can predate the pin acknowledgement. Capture both sides
+    // deterministically instead of racing the new window's first paint.
+    const beforePin = await win.evaluate(() => AppState.workspaceData());
+    expect(beforePin.notes[0].desktopPin).toBe(false);
     const opened = ctx.electronApp.waitForEvent('window');
     await pinBoardNote(win);
     const desktop = await opened;
     await expect(desktop.locator('#dnTitle')).toHaveValue('周末徒步');
+    await expect.poll(() => win.evaluate(() => state.notes[0].desktopPin)).toBe(true);
     const stale = await win.evaluate(() => AppState.workspaceData());
     await desktop.locator('#dnTitle').fill('周六出发');
     await expect.poll(async () => (await ux01ReadData(ctx.userDataDir)).notes[0].title).toBe('周六出发');
-    await win.evaluate(data => window.api.saveData(data), stale);
+    for (const snapshot of [stale, beforePin]) {
+      await win.evaluate(data => window.api.saveData(data), snapshot);
+      expect((await ux01ReadData(ctx.userDataDir)).notes[0]).toMatchObject({ title:'周六出发', desktopPin:true });
+    }
     const list = await win.evaluate(() => window.api.listNoteHistory('journal'));
     expect(list.pinned).toBe(true);
     expect(list.entries.map(e => e.value.title)).toEqual(['周末徒步']);
@@ -99,6 +107,9 @@ test('desktop edits are recorded, stale main save merges and pinned restore is r
     }), list);
     expect(result.error).toBe('conflict');
     expect((await ux01ReadData(ctx.userDataDir)).notes[0].title).toBe('周六出发');
+    await desktop.locator('#dnUnpin').click();
+    await expect.poll(async () => (await ux01ReadData(ctx.userDataDir)).notes[0].desktopPin).toBe(false);
+    await expect(win.locator('#board .note-title')).toHaveValue('周六出发');
   } finally { await closeApp(ctx); }
 });
 

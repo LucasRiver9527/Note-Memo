@@ -11,10 +11,72 @@
 :is(.note-grip, .memo-grip):hover { opacity: 1; }
 :is(.note-grip, .memo-grip):active { cursor: grabbing; }
 
+/* Keep hit areas and line boxes stable while the pointer crosses a card. */
+#board .note :is(.note-grip, .resize-handle, .note-foot .date, .note-foot .group-tag, .t-more, .todo-add, .todo-del) {
+  transition: opacity var(--motion-quick) ease, background-color var(--motion-quick) ease;
+}
+@media (hover: hover) {
+  #board .note:not(:hover) .note-tools.compact-tools:not(:focus-within,:popover-open) .t-more,
+  #board .note:not(:hover,:focus-within,.dragging) :is(.note-grip, .resize-handle, .t-more),
+  #board .note:not(:hover,:focus-within) .todo-list:not(:empty) + .todo-add,
+  #board .note.ungrouped:not(:hover,:focus-within) .note-foot .group-tag,
+  body:not(.board-show-updated) #board .note:not(:hover,:focus-within) .note-foot .date,
+  #board .todo-item:not(:hover,:focus-within) .todo-del { opacity: 0; }
+}
+#board .note-foot .date { font-variant-numeric: tabular-nums; }
+/* An open native popover remains a child of the card for event delegation,
+   but escapes its clipping and does not scale with the canvas. */
+#board .note:not(.gadget-timer) .note-head:has(.compact-tools:popover-open)::after { content: ""; height: 20px; }
+#board .note-tools.compact-tools:popover-open {
+  position: fixed; inset: auto; margin: 0; padding: 4px; width: max-content; height: max-content;
+  display: flex; align-items: center; gap: 2px; overflow: visible; cursor: default;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+  color: var(--fg); box-shadow: 0 2px 5px #0001, 0 6px 16px -5px #0002;
+  .compact-quick-tools { max-width: none; opacity: 1; pointer-events: auto; overflow: visible; gap: 2px; }
+  button { width: 30px; height: 30px; border-radius: 8px; opacity: 1; }
+  .ui-icon { width: 16px; height: 16px; }
+  .t-more:hover { background: var(--bg-soft); }
+  &::before { content: ""; position: absolute; }
+  &[data-side="above"]::before { inset: 100% 0 -8px; }
+  &[data-side="below"]::before { inset: -8px 0 100%; }
+  &[data-side="right"]::before { inset: 0 100% 0 -8px; }
+  &[data-side="left"]::before { inset: 0 -8px 0 100%; }
+  &:is([data-side="right"],[data-side="left"]) {
+    flex-direction: column;
+    .compact-quick-tools { flex-direction: column; }
+  }
+}
+#board .ungrouped .note-foot .link-count { order: -1; padding-inline-start: 0; }
+@container board-note (max-width: 285px) {
+  #board .ungrouped .note-foot:has(.link-count):has(.reminder-chip) {
+    grid-template-columns: auto minmax(0,1fr) auto;
+  }
+  #board .ungrouped .note-foot:has(.reminder-chip) .link-count { grid-area: 1 / 1; }
+  #board .ungrouped .note-foot:has(.link-count):has(.reminder-chip) .group-tag { grid-area: 1 / 2; }
+}
+#board .todo-item input[type=checkbox] { margin-top: max(2px, calc(var(--note-font-size, var(--font-size)) * .725 - 8px)); }
+
+#selectionTools {
+  position: absolute; z-index: 6; display: flex; align-items: center; gap: 2px;
+  padding: 2px; background: var(--bg); color: var(--fg); border: 1px solid var(--border);
+  border-radius: 10px; box-shadow: 0 1px 3px #0001, 0 6px 18px -4px #0003;
+}
+#selectionTools button {
+  display: grid; place-items: center; width: 32px; height: 24px; border: none;
+  border-radius: 7px; color: inherit; background: transparent; cursor: pointer;
+}
+#selectionTools button:hover { background: var(--bg-soft); }
+#selectionTools button[aria-pressed="true"] { background: var(--accent-soft); }
+#selectionTools button[data-format="highlight"] { position: relative; padding-bottom: 3px; }
+#selectionTools button[data-format="highlight"]::after {
+  content: ""; position: absolute; inset: auto 8px 3px; height: 3px; border-radius: 2px;
+  background: var(--hl-color); box-shadow: 0 0 0 1px var(--border);
+}
+
 /* 画布、备忘录和桌面便签共用可编辑清单。文档只显示状态，待办视图保留自己的行布局。 */
 .todo-list { list-style: none; }
 .todo-item { display: flex; align-items: flex-start; gap: 8px; padding: 3px 0; }
-:is(.todo-item, .todo-line) input[type="checkbox"], .todo-status {
+:is(.todo-item, .todo-line, .task-origin) input[type="checkbox"], .todo-status {
   appearance: none; display: grid; place-items: center; color: inherit;
   width: 16px; height: 16px; flex: 0 0 16px; margin-top: 2px;
   border: 1.5px solid color-mix(in srgb, currentColor 58%, transparent);
@@ -23,13 +85,32 @@
 :is(.todo-item, .todo-line) input[type="checkbox"] { cursor: pointer; }
 :is(.todo-item, .todo-line) input[type="checkbox"]:disabled { cursor: default; }
 :is(.todo-item, .todo-line) input[type="checkbox"]:enabled:not(:checked):hover { border-color: currentColor; }
-:is(.todo-item, .todo-line) input[type="checkbox"]:checked, .todo-status[aria-checked="true"] {
+:is(.todo-item, .todo-line, .task-origin) input[type="checkbox"]:checked, .todo-status[aria-checked="true"] {
   background: var(--accent); border-color: transparent;
 }
-:is(.todo-item, .todo-line) input[type="checkbox"]:checked::after, .todo-status[aria-checked="true"]::after {
+:is(.todo-item, .todo-line, .task-origin) input[type="checkbox"]::after, .todo-status[aria-checked="true"]::after {
   content: ""; width: 4px; height: 8px; border: solid var(--accent-ink);
   border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg);
 }
+:is(.todo-item, .todo-line, .task-origin) input[type="checkbox"]:not(:checked)::after { opacity: 0; scale: .45; }
+/* Persistent checklist rows transition on changes only. The task view
+   replaces its DOM, so it marks only the row that the user just toggled. */
+@media (prefers-reduced-motion: no-preference) {
+  .todo-item input[type="checkbox"]::after {
+    transition: scale 165ms cubic-bezier(.2,.88,.36,1.45), opacity 110ms ease;
+  }
+  .todo-item .todo-text { transition: opacity 155ms ease, text-decoration-color 155ms ease; }
+  .todo-item:not(.done) .todo-text { text-decoration-color: transparent; }
+  .todo-line.just-toggled.done input::after { animation: task-check 165ms cubic-bezier(.2,.88,.36,1.45); }
+  .todo-line.just-toggled:not(.done) input::after { animation: task-check 120ms ease-in reverse; }
+  .todo-line.just-toggled.done .tl-text { animation: task-settle 160ms ease-out; }
+  .todo-line.just-toggled:not(.done) .tl-text { animation: task-restore 160ms ease-out; }
+  .todo-panel-head .count.just-toggled { animation: task-check-count 160ms var(--motion-ease); }
+}
+@keyframes task-check { from { opacity: 0; scale: .45; } to { opacity: 1; scale: 1; } }
+@keyframes task-settle { from { opacity: 1; text-decoration-color: transparent; } }
+@keyframes task-restore { from { opacity: .72; } }
+@keyframes task-check-count { from { translate: 0 3px; opacity: .6; } }
 .todo-item .todo-text {
   flex: 1; min-width: 0; background: transparent; border: none; color: inherit;
   font-family: inherit; font-size: var(--note-font-size, var(--font-size, 14px));
@@ -55,4 +136,179 @@
 :is(.todo-del, .todo-add):active { background: color-mix(in srgb, currentColor 17%, transparent); }
 :is(.todo-item, .todo-line) input[type="checkbox"]:focus-visible, :is(.todo-add, .todo-del):focus-visible {
   outline: 2px solid currentColor; outline-offset: 1px;
+}
+
+/* Paper cards scale with the card, never the window. Older annotated notes keep
+   their measured text box. An explicit per-note size always wins. */
+#board .paper-card { container-type: size; }
+@container board-note (min-width: 210px) and (min-height: 185px) {
+  #board .paper-card {
+    > .note-head:has(.compact-tools) {
+      padding: clamp(9px, 6cqh, 22px) 10px 4px clamp(12px, 9cqw - 10px, 32px);
+      .note-title { font-size: clamp(var(--font-size) + 6px, 7.3cqw, var(--font-size) + 18px); line-height: 1.28; }
+    }
+    > .note-body {
+      --paper-size: var(--note-font-size, clamp(var(--font-size), 5.6cqw, min(20px, var(--font-size) + 6px)));
+      padding-inline: clamp(12px, 9cqw - 10px, 32px);
+      .note-content { font-size: var(--paper-size); font-weight: 400; line-height: 1.55; }
+      .todo-item { gap: 9px; }
+      .todo-text { font-size: var(--task-size); }
+      .todo-item input[type=checkbox] {
+        width: 18px; height: 18px; flex-basis: 18px; margin-top: max(2px, calc(var(--paper-size) * .725 - 8px));
+      }
+    }
+    > .note-body:has(> .todo-list) {
+      --task-size: var(--note-font-size, calc(var(--font-size) + 1px));
+      container-type: size;
+      padding-block: 2px;
+      /* Give three rows room to breathe without pushing the add action below the fold. */
+      .todo-item { padding-block: clamp(1px, (100cqh - 30px) / 6 - var(--task-size) * .725 - 1px, 10px); }
+    }
+    > .note-foot { padding-inline-start: clamp(12px, 9cqw - 10px, 32px); }
+  }
+}
+@container board-note (min-width: 280px) and (min-height: 210px) {
+  #board .paper-card > .note-head:has(.compact-tools) {
+    padding-top: clamp(14px, 8cqh, 28px);
+    .note-title { padding-block: 0; }
+    .note-grip { left: 3px; }
+  }
+  #board .paper-card > .note-body .note-content { line-height: 1.78; }
+  #board .paper-card > .note-head:has(.compact-tools) .note-title { line-height: 1.35; }
+  #board .paper-card > .note-foot { font-size: 12px; }
+  #board .paper-card > .note-foot .dot { width: 9px; height: 9px; }
+}
+@media (hover: hover) {
+  .sidebar-compact #board .note:not(:hover,:focus-within,.selected) .note-foot :is(.group-tag, .link-count) { opacity: 0; }
+}
+#board .paper-card .gadget-title { font-size: clamp(16px, 6cqw, 23px); }
+#board .paper-card.canvas-gadget > .note-head { padding-block: 9px 3px; }
+#board .paper-card.canvas-gadget > .note-head > .ui-icon { width: 18px; height: 18px; }
+@container board-note (min-width: 220px) and (min-height: 200px) {
+  #board .paper-card.gadget-timer > .note-head {
+    padding-top: 14px;
+    .gadget-title { font-size: clamp(18px, 6cqw, 23px); line-height: 1.28; }
+  }
+}
+.gadget-note-toggle {
+  background: transparent; color: inherit; font: inherit; font-size: 12px; line-height: 20px;
+  white-space: nowrap; border: none; border-radius: 6px; padding: 1px 5px; cursor: pointer;
+}
+.gadget-note-toggle:is(:hover,:focus-visible) { background: color-mix(in srgb, currentColor 10%, transparent); }
+.gadget-note-toggle:disabled { visibility: hidden; }
+/* Keep the timer's two header targets stationary even when all four sides
+   are occupied. Its footer has no date and can take the compact controls. */
+#board .gadget-timer .note-head { position: static; }
+#board .gadget-timer .note-tools:not(:popover-open) {
+  position: absolute; right: 18px; bottom: 7px; z-index: 1;
+}
+#board .gadget-timer:is(:hover,:focus-within):has(.note-tools:not(:popover-open)) .note-foot .group-tag {
+  max-width: max(42px, 100% - 108px);
+}
+@media (hover: none) {
+  #board .gadget-timer .note-foot .group-tag { max-width: calc(100% - 28px); }
+}
+@media (hover: hover) {
+  #board .gadget-timer:not(:hover) .note-tools:not(:focus-within,:popover-open) {
+    opacity: 0; pointer-events: none;
+  }
+}
+#board .paper-card.gadget-timer .gadget-body {
+  container: timer-body / size; gap: 3px; scrollbar-width: thin; padding-inline: max(12px, 6cqw);
+  justify-content: safe center; padding-bottom: 3px;
+}
+#board .paper-card.gadget-timer .gadget-time {
+  /* Reserve controls, progress and at least one editable line before sizing the clock. */
+  font-size: clamp(28px, min(17cqw, (100cqh - 94px) / 1.12), 64px);
+  line-height: 1.12; font-weight: 700;
+}
+#board .paper-card.gadget-timer .gadget-progress {
+  max-width: 402px; margin-block: 5px;
+  progress { height: 7px; }
+  progress::-webkit-progress-bar { background: color-mix(in srgb, currentColor 8%, transparent); border-radius: 6px; }
+  progress::-webkit-progress-value { background: var(--accent); border-radius: 6px; }
+}
+#board .paper-card.gadget-timer .gadget-controls {
+  grid-template-columns: minmax(0, 1fr) 42px minmax(0, 1fr); max-width: 268px; gap: 8px;
+  .ct-btn { font-size: clamp(11px, 4cqw, 14px); min-height: 32px; }
+  .ct-btn .ui-icon { width: 16px; height: 16px; }
+  .gadget-reset:not(:hover) { background: transparent; }
+  .gadget-start { background: var(--accent); color: var(--accent-ink); border: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
+  .gadget-start:enabled:hover { filter: brightness(.92); }
+  .gadget-start .ui-icon { width: 21px; height: 21px; }
+  .gadget-duration-toggle:not(:hover) { background: #ffffff42; border: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+}
+#board .paper-card.gadget-timer .gadget-controls .gadget-start span,
+#board .paper-card.gadget-timer:has(.gadget-duration-editor.hidden) .gadget-timer-status {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+#board .paper-card.gadget-timer .gadget-focus-text {
+  margin-top: 0; font-size: 13px; min-height: 24px; padding: 2px 4px;
+  flex: 0 1 auto; scrollbar-width: thin;
+}
+@container board-note (height < 238px) {
+  #board .paper-card.gadget-timer .gadget-time { font-size: clamp(28px, min(17cqw, (100cqh - 92px) / 1.12), 55px); }
+  #board .paper-card.gadget-timer .gadget-body { gap: 2px; }
+  #board .paper-card.gadget-timer .gadget-progress { margin-block: 3px 6px; }
+  #board .paper-card.gadget-timer .gadget-controls .ct-btn { min-height: 29px; }
+}
+@container board-note (min-width: 245px) and (min-height: 200px) {
+  #board .paper-card > .note-body .note-content span[style*="--hl-color"] {
+    border-radius: 1em; padding: .08em .28em; box-decoration-break: clone;
+  }
+  #board .note .note-foot:has(.reminder-chip) .reminder-chip { order: -1; }
+}
+@container board-note (min-width: 305px) and (min-height: 208px) {
+  #board .paper-card.gadget-timer .gadget-controls .ct-btn { min-height: 36px; }
+  #board .paper-card.gadget-timer .gadget-progress { margin-block: 6px 9px; }
+  #board .paper-card.gadget-timer .gadget-controls { gap: 15px; }
+  #board .paper-card.gadget-timer .gadget-progress progress { height: 8px; }
+}
+@container board-note (min-width: 305px) and (min-height: 236px) {
+  #board .paper-card.gadget-timer > .note-head { padding-block: 14px 6px; }
+}
+@container board-note (width < 280px) {
+  #board .paper-card.gadget-timer .gadget-controls { gap: 5px; }
+}
+@container board-note (min-width: 220px) and (min-height: 224px) {
+  #board .paper-card:has(.todo-list) > .note-head:has(.compact-tools) {
+    padding-inline-start: 8cqw; padding-top: 8cqh;
+    .note-title { font-size: clamp(21px, 9.5cqw, 27px); }
+  }
+  #board .paper-card > .note-body:has(.todo-list) {
+    padding-inline: 8cqw 6cqw;
+    --task-size: var(--note-font-size, clamp(var(--font-size) + 3px, 9.4cqw, var(--font-size) + 6px));
+    .todo-item { gap: 10px; }
+    .todo-item input[type=checkbox] {
+      width: 20px; height: 20px; flex-basis: 20px;
+      margin-top: max(1px, calc(var(--task-size) * .725 - 10px));
+    }
+  }
+}
+@container board-note (min-width: 310px) and (min-height: 230px) {
+  #board .paper-card > .note-body .note-content { line-height: 1.9; }
+}
+@container timer-body (height < 129px) {
+  #board .paper-card.gadget-timer .gadget-time { font-size: clamp(26px, min(16cqw, (100cqh - 76px) / 1.12), 42px); }
+  #board .paper-card.gadget-timer .gadget-progress { margin-block: 2px; }
+  #board .paper-card.gadget-timer .gadget-controls .ct-btn { min-height: 27px; }
+}
+@container board-note (min-width: 330px) {
+  #board .paper-card.gadget-timer .gadget-duration-toggle:enabled::after {
+    content: ''; width: 5px; height: 5px; margin: -2px 0 0 3px;
+    border-right: 1px solid; border-bottom: 1px solid; transform: rotate(45deg);
+  }
+}
+#board .paper-card.gadget-timer .gadget-body:has(.gadget-focus-text.hidden) {
+  /* At the widest breakpoint the controls and progress take 59px, plus two gaps. */
+  gap: clamp(4px, 3cqh, 9px);
+  .gadget-time { font-size: clamp(30px, min(21cqw, (100cqh - 78px) / 1.12), 76px); }
+}
+#board .paper-card.gadget-timer .gadget-focus-text:not(:focus) {
+  border-top-color: color-mix(in srgb, currentColor 14%, transparent); border-radius: 0;
+}
+#board .paper-card.gadget-timer .gadget-body:has(.gadget-duration-editor:not(.hidden)) {
+  gap: 2px;
+  .gadget-time { font-size: clamp(24px, min(17cqw, (100cqh - 78px) / 1.12), 48px); }
+  .gadget-duration-editor { gap: 3px; }
 }

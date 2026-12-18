@@ -23,61 +23,16 @@
   <a href="https://github.com/LucasRiver9527/Note-Memo/issues">Send feedback</a>
 </p>
 
-## What's new in 1.3.8
+![Note-Memo 1.4.0 with the sidebar collapsed. A sunset sketch links to a packing list and a photo of the pier, with field notes and a focus timer below.](./docs/images/canvas-140-en.png)
 
-Press **Ctrl+Shift+N** to start writing in Quick Capture. Add a title if needed, pick a color and group for this note, then press **Ctrl+Enter** to save. Select **Pin to desktop** to keep it in sight. If pinning fails after the note is saved, retry pinning without creating a duplicate.
+*One trip to the lake, from the first sketch to the last journal entry. The new screenshots show sample notes in 1.4.0. See [GitHub Releases](https://github.com/LucasRiver9527/Note-Memo/releases/latest) for the current stable download.*
 
-<p align="center">
-  <img src="./docs/images/quick-138-en.png" width="460" alt="Quick Capture with a mint note, the Photography group and Pin to desktop selected">
-</p>
+## What's new in 1.4.0
 
-- **Find your place.** Press Enter or Shift+Enter in canvas search to move between matches. After following a link, choose **Back to origin** to pick up your search where you left off.
-- **Edit a link on the canvas.** Double-click the line or label to rename it. Right-click to reverse or remove the link. Pressing Delete with a link selected keeps both notes intact. Press Ctrl+Z to undo.
-- **Pin a note again.** Expand **Recently unpinned** under **Desktop notes** to find up to five notes you unpinned on this device.
-
-![The link menu between a sunset plan and a camera checklist offers editing, reversing and removing the link](./docs/images/link-138-en.png)
-
-In a test with 3,000 sample notes, clearing a search immediately after entering it took 402 ms, down from 657 ms. In a separate test with 3,000 mixed notes, typing 12 characters still saved 12 drafts while writing about 92% fewer bytes. [Test conditions and results in Chinese](./CHANGELOG.md#大工作区的实测变化).
-
-## Desktop scenes and recurring reminders
-
-- **Pin a sketch.** Strokes that start on a card stay with it and scale proportionally when you resize the desktop window. Unpin the note to edit the drawing on the canvas. Strokes that start on the canvas stay there.
-- **Set a recurring reminder.** Choose a schedule below the date and time. Skip or delay one occurrence, or pause the series. A reminder set for the 31st uses the last day of shorter months and returns to the 31st when possible.
-- **Start a focus session.** Filter tasks by time or completion and click the play icon next to an open task. The canvas calendar shows recurring reminders. To link a calendar and a timer, open the first card’s **…** menu, choose **Link notes**, then click the other card. Use **Manage links** to label or remove the connection.
-- **Switch desktop scenes.** Expand Desktop notes to group pinned notes into scenes. Switch from the sidebar or system tray. Scenes and window layouts stay on this device and are excluded from full backups.
-
-## Document search and version history
-
-Press **Ctrl+F** to find text in the open document. Use **Enter** or **Shift+Enter** to move between matches and **Esc** to return to editing. Your workspace search stays in place.
-
-![Find in a document with the first of three matches for “lakeside” selected](./docs/images/find-en.png)
-
-- **Recover an earlier draft.** Turn on version history in **Settings → Data**. After your next saved edit, open **More → Version history** on the note. Preview an earlier version or save a copy to keep both.
-- **Prevent accidental edits.** Lock notes and checklists while keeping search, copy and desktop pinning available. Locking does not encrypt notes or prevent deletion.
-- **Find scattered cards.** Expand the zoom controls at the top right of the board and click the fit icon. The view adjusts without rearranging your cards.
-
-Version history is local and off by default. It keeps up to 20 versions per note for up to 30 days, with a 50 MiB limit for the history index. Full backups and JSON exports exclude history. Importing or restoring a workspace makes its previous history inaccessible.
-
-## Follow links between notes
-
-The examples below show version 1.3.5. See [GitHub Releases](https://github.com/LucasRiver9527/Note-Memo/releases/latest) for the current stable download.
-
-![A Saturday hike on the board, with a list of links to the packing list and lakeside trail](./docs/images/board-en.png)
-
-Click the **link count** at the bottom of *Saturday hike* to open the packing list or the route. Select **Back to origin** to return to the same group, search results, and spot on the board.
-
-- **Pick up where you left off.** Each group remembers its board position and zoom. Reopen the app to continue reading a document. A restart clears temporary searches and selection modes.
-- **Hide desktop notes during a presentation.** Press `Ctrl+Alt+Shift+H` to hide them and press it again to bring them back. You can also use the eye icon next to **Desktop notes** or the tray menu. The notes stay pinned.
-- **Find notes outside the current view.** Expand the matches elsewhere in search results to bring a desktop note forward or read an archived note. Deleted notes stay in the Recycle Bin.
-- **Undo a deletion.** Select **Undo** in the notification to restore just the notes you deleted, including a batch. Later edits to other notes stay intact.
-
-[Full 1.3.5 changelog in Chinese](./CHANGELOG.md#v135)
-
-## Example desktop
-
-![A hiking plan with links and handwritten marks on the board, with two separate notes pinned to the Windows desktop](./docs/images/workspace-and-desktop.png)
-
-*Keep the packing list and meetup reminder on the desktop while the main window is out of the way. Shown in 1.3.2.*
+- **More room on the canvas.** Press `Ctrl+K` to search from the title bar. On wide windows, collapsing the sidebar brings the controls into a single row. Even with both rows visible at 1080×760, the canvas grew from about 614 to 658 logical pixels in height compared with 1.3.8, a **7.1%** increase. [Layout measurements in Chinese](./CHANGELOG.md#布局对照)
+- **Focus on a few notes.** Hover over a card, select **Focus on note**, then **Linked notes** to include its direct connections within the current view. Press `Esc` to return to your previous position and zoom.
+- **Give a note a cover.** Insert a picture in an editable note, hover over it and choose **Use as canvas cover**. Drag or use the arrow keys to frame it, then adjust the height. The full image stays in the note and any drawings stay in place.
+- **Four views of the same notes.** Tick off a checklist in Memos, plan your day in Tasks, and expand a short note into a longer piece in Docs. The view buttons stay in place. [Explore all four views](#four-ways-to-work-with-your-notes)
 
 ## Install and update
 
@@ -89,61 +44,78 @@ Click the **link count** at the bottom of *Saturday hike* to open the packing li
 
 To switch from Chinese to English, open **全局设置 → 数据 → 语言 / Language** and choose **English**.
 
-1. Select **New** in the workspace. From another app, press `Ctrl+Shift+N` to open Quick Capture, then `Ctrl+Enter` to save.
-2. Select the pin on a note or drag the card to **Desktop notes**. You can move or resize the window, adjust opacity, snap to a screen edge, or keep it on top.
-3. Press `Ctrl+Shift+M` to bring the main window back and organize your notes.
+1. Select **New** in the workspace. From another app, press `Ctrl+Shift+N` to open Quick Capture. Start typing, optionally choose a color, group or desktop pin, then press `Ctrl+Enter`. If the note saves but pinning fails, you can retry pinning without making a duplicate.
+2. Hover over a card and select the pin, or drag it to **Desktop notes** in the sidebar. Move or resize the window, change its opacity, snap it to a screen edge or keep it on top.
+3. Press `Ctrl+Shift+M` to hide or show the workspace. You can still edit pinned notes with the main window hidden. Unpin a note to bring it back.
 
-![Quick start animation showing how to create a weekend plan and pin it to the desktop](./docs/images/quick-start.gif)
+![A weekend hike with a packing list and a meetup reminder pinned separately to the Windows desktop](./docs/images/workspace-and-desktop.png)
 
-## Four ways to work with your notes
-
-| View | When to use it |
-| --- | --- |
-| **Board** | Arrange cards freely, zoom or pan, and drag a box to select several notes. Alignment guides and gentle snapping help position cards. Hold `Alt` to move freely. |
-| **List** | Browse, sort, and edit a set of notes in a list. |
-| **Todo** | Edit tasks, check them off, and see what’s due today or overdue. Collapse completed items and still find them in search. |
-| **Document** | Open a longer note in an editor, preview it, and export it as Markdown. |
-
-Use colored groups, search, and the archive to organize your notes. Focus the empty search box to find recently edited notes. When you open a note from another view, you can return to the same filters and scroll position. **Arrange** moves only the visible notes. You can also save a layout and restore it later. Workspace actions such as moving, grouping, and arranging notes support undo and redo.
-
-Notes support bold text, highlighting, alignment, images, links to local files, and tables with resizable columns, merged cells, and diagonal headers. Markdown export lets you continue writing in another editor. App-specific formatting depends on the editor you use. Scheduled reminders support custom sounds and snoozing while the app runs, including in the system tray.
+*Desktop pinning in 1.3.2. Both notes on the right stay available when you hide the main window.*
 
 <details>
-<summary>See widgets, the list, tasks, a document, and a desktop note</summary>
+<summary>Quick Capture and an earlier desktop pinning demo</summary>
 
-**Board widgets**
+<p align="center">
+  <img src="./docs/images/quick-138-en.png" width="460" alt="Quick Capture in 1.3.8 with a group and desktop pin selected">
+</p>
 
-![A hike plan with a focus timer and calendar](./docs/images/overview.png)
-
-**List view**
-
-![An itinerary, a packing list, and route notes in the list view](./docs/images/memo.png)
-
-**Todo view**
-
-![The 1.3.5 Todo view shows packing, errands, and a reminder for the last train home](./docs/images/todo-en.png)
-
-**Document view**
-
-![Route notes in the editor with formatting, preview, and Markdown export controls](./docs/images/document.png)
-
-**Desktop note**
-
-![A weekend hiking note pinned to the Windows desktop](./docs/images/desktop-note.png)
+![Creating a weekend plan and pinning it to the desktop](./docs/images/quick-start.gif)
 
 </details>
 
-## Canvas links, drawing, and widgets
+## Four ways to work with your notes
 
-- **Link notes.** Connect plans, reference notes, and tasks with labeled arrows that follow the cards when you move them. Links try to route around other cards. Hover over a note to highlight its connections. You can keep links visible or show them only on hover and focus.
-- **Draw on the canvas.** Use a pen or highlighter for quick annotations. Marks drawn on a note move with it. Drawing and erasing support undo.
-- **Focus timer and calendar.** Click a widget in the sidebar or drag it onto the canvas. Use the timer to track a session and write a short focus note. Mark dates, write daily notes, and open reminders from the calendar. Both widgets can be colored, grouped, and pinned to the desktop. Changes are shared between the workspace and desktop windows on the same PC.
+| View | Try this |
+| --- | --- |
+| **Canvas** | Place a sketch, photos and a packing list side by side. Connect them with labeled arrows. Open **Canvas overview** from the zoom controls to jump to a spot or drag the viewport |
+| **Memos** | Scroll through notes, drawings and photos. Edit text, check items, adjust a focus timer, pause, resume, reset or add a session note |
+| **Tasks** | Browse overdue, today, tomorrow, later, unscheduled and completed items. Select a task to see the source note, change the date or start a focus session |
+| **Docs** | Use focus mode for writing, navigate by Markdown headings, check the character count and estimated reading time, or export a note as a Markdown file |
+
+<details>
+<summary>Memos · Edit notes, check items and run a timer in place</summary>
+
+![Memos sorted by update time showing the sketch, packing progress, a pier photo and the timer](./docs/images/memo-140-en.png)
+
+</details>
+
+**Schedule a task without setting an alarm.** Pack the camera and coffee today, then set a reminder for tomorrow's meetup. Select a task to see its source note. On smaller screens it opens below the task. Checking off the last item leaves the note reminder intact.
+
+![Tasks grouped by day with the packing list and its plan date on the right](./docs/images/tasks-140-en.png)
+
+**Turn the plan into a journal entry.** Type a heading such as `## Sunset` and use the outline to jump between sections. Press `Ctrl+F` to search the current document, `Enter` or `Shift+Enter` to move between matches, and `Esc` to return to writing. Your workspace search stays in place.
+
+![Field notes in the Graphite theme, with an outline for the pier, sunset and blue hour](./docs/images/docs-140-en.png)
+
+Select text to apply bold or highlighting. Notes also support alignment, images, links to local files and tables with adjustable columns, merged cells and diagonal headers. How custom formatting looks after Markdown export depends on the receiving editor.
+
+## Canvas, groups and links
+
+- **Organize the board.** Alignment guides and gentle snapping help position notes. Hold `Alt` to move freely. Arrange only affects visible notes. Save a layout to return to it later. Each group remembers its own zoom and position.
+- **Put favorite groups first.** Right-click a group to pin it. Drag within its section or focus it and press `Alt+↑` / `Alt+↓`. Undo, redo or restore the recent-use order.
+- **Connect notes.** Choose **Link**, then select two cards. Double-click the line or label to edit the full text. Right-click to reverse direction. Select a line and press `Delete` to remove just the link. Press `Ctrl+Z` to undo. You can also turn off always-visible links.
+- **Find your way back.** In canvas search, press `Enter` or `Shift+Enter` to move between results. Follow the link count at the bottom of a note, then return to your previous search, group and position.
+- **Draw and add widgets.** A stroke that starts on a card moves with it and appears on the desktop when pinned. Strokes that start on the background stay on the canvas. Click or drag a focus timer or calendar from the sidebar. Mark dates or add daily notes. Both widgets support colors, groups, links and desktop pinning.
+
+## Desktop scenes and recurring reminders
+
+- **Switch desktop scenes.** Expand **Desktop notes** to group pinned notes into scenes. Switch from the sidebar or tray. Press `Ctrl+Alt+Shift+H` to temporarily hide desktop notes before sharing your screen, then press it again to restore them. Scenes and desktop window positions stay on this PC.
+- **Bring a note back.** **Desktop notes → Recently unpinned** keeps the last five unpinned notes on this device.
+- **Set recurring reminders.** Skip or delay one occurrence, or pause a series. A reminder for the 31st uses the last day of shorter months and returns to the 31st when possible. Reminders work while the app is in the tray and support custom sounds.
 
 ## Make it fit your desktop
 
-Choose a light or dark theme, set your own accent and wallpaper, and preview changes in Global Settings. New notes can follow the theme or use a custom color. Adjust fonts, letter spacing, rounded corners, borders, shadows, and opacity. The title bar and notes support an acrylic effect. With background readability enabled, glass notes adjust the tint behind light and dark text to help it stand out against your wallpaper.
+Go to **Global Settings → Appearance** to preview Mint, Porcelain, Graphite, Dusk and Sea salt, or choose System to follow Windows. Choose a classic theme or create and edit your own. The workspace logo follows your accent color while the taskbar and tray icons keep their original colors.
 
-![The Midnight Blue appearance settings with theme swatches, accent colors, and a live note preview](./docs/images/appearance.png)
+![Graphite appearance settings with six theme choices, accent colors and a live note preview](./docs/images/themes-140-en.png)
+
+New notes can follow the theme or use a custom color. Adjust fonts, letter spacing, corners, borders, shadows and opacity. Turn on background readability to make text easier to see over wallpaper and transparent controls.
+
+## Version history and recovery
+
+- **Recover an earlier version.** Turn on version history in **Global Settings → Data**. After your next saved edit, open **More → Version history** on the note. Preview an earlier version or save a copy to keep both.
+- **Prevent accidental edits.** Locking content still lets you search, copy and pin notes. It does not encrypt notes or prevent deletion. Use the Undo prompt to restore one or more accidentally deleted notes.
+- **Retention.** History is local and off by default. It keeps up to 20 versions per note for up to 30 days, with a 50 MiB limit for the history index. Both full backups and JSON exports exclude history. Importing or restoring an entire workspace makes earlier history inaccessible.
 
 ## Your data stays on your PC
 
@@ -174,6 +146,9 @@ Open **Global Settings → Backup → Open folder**. With the default backup loc
 | Temporarily hide or restore desktop notes | `Ctrl+Alt+Shift+H` |
 | Open Quick Capture | `Ctrl+Shift+N` |
 | Save in Quick Capture | `Ctrl+Enter` |
+| Search the workspace | `Ctrl+K` |
+| Find in a document | `Ctrl+F` |
+| Move the focused group | `Alt+↑` / `Alt+↓` |
 | Next / previous match in canvas search | `Enter` / `Shift+Enter` |
 | Remove the selected link | `Delete` |
 | Zoom the canvas | `Ctrl+mouse wheel` |
@@ -206,6 +181,7 @@ This gives the development session a separate data folder. Run `npm start` again
 | `npm run typecheck` | Check types |
 | `npm run test:pr` and `npm run test:e2e:pr` | Run the focused storage, backup, IPC, and Quick Capture checks used on pull requests |
 | `npm test` and `npm run test:e2e` | Run unit tests and Electron end-to-end tests respectively. The latter open test windows. |
+| `npm run test:all` | Run type checks, unit tests and the full Electron suite in sequence |
 | `npm run dist` | Build the Windows installer in `release/` |
 
 The [main entry point](./main.js) connects [system services and IPC handlers](./main/). [Shared modules](./shared/) hold search, shortcuts, and note merging rules. The [renderer](./renderer/) groups UI code by board, editors, and panels. [End-to-end tests](./tests/e2e/) are organized by feature.

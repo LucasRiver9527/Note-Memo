@@ -71,7 +71,7 @@ function createLinkRouter(cards, width, height) {
     return null;
   }
 
-  return (a, b, start, c1, c2, end, reciprocal, shift) => {
+  function route(a, b, start, c1, c2, end, reciprocal, shift) {
     const nearby = obstacles(a, b, start.x, start.y, end.x, end.y, 22);
     if (!nearby.length) return null;
     let blocked = false;
@@ -90,7 +90,28 @@ function createLinkRouter(cards, width, height) {
     const other = detour(a, b, horizontal, -side, shift);
     if (!other || (first && first.length <= other.length)) return first;
     return other;
+  }
+
+  // Captions must also avoid the two endpoints. Keep them out of the path index
+  // so that editing a title never changes the geometry of subsequent arrows.
+  const labels = new Map();
+  route.reserveLabel = (x, y, w, h) => {
+    const left = x - w / 2 - 1, right = x + w / 2 + 1;
+    const top = y - h / 2 - 1, bottom = y + h / 2 + 1;
+    if (left < 0 || top < 0 || right > width || bottom > height ||
+        obstacles(null, null, left, top, right, bottom, 0).length) return false;
+    const keys = [];
+    if (!visit(left, top, right, bottom, key => keys.push(key))) return false;
+    if (keys.some(key => labels.get(key)?.some(r =>
+      left < r.right && right > r.left && top < r.bottom && bottom > r.top))) return false;
+    const rect = { left, top, right, bottom };
+    for (const key of keys) {
+      if (!labels.has(key)) labels.set(key, []);
+      labels.get(key).push(rect);
+    }
+    return true;
   };
+  return route;
 }
 
 if (typeof module === 'object' && module.exports) module.exports = { createLinkRouter };

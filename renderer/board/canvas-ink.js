@@ -74,8 +74,10 @@
       return;
     }
     pushUndo();
-    if (note) (note.ink ||= []).push(stroke);
-    else {
+    if (note) {
+      if (!note.ink?.length && boardEls.get(note.id)?.classList.contains('paper-card')) note.inkLayout = 'paper';
+      (note.ink ||= []).push(stroke);
+    } else {
       setBackgroundInk([...canvasBackgroundInk(), stroke]);
       syncBoardSize();
     }
@@ -168,6 +170,7 @@
     $('#btnCanvasDraw').onclick = () => {
       if (active) return stopCanvasInk(true);
       if (!canDraw()) return;
+      BoardNavigation.reset();
       closePops();
       stopCanvasLink();
       active = true;

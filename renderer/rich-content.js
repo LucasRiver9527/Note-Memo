@@ -21,10 +21,29 @@
 
   // DOM -> [[marker]]：遍历可编辑内容根节点，把图片/文件/表格/对齐/加粗/高亮/颜色还原为标记文本。
   // 与 logic.js 的 renderRichContent（marker -> HTML）互逆，必须保持一致。
+  function isEmptyParagraph(node) {
+    // 回车会把当前格式也复制到新段，空段可能是 <b><span><br></span></b>。
+    while (node.firstChild && node.firstChild === node.lastChild) {
+      node = node.firstChild;
+      if (node.nodeName === 'BR') return true;
+      if (!/^(B|STRONG|MARK|FONT|SPAN|I|U|EM)$/.test(node.nodeName)) break;
+    }
+    return false;
+  }
+
   function readRichContent(root) {
     let out = '';
+    let afterParagraph = false;
     // 连续输入时逐节点读取，避免给每个行内格式创建 NodeList 和回调。
     for (let node = root.firstChild; node; node = node.nextSibling) {
+      // Chromium 的 Enter 和多行粘贴可能产生「文本 + div」或一组兄弟 div。
+      // 空段内的唯一 br 是占位符。表格和对齐块已有独立标记，不能给它们额外加换行。
+      if (node.nodeType === 3 && !node.length) continue;
+      const paragraph = (node.nodeName === 'DIV' || node.nodeName === 'P') &&
+        !node.classList.contains('note-table-block') && (!node.style.textAlign || node.style.textAlign === 'start');
+      if (afterParagraph || (paragraph && out && node.previousSibling?.nodeName !== 'BR')) out += '\n';
+      afterParagraph = paragraph;
+      if (paragraph && isEmptyParagraph(node)) continue;
       if (node.nodeType === 3) {
         out += node.textContent;
       } else if (node.nodeType === 1) {

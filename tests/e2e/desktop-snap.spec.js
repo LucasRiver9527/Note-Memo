@@ -48,15 +48,15 @@ test('V128-05C desktop snap: production hooks, exact physical preview, cancellat
         // Test-only cursor coordinates; no physical mouse input is generated.
         global.__snapDisplay=d;
         const b=native.physicalBounds(note),size={width:b.width,height:b.height};
-        native.moveToPhysical(note,screen.dipToScreenPoint({x:d.workArea.x+200,y:d.workArea.y+200}));
+        await native.moveToPhysical(note,screen.dipToScreenPoint({x:d.workArea.x+200,y:d.workArea.y+200}));
         global.__snapStart=native.physicalBounds(note);hooks.get(0x0231)();note.emit('will-move');
-        native.moveToPhysical(note,screen.dipToScreenPoint({x:d.workArea.x+200,y:Math.round(d.workArea.y+d.workArea.height-8-size.height/d.scaleFactor-9)}));note.emit('move');
+        await native.moveToPhysical(note,screen.dipToScreenPoint({x:d.workArea.x+200,y:Math.round(d.workArea.y+d.workArea.height-8-size.height/d.scaleFactor-9)}));note.emit('move');
         return size;
       }
       const preview=BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().includes('snap-preview.html'));
       if(action==='preview')return preview?{visible:preview.isVisible(),pixels:native.physicalBounds(preview),focused:preview.isFocused(),options:preview.webContents.getLastWebPreferences()}:null;
       if(action==='release')hooks.get(0x0232)();
-      if(action==='escape'){native.moveToPhysical(note,global.__snapStart);hooks.get(0x0232)();}
+      if(action==='escape'){await native.moveToPhysical(note,global.__snapStart);hooks.get(0x0232)();}
       if(action==='resize'){note.emit('will-resize');hooks.get(0x0232)();}
       if(action==='screen-change'){screen.emit('display-metrics-changed',{},global.__snapDisplay,['workArea']);hooks.get(0x0232)();}
       if(action==='destroy'){note.suppressUnpin=true;note.destroy();}
@@ -105,7 +105,9 @@ test('V128-05C desktop snap: production hooks, exact physical preview, cancellat
     const size=await drive('begin');
     await expect.poll(async()=>{const p=await drive('preview');return p?.visible;}).toBe(true);
     const preview=await drive('preview');expect(preview.focused).toBe(false);expect(preview.options.nodeIntegration).toBe(false);expect(preview.options.preload).toBeUndefined();
-    const landed=await drive('release');expect(landed.note).toEqual(preview.pixels);expect(landed.note.width).toBe(size.width);expect(landed.note.height).toBe(size.height);expect(landed.previewVisible).toBe(false);
+    const landed=await drive('release');expect(landed.previewVisible).toBe(false);
+    await expect.poll(async()=> (await drive('check')).note).toEqual(preview.pixels);
+    expect(preview.pixels.width).toBe(size.width);expect(preview.pixels.height).toBe(size.height);
     for(const action of ['escape','resize','screen-change']){
       await drive('begin');await expect.poll(async()=>{const p=await drive('preview');return p?.visible;}).toBe(true);
       const result=await drive(action);expect(result.previewVisible).toBe(false);if(action==='escape')expect(result.note).toEqual(result.start);

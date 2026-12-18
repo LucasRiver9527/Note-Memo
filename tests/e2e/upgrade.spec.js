@@ -151,16 +151,18 @@ test('1.3.4 钉窗：不同便签各自恢复位置和大小，窗口位置与�
   } finally { await closeApp(reopened || ctx); }
 });
 
-test('1.3.8 更新说明使用已经保存的应用语言', async () => {
-  const ctx = await openApp({ seed: { settings: { language: 'en', lastSeenVersion: '1.3.7' },
+test('1.4.0 更新说明使用已经保存的应用语言', async () => {
+  const ctx = await openApp({ seed: { settings: { language: 'en', lastSeenVersion: '1.3.8' },
     notes: [{ id: 'one', title: 'One', content: 'A', type: 'note' }], groups: [], trash: [] }, expectRecovery: true });
   try {
     const page = ctx.win;
     await expect(page.locator('#changelogOverlay')).toBeVisible();
     await expect(page.locator('#changelogOverlay [data-i18n="changelog_title"]')).toHaveText("What's New");
     await expect(page.locator('#clVersion')).toHaveText('v' + EXPECTED_VERSION);
-    await expect(page.locator('#changelogList')).toContainText('Select a link');
-    await expect(page.locator('#changelogList')).toContainText('92% fewer draft bytes');
+    await expect(page.locator('#changelogList')).toContainText('Ctrl+K');
+    await expect(page.locator('#changelogList')).toContainText('7.1% more');
+    await expect(page.locator('#changelogList')).toContainText('Markdown');
+    await expect(page.locator('#changelogList')).not.toContainText(/[\u4e00-\u9fff]/);
     await page.screenshot({path:test.info().outputPath('whats-new-en.png')});
     await expect(page.locator('#btnChangelogClose')).toHaveText('Got it', { ignoreCase: true });
     await page.locator('#btnChangelogClose').click();

@@ -1,0 +1,47 @@
+/* Canvas navigation lives inside the workspace, below menus and dialogs. */
+.board-float {
+  position: absolute; z-index: 4; display: flex; align-items: center; gap: 4px;
+  padding: 5px; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--bg); color: var(--fg); font-size: 13px;
+  box-shadow: 0 2px 5px #0001, 0 10px 28px -8px #0003;
+}
+.board-float .ui-icon { width: 16px; height: 16px; }
+.board-float .icon-btn { width: 28px; height: 28px; }
+.board-float :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#focusStrip { left: 50%; transform: translateX(-50%); bottom: 16px; }
+#focusStrip button { white-space: nowrap; }
+#focusStrip [aria-pressed=true] { background: var(--accent-soft); font-weight: 600; }
+#focusCount { opacity: .75; font-variant-numeric: tabular-nums; }
+#focusExit { margin-inline-start: 3px; }
+#canvas.is-focusing { overflow: clip; }
+#canvas.is-focusing #board > .note { mask-image: none !important; }
+#canvas.is-focusing #board > :is(.focus-muted, .canvas-ink) { opacity: .13; pointer-events: none; }
+#canvas.is-focusing #board > .note:not(.focus-muted) { z-index: 2147483646 !important; }
+#canvas.is-focusing .note-head { cursor: default; }
+#canvas.is-focusing :is(.note-grip, .resize-handle) { visibility: hidden; }
+#canvas.is-focusing #canvasLinks { overflow: visible; }
+#board .note-tools:not(:popover-open) .t-focus,
+#canvas.is-focusing .note-tools .t-focus { display: none; }
+#boardOverview { right: 20px; bottom: 20px; flex-direction: column; width: 234px; padding: 8px; }
+#boardOverview > div:first-child { display: flex; align-items: center; gap: 4px; width: 100%; padding-left: 6px; }
+#boardOverview strong { margin-inline: 3px auto; font-weight: 600; }
+#overviewMap {
+  position: relative; width: 100%; height: clamp(88px,16vh,136px); overflow: hidden;
+  touch-action: none; cursor: crosshair; border-radius: 8px; background: var(--bg-soft);
+}
+#overviewMap canvas { width: 100%; height: 100%; display: block; }
+#overviewFrame {
+  position: absolute; top: 0; left: 0; border: 2px solid var(--accent); border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  box-shadow: 0 0 0 400px #18282b20; cursor: grab;
+}
+#overviewMap:active, #overviewFrame:active { cursor: grabbing; }
+#canvasToolbar .ct-group #btnOverview[aria-expanded=true] { color: var(--fg); background: var(--accent-soft); }
+#canvasToolbar.expanded .ct-group { max-inline-size: 180px; }
+@container header (width < 1050px) {
+  #canvasToolbar .ct-group .ct-btn { inline-size: 25px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .board-float { animation: surface-rise var(--motion-normal) var(--motion-ease); }
+  #canvas.is-focusing #board > .note { transition: opacity 180ms ease, box-shadow 180ms ease; }
+}

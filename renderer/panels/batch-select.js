@@ -15,12 +15,16 @@
 /* ============ 批量选中 ============ */
 // 进入批量 UI（不切换开关）：显示批量工具条 + 进入 multi-select 态，供框选等批量入口复用
 function ensureMultiSelectActive() {
+  globalThis.BoardNavigation?.reset();
   if (!multiSelect) {
     multiSelect = true;
     document.body.classList.add('multi-select');
     const toggle = $('#btnBatchToggle');
     if (toggle) toggle.classList.add('active');
     $('#batchBar').classList.remove('hidden');
+    syncCanvasLinks();
+    syncCanvasInk();
+    syncCanvasGadgets();
   }
   syncSelectedVisual();
 }
@@ -88,6 +92,7 @@ function selectAllVisible() {
 }
 
 function toggleMultiSelect() {
+  globalThis.BoardNavigation?.reset();
   multiSelect = !multiSelect;
   syncCanvasLinks();
   syncCanvasInk();
@@ -123,6 +128,7 @@ function syncSelectedVisual() {
   for (const id of Array.from(selectedNotes)) {
     if (!visibleIds.has(id)) selectedNotes.delete(id);
   }
+  if (multiSelect && state.settings.viewMode === 'board') scheduleCanvasLinks();
   updateBatchCount();
 }
 

@@ -16,8 +16,8 @@ function noteFontSize(n) {
   return n.fontSize || state.settings.fontSize || 14;
 }
 
-function adjustNoteFontSize(n, delta, apply) {
-  const cur = noteFontSize(n);
+function adjustNoteFontSize(n, delta, apply, initialSize = noteFontSize(n)) {
+  const cur = initialSize;
   const next = Math.min(22, Math.max(11, cur + delta));
   if (next === cur) return;
   n.fontSize = next;
