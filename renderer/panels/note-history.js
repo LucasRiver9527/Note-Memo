@@ -1,6 +1,7 @@
+let historyRecording;
 'use strict';
 
-window.api.onHistoryWarning(() => toast(t('history_warning')));
+window.api.onHistoryWarning(() => toast(t('history_warning'), { tone: 'warning', channel: 'history' }));
 
 function renderVersionPreview(el, value) {
   const title = document.createElement('h3');
@@ -47,7 +48,7 @@ async function openNoteHistory(id = null) {
       <button class="history-close" aria-label="${t('history_close')}"><svg class="ui-icon" aria-hidden="true"><use href="#ui-close"/></svg></button>
     </header>
     <div class="history-body">
-      <label class="history-setting"><span>${t('history_on')}</span><input type="checkbox" role="switch" disabled></label>
+      <label class="history-setting"><span>${t('history_on')} <small id="historyRecording"></small></span><input type="checkbox" role="switch" disabled></label>
       <p class="history-info">${t('history_info')}</p>
       <div class="history-reader" hidden>
         <div class="history-date"><select aria-label="${t('history_title')}"></select><span>${t('history_preview')}</span></div>
@@ -113,6 +114,10 @@ async function openNoteHistory(id = null) {
       lock(false);
       if (!confirm.hidden) cancel();
       toggle.checked = !!model?.enabled;
+      if (model) {
+        historyRecording = !!model.enabled;
+        get('#historyRecording').textContent = t(model.enabled ? 'history_enabled' : 'history_disabled');
+      }
     }
   }
   dialog.onkeydown = event => event.stopPropagation();
@@ -125,7 +130,10 @@ async function openNoteHistory(id = null) {
   get('.history-cancel').onclick = cancel;
   document.body.append(dialog);
   dialog.showModal();
-  const hint = () => { get('.history-empty p').textContent = t(model.enabled ? 'history_hint' : 'history_off'); };
+  const hint = () => {
+    get('.history-empty p').textContent = t(model.enabled ? 'history_hint' : 'history_off');
+    get('.history-empty strong').textContent = t(model.enabled ? 'history_none' : 'history_paused');
+  };
   toggle.onchange = () => perform(async () => {
     const enabled = toggle.checked;
     const result = await window.api.configureNoteHistory(enabled);
@@ -134,14 +142,14 @@ async function openNoteHistory(id = null) {
   });
   clear.onclick = () => ask('history_clear_confirm', clear, async () => {
     const result = await window.api.configureNoteHistory('clear');
-    if (result.ok) { dialog.close(); toast(t('history_cleared')); }
+    if (result.ok) { dialog.close(); toast(t('history_cleared'), { tone: 'success', channel: 'history' }); }
     return result;
   });
   copy.onclick = async () => {
     const value = selected().value;
     dialog.close();
     createNote(null, null, null, value);
-    if (await saveNow()) toast(t('history_copied'));
+    if (await saveNow()) toast(t('history_copied'), { tone: 'success', channel: 'history' });
   };
   restore.onclick = () => ask('history_confirm', restore, async () => {
     const result = await window.api.restoreNoteHistory({ id, versionId: selected().id, revision: model.revision });
@@ -152,7 +160,7 @@ async function openNoteHistory(id = null) {
     Object.assign(note, result.value, { updatedAt: result.updatedAt });
     dialog.close();
     renderAll();
-    toast(t('history_restored'));
+    toast(t('history_restored'), { tone: 'success', channel: 'history' });
   });
   await perform(async () => {
     // 仅查看历史管理页时，避免空写轮换 .bak，导致统计前就丢失上一版引用。

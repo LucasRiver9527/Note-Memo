@@ -150,6 +150,63 @@ window.BoardNavigation = (() => {
     panel.classList.add('hidden');
     $('#btnOverview').setAttribute('aria-expanded','false');
   }
+  function renderBookmarks() {
+    const group = filter.group;
+    const host = $('#boardMarks');
+    host.hidden = !!(filter.archive || filter.query.trim() || linkOrigin || !workspaceMemory);
+    if (host.hidden) return;
+    const list = $('#markList');
+    const marks = workspaceMemory.bookmarks(group);
+    list.replaceChildren();
+    if (!marks.length) list.textContent = t('mark_hint');
+    const add = $('#markAdd');
+    async function edit(mark, remove = false) {
+      const view = {x:canvas.scrollLeft, y:canvas.scrollTop, zoom:boardZoom()};
+      let name = null;
+      if (remove) {
+        if (!await confirmModal(t('mark_delete'),t('mark_confirm').replace('{name}',mark.name))) return;
+      } else {
+        name = await promptModal(t(mark ? 'mark_rename':'mark_save'),t('mark_name'),mark?.name || '');
+        if (!name?.trim()) return;
+      }
+      if (!overview || group !== filter.group || host.hidden) return;
+      if (!workspaceMemory.setBookmark(group,mark?.id || uid(),name,mark ? null : view)) {
+        toast(t('mark_error'));
+        return;
+      }
+      renderBookmarks();
+      add.focus({preventScroll:true});
+    }
+    add.onclick = () => edit(null);
+    for (const mark of marks) {
+      const row = document.createElement('div');
+      const jump = document.createElement('button');
+      jump.type = 'button';
+      jump.innerHTML = '<span></span><small></small>';
+      jump.firstChild.textContent = mark.name;
+      jump.lastChild.textContent = Math.round(mark.zoom*100)+'%';
+      jump.title = mark.name;
+      jump.onclick = () => {
+        closeMap();
+        applyBoardZoomRatio(mark.zoom);
+        canvas.scrollTo(mark.x,mark.y);
+        workspaceMemory.flush();
+        $('#ctExpand').focus({preventScroll:true});
+      };
+      row.append(jump);
+      for (const [key,icon] of [['mark_rename','pen'],['mark_delete','trash']]) {
+        const action = document.createElement('button');
+        action.type = 'button';
+        action.title = t(key);
+        action.setAttribute('aria-label',action.title+' · '+mark.name);
+        action.innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="#ui-'+icon+'"/></svg>';
+        action.onclick = () => edit(mark,key === 'mark_delete');
+        row.append(action);
+      }
+      list.append(row);
+    }
+  }
+
   function toggleMap() {
     WorkspaceMotion.stopTravel();
     if (overview) return closeMap();
@@ -160,6 +217,7 @@ window.BoardNavigation = (() => {
     $('#btnOverview').setAttribute('aria-expanded','true');
     $('#canvasToolbar').classList.remove('expanded');
     syncZoomToolbar();
+    renderBookmarks();
     drawMap();
     map.focus({preventScroll:true});
   }
@@ -186,6 +244,7 @@ window.BoardNavigation = (() => {
       else fitFocus();
     }
     if (!boardEls.size) closeMap();
+    if (overview) renderBookmarks();
     schedule();
   }
   function leaveFocus() {

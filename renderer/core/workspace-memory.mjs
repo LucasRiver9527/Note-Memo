@@ -6,6 +6,45 @@ const coordinate = value => Number.isFinite(value) && value > 0 ? value : 0;
 export function createWorkspaceMemory({ canvas, storage, clampZoom }) {
   let group = 'all', reading = null, active = null, zoom = 1, timer;
   const positions = new Map();
+  // Like recent positions, named views only belong to this device. Keep
+  // deliberate saves independent of best-effort scroll writes and eviction.
+  const markKey = 'note-memo.bookmarks.v1';
+  let marks = [];
+  try {
+    const raw = JSON.parse(storage?.getItem(markKey) || '[]');
+    if (Array.isArray(raw)) marks = raw.filter(m => m && typeof m.id === 'string' &&
+      typeof m.group === 'string' && typeof m.name === 'string' && m.name.trim() &&
+      Number.isFinite(m.x) && Number.isFinite(m.y) && Number.isFinite(m.zoom));
+  } catch { /* Ignore invalid local geometry. */ }
+
+  function commitMarks(next) {
+    try {
+      if (!storage) return false;
+      storage.setItem(markKey, JSON.stringify(next));
+      marks = next;
+      return true;
+    } catch { return false; }
+  }
+
+  function bookmarks(scope) {
+    return marks.filter(m => m.group === scope).map(m => ({
+      ...m, x:coordinate(m.x), y:coordinate(m.y), zoom:clampZoom(m.zoom)
+    }));
+  }
+  function setBookmark(scope, id, name, view) {
+    const index = marks.findIndex(m => m.id === id && m.group === scope);
+    if (name === null) return index >= 0 && commitMarks(marks.filter((_,i) => i !== index));
+    name = name.trim().slice(0,64);
+    if (!name) return false;
+    if (index >= 0) return commitMarks(marks.map((m,i) => i === index ? {...m,name} : m));
+    if (!view) return false;
+    return commitMarks([...marks,{id,group:scope,name,x:coordinate(view.x),y:coordinate(view.y),zoom:clampZoom(view.zoom)}]);
+  }
+  function pruneMarks(groups) {
+    const valid = new Set(['all','ungrouped',...groups.map(g => g.id)]);
+    const next = marks.filter(m => valid.has(m.group));
+    if (next.length !== marks.length) commitMarks(next);
+  }
   try {
     const saved = JSON.parse(storage?.getItem(STORAGE_KEY) || 'null');
     if (typeof saved?.group === 'string') group = saved.group;
@@ -36,6 +75,7 @@ export function createWorkspaceMemory({ canvas, storage, clampZoom }) {
     timer = setTimeout(flush, 180);
   }
   function initial(state) {
+    pruneMarks(state.groups);
     if (group !== 'ungrouped' && !state.groups.some(g => g.id === group)) group = 'all';
     const note = state.notes.find(n => n.id === reading);
     if (state.settings.viewMode !== 'doc' || !note || note.archived || note.desktopPin || note.gadget ||
@@ -68,8 +108,10 @@ export function createWorkspaceMemory({ canvas, storage, clampZoom }) {
     group = 'all';
     reading = null;
     positions.clear();
+    marks = [];
+    try { storage?.removeItem(markKey); } catch {}
     try { storage?.removeItem(STORAGE_KEY); } catch {}
   }
   canvas.addEventListener('scroll', schedule, { passive: true });
-  return { initial, prepare, reset, flush, setZoom(value) { zoom = clampZoom(value); schedule(); } };
+  return { initial, prepare, reset, flush, bookmarks, setBookmark, pruneMarks, setZoom(value) { zoom = clampZoom(value); schedule(); } };
 }

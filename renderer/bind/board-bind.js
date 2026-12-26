@@ -70,7 +70,7 @@ function bindRecentNotes(search) {
     else hide();
   };
   // Returning focus after closing details or clearing a filter must not cover the toolbar.
-  search.addEventListener('click', show);
+  // The clock and arrow keys open recents explicitly.
   search.addEventListener('input', hide);
   $('#searchClear').addEventListener('click', () => search.focus());
   wrapper.addEventListener('focusout', (event) => {
@@ -100,7 +100,42 @@ function bindRecentNotes(search) {
   });
 }
 
+// Leave native scrollbar dimensions and hit areas intact. The thumb only
+// changes contrast on approach or while a wheel / keyboard scroll is active.
+function bindScrollFeedback() {
+  const scopes='#canvas,#groupChips,.workspace-nav-items,.note-body,.gadget-body,#findList,#markList,.sp-content,.doc-content';
+  const timers=new WeakMap();
+  let near;
+  document.addEventListener('scroll',e=>{
+    const node=e.target;
+    if (!node.matches?.(scopes)) return;
+    node.classList.add('scroll-moving');
+    clearTimeout(timers.get(node));
+    timers.set(node,setTimeout(()=>node.classList.remove('scroll-moving'),620));
+  },true);
+  function update(next){
+    if (near===next) return;
+    near?.classList.remove('scroll-near');
+    near=next;
+    near?.classList.add('scroll-near');
+  }
+  document.addEventListener('pointermove',e=>{
+    if (e.buttons || e.pointerType==='touch') return;
+    let node=e.target.closest(scopes);
+    while(node){
+      const r=node.getBoundingClientRect();
+      if ((r.right-e.clientX<=26 && node.scrollHeight>node.clientHeight) ||
+          (r.bottom-e.clientY<=26 && node.scrollWidth>node.clientWidth)) return update(node);
+      node=node.parentElement?.closest(scopes);
+    }
+    update(null);
+  },{passive:true});
+  document.documentElement.addEventListener('pointerleave',()=>update(null));
+  window.addEventListener('blur',()=>update(null));
+}
+
 function bindBoard() {
+  bindScrollFeedback();
   bindSelectionTools();
   bindCardTools();
   BoardNavigation.bind();
@@ -122,6 +157,30 @@ function bindBoard() {
   });
   $('#searchClear').onclick = () => { search.value = ''; filter.query = ''; $('#searchClear').classList.add('hidden'); renderAll(); };
 
+  bindBoardFind();
+  const surface = $('#board');
+  surface.addEventListener('click', event => {
+    const button = event.target.closest('.zoom-preview');
+    if (!button || multiSelect || BoardNavigation.anchor || surface.classList.contains('canvas-linking') ||
+        $('#canvas').classList.contains('canvas-drawing')) return;
+    const card = button.closest('.note');
+    applyBoardZoomRatio(1);
+    WorkspaceMotion.locate(card);
+    highlightLinkedCard(card.dataset.id);
+    card.querySelector('.note-title,.gadget-start,.gadget-next')?.focus({preventScroll:true});
+  });
+  function invalidatePreview(event) {
+    invalidateZoomCard(event.target.closest('.note'));
+  }
+  surface.addEventListener('change', invalidatePreview);
+  surface.addEventListener('focusout', event => {
+    if (event.target.matches('[contenteditable],input,textarea')) invalidatePreview(event);
+  });
+  $('#canvasToolbar').addEventListener('mousedown', event => {
+    if (event.button === 0 && event.target.closest('button') && surface.contains(document.activeElement)) {
+      event.preventDefault();
+    }
+  });
   const canvas = $('#canvas');
   canvas.addEventListener('dblclick', (e) => {
     if (docPickerReturn || state.settings.viewMode === 'todo') return;
@@ -145,7 +204,7 @@ function bindBoard() {
     if (!e.ctrlKey) return;
     if (docPickerReturn || state.settings.viewMode !== 'board') return;
     const t = e.target;
-    if (t && t.closest && t.closest('.note-content, .doc-content, .note-title, input, select, textarea, button, .resize-handle')) return;
+    if (!t.closest('.zoom-preview') && t.closest('.note-content, .doc-content, .note-title, input, select, textarea, button, .resize-handle')) return;
     e.preventDefault();
     const dir = e.deltaY < 0 ? 1 : -1;
     applyBoardZoomRatio(boardZoom() + dir * LAYOUT.zoomStep, { mode: 'cursor', x: e.clientX, y: e.clientY });

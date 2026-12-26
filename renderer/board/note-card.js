@@ -80,7 +80,7 @@ function noteToolHtml(id, n, isTodo) {
     case 'focus': return `<button class="t-focus" ${A('board_focus')}><svg class="ui-icon" aria-hidden="true"><use href="#ui-focus-card"/></svg></button>`;
     case 'desktop': return `<button class="t-desktop" ${A(n.gadget && n.desktopPin ? 'unpin' : 'desktop')}><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-pin"/></svg></button>`;
     case 'todo': return `<button class="t-todo ${isTodo ? 'active' : ''}" ${A('todo_mode')} ${pressed(isTodo)}><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-todo"/></svg></button>`;
-    case 'group': return `<button class="t-group ${n.groupId ? 'active' : ''}" ${A(n.groupId && !n.gadget ? 'remove_from_group' : 'add_to_group')}><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-folder"/></svg></button>`;
+    case 'group': return `<button class="t-group ${n.groupId ? 'active' : ''}" ${A(n.groupId && !n.gadget ? 'remove_from_group' : 'add_to_group')}><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-${n.groupId && !n.gadget ? 'folder-out' : 'folder'}"/></svg></button>`;
     case 'image': return `<button class="t-image" ${A('insert_image')}><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-image"/></svg></button>`;
     case 'table': return `<button class="t-table" ${A('insert_table')}><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-cm-table"/></svg></button>`;
     case 'remind': return `<button class="t-remind" ${A('todo_remind')}><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-clock"/></svg></button>`;
@@ -278,7 +278,12 @@ function buildMemoEl(n) {
 const retiringCards = new Set();
 
 function afterCardMotion(el, done) {
-  const finish = () => {
+  const finish = event => {
+    // Child animations (checkbox, toolbar) have their own lifetimes.
+    if (event?.type.startsWith('animation') && event.target !== el) return;
+    el.removeEventListener('pointerdown', finish, true);
+    el.removeEventListener('beforeinput', finish, true);
+    el.removeEventListener('compositionstart', finish, true);
     el.removeEventListener('animationend', finish);
     el.removeEventListener('animationcancel', finish);
     clearTimeout(timer);
@@ -287,6 +292,13 @@ function afterCardMotion(el, done) {
   const timer = setTimeout(finish, 250); // Hidden boards may never start the animation.
   el.addEventListener('animationend', finish);
   el.addEventListener('animationcancel', finish);
+  if (el.classList.contains('card-appear')) {
+    // Mount and focus immediately. A pointer, keystroke or IME takes over
+    // before the next paint, without preventing the original input.
+    el.addEventListener('pointerdown', finish, true);
+    el.addEventListener('beforeinput', finish, true);
+    el.addEventListener('compositionstart', finish, true);
+  }
 }
 
 // Remove interactive cards synchronously. Only their empty color silhouettes
@@ -331,6 +343,23 @@ function prepareSearchCache(searching) {
   }
 }
 
+function mountCard(board, n, mounted, snap, animate) {
+  const el = buildNoteEl(n);
+  el.__snap = snap;
+  el.__boundNote = n;
+  if (animate) {
+    el.classList.add('card-appear');
+    afterCardMotion(el, () => el.classList.remove('card-appear'));
+  }
+  if (mounted) mounted.replaceWith(el); else board.appendChild(el);
+  boardEls.set(n.id, el);
+  if (board.dataset.density) prepareZoomCard(el);
+}
+
+function appendLinkedCard(note) {
+  mountCard($('#board'), note, null, noteFingerprint(note), !matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+
 function refreshBoardCards(board, visible, animateCards = false) {
   const searching = !!filter.query.trim();
   prepareSearchCache(searching);
@@ -362,20 +391,14 @@ function refreshBoardCards(board, visible, animateCards = false) {
       if (!n.gadget) cardSearchView.refreshCardSearch(existing, n);
       if (!mounted) {
         board.appendChild(existing);
+        if (board.dataset.density) prepareZoomCard(existing);
         boardEls.set(n.id, existing);
       }
       return;
     }
-    const el = buildNoteEl(n);
-    el.__snap = snap;
-    el.__boundNote = n;
-    if (!existing && remaining > 0) {
-      remaining--;
-      el.classList.add('card-appear');
-      afterCardMotion(el, () => el.classList.remove('card-appear'));
-    }
-    if (mounted) mounted.replaceWith(el); else board.appendChild(el);
-    boardEls.set(n.id, el);
+    const animate = !existing && remaining > 0;
+    if (animate) remaining--;
+    mountCard(board, n, mounted, snap, animate);
   });
   if (searchCards && !searching) clearBoardSearchCache();
 }
@@ -393,5 +416,5 @@ function refreshFoot(el, n) {
   if (progress) progress.textContent = memoProgress(n.items);
 }
 
-  return { noteText, noteSummary, memoDrawing, buildNoteEl, buildMemoEl, refreshBoardCards, refreshFoot, clearBoardSearchCache };
+  return { noteText, noteSummary, memoDrawing, buildNoteEl, buildMemoEl, appendLinkedCard, refreshBoardCards, refreshFoot, clearBoardSearchCache };
 }));

@@ -271,8 +271,117 @@ function startDrag(el, n, e) {
   window.addEventListener('blur', onUp);
 }
 
+function commitSize(el,n,w,h) {
+  if (!el.isConnected || !state.notes.includes(n) || dataReadonly || multiSelect || BoardNavigation.anchor) return;
+  if (w===n.w && h===n.h) return;
+  pushUndo();
+  Object.assign(n,{w,h,updatedAt:Date.now()});
+  el.style.width=w+'px';
+  el.style.height=h+'px';
+  el.__snap=noteFingerprint(n);
+  refreshFoot(el,n);
+  save();syncBoardSize();scheduleCanvasLinks();
+}
+
+let keyReadout;
+function clearKeyReadout() {
+  keyReadout?.remove();
+  keyReadout=null;
+}
+
+function wireResize(el,n,handle) {
+  handle.addEventListener('blur',clearKeyReadout);
+  handle.tabIndex=0;
+  handle.setAttribute('role','button');
+  handle.setAttribute('aria-label',t('fine_handle'));
+  handle.title=t('fine_handle');
+  function fit(){
+    const body=el.querySelector('.note-body,.gadget-body');
+    if(!body || multiSelect || dataReadonly || BoardNavigation.anchor) return;
+    // Measure the live content at the current width. Restore the geometry
+    // before updating history; ink uses absolute coordinates inside the paper.
+    const old=el.style.height,scroll=body.scrollTop;
+    el.style.height='140px';
+    const cover=el.querySelector('.board-cover');
+    const fixed=el.offsetHeight-body.clientHeight-(cover?.offsetHeight||0);
+    let height=Math.ceil((fixed+body.scrollHeight)/Math.max(.25,1-(cover?parseFloat(cover.style.height)/100:0)));
+    for(const stroke of n.ink||[])for(const [,y] of stroke.points)height=Math.max(height,Math.ceil(y+stroke.width+10));
+    el.style.height=old;
+    body.scrollTop=scroll;
+    commitSize(el,n,n.w||LAYOUT.defaultW,Math.max(140,height));
+  }
+  handle.ondblclick=e=>{e.preventDefault();e.stopPropagation();fit()};
+  handle.onkeydown=e=>{
+    if(e.ctrlKey||e.altKey||e.metaKey||e.isComposing||multiSelect||dataReadonly||BoardNavigation.anchor)return;
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();fit();return}
+    const dx=Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft');
+    const dy=Number(e.key==='ArrowDown')-Number(e.key==='ArrowUp');
+    if(!dx&&!dy)return;
+    e.preventDefault();e.stopPropagation();
+    const step=e.shiftKey?10:1, w=n.w||LAYOUT.defaultW,h=n.h||LAYOUT.defaultH;
+    commitSize(el,n,Math.max(Math.min(w,LAYOUT.defaultW),w+dx*step),Math.max(Math.min(h,140),h+dy*step));
+    clearKeyReadout();
+    const hint=keyReadout=document.createElement('div');
+    hint.className='resize-readout';
+    hint.textContent=Math.round(n.w)+' × '+Math.round(n.h);
+    const rect=el.getBoundingClientRect();
+    hint.style.left=Math.max(8,Math.min(innerWidth-126,rect.right-100))+'px';
+    hint.style.top=Math.max(8,Math.min(innerHeight-44,rect.bottom-54))+'px';
+    document.body.append(hint);
+    setTimeout(()=>hint.remove(),650);
+  };
+}
+
+// Match the closest visible peer, independently on each axis. Do not
+// round either dimension on pointer-down or change an untouched axis.
+function resizeGuides(el,z) {
+  const bounds=$('#canvas').getBoundingClientRect();
+  const peers=[];
+  for(const other of boardEls.values()){
+    if(el===other)continue;
+    const r=other.getBoundingClientRect();
+    if(r.right>bounds.left && r.left<bounds.right && r.bottom>bounds.top && r.top<bounds.bottom)
+      peers.push({w:other.__boundNote.w,h:other.__boundNote.h,el:other});
+  }
+  const host=document.createElement('div');
+  host.className='size-guides';
+  document.body.append(host);
+  const current={};
+  function match(key,value,enabled){
+    let hit, best=3;
+    if(enabled) for(const peer of peers) {
+      const delta=Math.abs(peer[key]-value)*z;
+      if(delta<=best && peer.el.isConnected) {
+        best=delta;
+        hit=peer;
+      }
+    }
+    if (current[key]!==hit){
+      current[key]=hit;
+      host.querySelectorAll('.guide-'+key).forEach(line=>line.remove());
+      if(hit)for(const node of [hit.el,el]){
+        const line=document.createElement('i');
+        line.className='guide-'+key;
+        line.peer=node;
+        host.append(line);
+      }
+    }
+    return hit ? hit[key] : value;
+  }
+  function draw(){
+    for(const line of host.children){
+      const r=line.peer.getBoundingClientRect();
+      const horizontal=line.className==='guide-w';
+      Object.assign(line.style,{left:(horizontal?r.left:r.right-4)+'px',top:(horizontal?r.bottom-4:r.top)+'px',
+        [horizontal?'width':'height']:(horizontal?r.width:r.height)+'px'});
+    }
+  }
+  return {match,draw,remove:()=>host.remove()};
+}
+
 function startResize(el, n, e) {
   // Preview only in the DOM. A save from another editor must not persist an unfinished resize.
+  clearKeyReadout();
   const handle = e.currentTarget;
   const hint = document.createElement('div');
   hint.className = 'resize-readout';
@@ -283,16 +392,21 @@ function startResize(el, n, e) {
   const origW = n.w || LAYOUT.defaultW;
   const origH = n.h || LAYOUT.defaultH;
   let w = origW, h = origH;
+  const guides=resizeGuides(el,z);
+  handle.classList.add('sizing');
   const onMove = (ev) => {
     if (ev.pointerId !== e.pointerId) return;
     w = Math.max(Math.min(origW, LAYOUT.defaultW), origW + (ev.clientX - startX) / z);
     h = Math.max(Math.min(origH, 140), origH + (ev.clientY - startY) / z);
+    w = Math.max(Math.min(origW, LAYOUT.defaultW),guides.match('w',w,!ev.altKey && ev.clientX!==startX));
+    h = Math.max(Math.min(origH,140),guides.match('h',h,!ev.altKey && ev.clientY!==startY));
     if (!hint.isConnected) document.body.append(hint);
     hint.textContent = Math.round(w) + ' × ' + Math.round(h);
     hint.style.left = Math.max(8, Math.min(innerWidth - 126, ev.clientX + 14)) + 'px';
     hint.style.top = Math.max(8, Math.min(innerHeight - 44, ev.clientY - 40)) + 'px';
     el.style.width = w + 'px';
     el.style.height = h + 'px';
+    guides.draw();
     scheduleCanvasLinks();
   };
   const finish = event => {
@@ -308,21 +422,15 @@ function startResize(el, n, e) {
     window.removeEventListener('blur', finish);
     if (handle.hasPointerCapture(e.pointerId)) handle.releasePointerCapture(e.pointerId);
     hint.remove();
-    if (event.type !== 'pointerup' || !el.isConnected || dataReadonly || !state.notes.includes(n)) {
+    guides.remove();
+    handle.classList.remove('sizing');
+    if (multiSelect || BoardNavigation.anchor || event.type !== 'pointerup' || !el.isConnected || dataReadonly || !state.notes.includes(n)) {
       el.style.width = origW + 'px';
       el.style.height = origH + 'px';
       scheduleCanvasLinks();
       return;
     }
-    if (w === origW && h === origH) return;
-    pushUndo();
-    n.w = w;
-    n.h = h;
-    n.updatedAt = Date.now();
-    el.__snap = noteFingerprint(n);
-    refreshFoot(el, n);
-    save();
-    syncBoardSize();
+    if (w!==origW || h!==origH) commitSize(el,n,w,h);
   };
   handle.addEventListener('pointermove', onMove);
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) document.addEventListener(type, finish, true);
@@ -330,5 +438,5 @@ function startResize(el, n, e) {
   window.addEventListener('blur', finish);
 }
 
-  return { startDrag, startResize };
+  return { startDrag, startResize, wireResize };
 }));

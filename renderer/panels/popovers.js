@@ -15,7 +15,12 @@
 /* ============ 颜色 / 分组弹窗 ============ */
 function closePops() {
   document.removeEventListener('mousedown', closePopsOnce);
-  if (activeColorPop) { activeColorPop.remove(); activeColorPop = null; }
+  document.removeEventListener('keydown', navigateContextMenu, true);
+  if (activeColorPop) {
+    activeColorPop.disposePreview?.();
+    activeColorPop.remove();
+    activeColorPop = null;
+  }
   if (activeGroupPop) { activeGroupPop.remove(); activeGroupPop = null; }
 }
 
@@ -27,20 +32,64 @@ async function exportNoteAsMarkdown(n) {
   } catch (err) {
     // P0-04：表格过大等导出被拒时给出可见提示，而不是未处理的 promise 拒绝。
     if (err && err.code === 'TABLE_MD_TOO_LARGE') {
-      toast(t('table_rows') + ' / ' + t('table_cols') + ' ≤ ' + err.limit);
+      toast(t('table_rows') + ' / ' + t('table_cols') + ' ≤ ' + err.limit, { tone: 'warning', channel: 'export' });
       return { ok: false, error: err.message, code: err.code };
     }
     const msg = (err && err.message) ? err.message : String(err);
-    toast(t('toast_export_fail') + msg);
+    toast(t('toast_export_fail') + msg, { tone: 'error', channel: 'export' });
     return { ok: false, error: msg };
   }
   const r = await window.api.exportNoteMarkdown(md, fname);
-  if (r.ok) toast(t('toast_exported') + r.path);
-  else if (!r.canceled) toast(t('toast_export_fail') + r.error);
+  if (r.ok) toast(t('toast_exported') + r.path, { tone: 'success', channel: 'export' });
+  else if (!r.canceled) toast(t('toast_export_fail') + r.error, { tone: 'error', channel: 'export' });
   return r;
 }
 
 const menuIcon = (name) => '<svg class="ui-icon cm-icon" aria-hidden="true" focusable="false"><use href="#ui-' + name + '"/></svg>';
+
+// Keep mouse-opened menus from stealing an editor selection. Move focus
+// into the menu only on keyboard navigation, or on a keyboard invocation.
+function navigateContextMenu(event) {
+  const pop = activeColorPop;
+  if (!pop?.isConnected || !pop.menuOpener || event.defaultPrevented || event.isComposing || event.keyCode===229 ||
+      event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  const {key, target} = event;
+  if (!(target instanceof Element) || (!pop.contains(target) && target!==pop.menuOpener)) return;
+  if (!['Escape','ArrowUp','ArrowDown','Home','End','ArrowLeft','ArrowRight'].includes(key)) return;
+  const panel = pop.querySelector('.cm-submenu:popover-open');
+  const host = panel || pop;
+  const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
+  const strip = target.closest('.cm-clipboard,.cm-palette');
+  if (horizontal && !strip) return; // Disclosure keys stay relative to the opening side.
+  if (key === 'Escape') {
+    if (panel) {
+      panel.hidePopover();
+      panel.previousElementSibling.focus({preventScroll:true});
+    } else {
+      const origin = pop.menuOpener;
+      closePops();
+      if (origin?.isConnected) origin.focus({preventScroll:true});
+    }
+  } else {
+    const buttons = Array.from((horizontal ? strip : host).querySelectorAll('button:enabled,input:enabled'))
+      .filter(el => el.offsetWidth && (el.closest('.cm-submenu') || pop) === host);
+    if (!buttons.length) return;
+    const index = buttons.indexOf(target);
+    const prev = key==='ArrowUp' || key==='ArrowLeft';
+    const next = key==='Home' ? 0 : key==='End' || (index<0 && prev) ? buttons.length-1 :
+      (index + (prev ? -1 : 1) + buttons.length) % buttons.length;
+    buttons[next].focus({preventScroll:true});
+    if (host.scrollHeight > host.clientHeight) buttons[next].scrollIntoView({block:'nearest'});
+  }
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+function bindContextKeys(pop, opener, keyboard) {
+  pop.menuOpener = opener;
+  document.addEventListener('keydown', navigateContextMenu, true);
+  if (keyboard) pop.querySelector('button')?.focus({preventScroll:true});
+}
 
 // 空白画布右键菜单：快捷插入（新建便签 / 新建待办 / 粘贴为新便签 / 一键整理）
 function showBoardContextMenu(e) {
@@ -74,7 +123,7 @@ function showBoardContextMenu(e) {
   addItem('cm-paste', t('board_paste_note'), async () => {
     const text = await window.api.readClipboard();
     if (text && text.trim()) createNoteWithContent(Math.round(bx), Math.round(by), text);
-    else toast(t('toast_paste_empty'));
+    else toast(t('toast_paste_empty'), { tone: 'warning' });
   });
   const separator = document.createElement('div');
   separator.className = 'cm-separator';
@@ -103,6 +152,7 @@ function showBoardContextMenu(e) {
   pop.style.left = x + 'px';
   pop.style.top = y + 'px';
   activeColorPop = pop;
+  bindContextKeys(pop, document.activeElement, false);
   setTimeout(() => document.addEventListener('mousedown', closePopsOnce), 0);
 }
 
@@ -185,7 +235,7 @@ function showNoteContextMenu(e, n) {
     };
     panel.onkeydown = event => {
       const backKey = openKey() === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
-      if (event.key !== 'Escape' && event.key !== backKey) return;
+      if (event.key !== backKey) return;
       event.stopPropagation();
       event.preventDefault();
       panel.hidePopover();
@@ -193,15 +243,6 @@ function showNoteContextMenu(e, n) {
     };
     pop.append(btn, panel);
     return panel;
-  };
-
-  pop.onkeydown = event => {
-    if (event.key !== 'Escape') return;
-    event.stopPropagation();
-    event.preventDefault();
-    const panel = pop.querySelector('.cm-submenu:popover-open');
-    if (panel) panel.hidePopover();
-    else closePops();
   };
 
   // 高亮色板行（可放一级或收进二级）
@@ -212,12 +253,24 @@ function showNoteContextMenu(e, n) {
     host.appendChild(hlLabel);
     const hlRow = document.createElement('div');
     hlRow.className = 'cm-palette';
+    function chooseHighlight(value) {
+      setHighlightColor(value);
+      hlCustom.value = value;
+      for (const button of hlRow.querySelectorAll('button')) {
+        const selected = button.dataset.highlightColor === value.toLowerCase();
+        button.classList.toggle('active', selected);
+        button.setAttribute('aria-pressed', String(selected));
+      }
+    }
     HIGHLIGHT_COLORS.forEach((c) => {
       const s = document.createElement('button');
-      s.className = 'swatch' + (highlightColor() === c ? ' active' : '');
+      s.className = 'swatch' + (highlightColor().toLowerCase() === c.toLowerCase() ? ' active' : '');
       s.style.background = c;
       s.title = c;
-      s.onclick = (e) => { e.stopPropagation(); setHighlightColor(c); };
+      s.dataset.highlightColor = c.toLowerCase();
+      s.setAttribute('aria-label',t('highlight_color')+' '+c);
+      s.setAttribute('aria-pressed',String(s.classList.contains('active')));
+      s.onclick = (e) => { e.stopPropagation(); chooseHighlight(c); };
       hlRow.appendChild(s);
     });
     const hlCustom = document.createElement('input');
@@ -225,7 +278,8 @@ function showNoteContextMenu(e, n) {
     hlCustom.value = highlightColor();
     hlCustom.title = t('custom');
     hlCustom.style.cssText = 'width:26px;height:26px;border:1px solid var(--border);border-radius:7px;background:transparent;cursor:pointer;padding:0;';
-    hlCustom.oninput = (e) => setHighlightColor(e.target.value);
+    hlCustom.setAttribute('aria-label',t('highlight_color')+' · '+t('custom'));
+    hlCustom.oninput = (e) => chooseHighlight(e.target.value);
     hlCustom.onclick = (e) => e.stopPropagation();
     if (host === pop) hlRow.appendChild(hlCustom);
     else {
@@ -242,7 +296,7 @@ function showNoteContextMenu(e, n) {
       const imgObj = (n.images || []).find((im) => im.src === imgSrc);
       copiedImage = { src: imgSrc, w: (imgObj && imgObj.w) || 200 };
       window.api.copyImage(imgSrc);
-      toast(t('toast_img_copied'));
+      toast(t('toast_img_copied'), { tone: 'success', channel: 'image' });
     } else {
       copiedImage = null;
       if (savedSelText) window.api.writeClipboard(savedSelText);
@@ -280,7 +334,10 @@ function showNoteContextMenu(e, n) {
     const text = await window.api.readClipboard();
     const c = focusNoteContent(n);
     const range = savedNoteId === n.id ? savedRange : null;
-    TextEditing.insertText(c, text, { range, focus: true });
+    if (!dataReadonly && !n.contentLocked && state.notes.includes(n) && c && !TextEditing.composingIn(c) &&
+        !$('#selectionTools').offerPaste(c, text, range)) {
+      TextEditing.insertText(c, text, { range, focus: true });
+    }
     clearSavedSelection();
   };
   const fnSelectAll = () => {
@@ -325,7 +382,7 @@ function showNoteContextMenu(e, n) {
   const fnImage = async () => {
     const r = await window.api.pickNoteImage();
     if (r.ok) insertImageByUrl(n, r.url);
-    else if (!r.canceled) toast(t('toast_img_saved_fail') + r.error);
+    else if (!r.canceled) toast(t('toast_img_saved_fail') + r.error, { tone: 'error', channel: 'image' });
   };
   const fnPin = () => { n.pinned = !n.pinned; n.updatedAt = Date.now(); save(); renderAll(); };
   const fnTodo = () => {
@@ -341,7 +398,7 @@ function showNoteContextMenu(e, n) {
     renderAll();
   };
   const fnGroup = () => {
-    if (n.groupId) { n.groupId = null; n.updatedAt = Date.now(); save(); renderAll(); }
+    if (n.groupId) moveToUngrouped(n);
     else openGroupPop(noteAnchor(n), n);
   };
   const fnDesktop = () => pinNoteToDesktop(n);
@@ -395,6 +452,7 @@ function showNoteContextMenu(e, n) {
       state.settings.ctxMenuMode = compact ? 'full' : 'compact';
       save();
       buildMenu(state.settings.ctxMenuMode);      // 原地重建：菜单不关闭、选区不清空
+      if (!ev.detail) pop.querySelector('.cm-mode')?.focus({preventScroll:true});
     };
     pop.appendChild(sw);
     addSep();
@@ -409,7 +467,8 @@ function showNoteContextMenu(e, n) {
 
     // —— 文本编辑：两种模式都在一级（绝对高频，且带原生/全局快捷键） ——
     addItem(n.contentLocked ? 'unlock' : 'lock', t(n.contentLocked ? 'unlock_content' : 'lock_content'), () => toggleContentLock(n));
-    if (!n.gadget) addItem('history', t('history_title'), () => openNoteHistory(n.id));
+    if (!n.gadget) addItem('history', t('history_title'), () => openNoteHistory(n.id),
+      false, historyRecording === false ? t('history_disabled') : null);
     addItem('cm-export', t('export_markdown'), fnExportMd);
     addSep();
     const editAction = (icon, label, action, shortcut) => {
@@ -439,12 +498,16 @@ function showNoteContextMenu(e, n) {
 
     // —— 便签操作：精简收进「便签 ▸」，完整平铺 ——
     const noteHost = compact ? addSubmenu('doc', t('ctx_menu_note')) : pop;
+    if (!dataReadonly && !multiSelect) {
+      addItem('cm-copy', t('reuse_copy'), () => NoteReuse.duplicate(n), false, 'Ctrl+D', noteHost);
+      addItem('layers', t('reuse_save'), () => NoteReuse.store(n), false, null, noteHost);
+    }
     if (boardEls.has(n.id) && !multiSelect) addItem('focus-card', t('board_focus'), () => BoardNavigation.focus(n.id), false, null, noteHost);
     if (!n.contentLocked) addItem('cm-table', t('insert_table'), fnTable, false, null, noteHost);
     if (!n.contentLocked) addItem('image', t('insert_image'), fnImage, false, null, noteHost);
     addItem('raise', n.pinned ? t('unpin_note') : t('pin'), fnPin, false, null, noteHost);
     if (!n.contentLocked) addItem('todo', t('todo_mode'), fnTodo, false, null, noteHost);
-    addItem('folder', n.groupId ? t('remove_from_group') : t('add_to_group'), fnGroup, false, null, noteHost);
+    addItem(n.groupId ? 'folder-out' : 'folder', n.groupId ? t('remove_from_group') : t('add_to_group'), fnGroup, false, null, noteHost);
     addItem('pin', t('desktop'), fnDesktop, false, null, noteHost);
     addItem('clock', t('todo_remind'), fnRemind, false, null, noteHost);
     addItem('color', t('color'), fnColor, false, null, noteHost);
@@ -468,6 +531,7 @@ function showNoteContextMenu(e, n) {
   document.body.appendChild(pop);
   activeColorPop = pop;
   if (n.gadget) {
+    if (!dataReadonly && !multiSelect) addItem('cm-copy', t('reuse_copy'), () => NoteReuse.duplicate(n), false, 'Ctrl+D');
     if (boardEls.has(n.id) && !multiSelect) addItem('focus-card', t('board_focus'), () => BoardNavigation.focus(n.id));
     addItem('pin', t(n.desktopPin ? 'unpin' : 'desktop'), () => {
       if (n.desktopPin) window.api.unpinFromDesktop(n.id);
@@ -482,6 +546,7 @@ function showNoteContextMenu(e, n) {
     addItem('trash', t('delete'), fnDelete, true);
     positionMenu();
   } else buildMenu(state.settings.ctxMenuMode === 'full' ? 'full' : 'compact');
+  bindContextKeys(pop, trigger ? e.currentTarget : document.activeElement, !!trigger);
   setTimeout(() => document.addEventListener('mousedown', closePopsOnce), 0);
 }
 
@@ -494,59 +559,7 @@ function openColorPop(el, n, atX, atY) {
   const pop = document.createElement('div');
   pop.className = 'color-pop';
 
-  const addSwatch = (color, active, onClick) => {
-    const s = document.createElement('button');
-    s.className = 'swatch' + (active ? ' active' : '');
-    s.style.background = color;
-    s.onclick = (e) => { e.stopPropagation(); onClick(); };
-    pop.appendChild(s);
-  };
-
-  NOTE_COLORS.forEach((c) => {
-    addSwatch(c, n.color === c, () => { n.color = c; n.updatedAt = Date.now(); save(); renderAll(); });
-  });
-
-  const bgLabel = document.createElement('div');
-  bgLabel.className = 'color-pop-label';
-  bgLabel.textContent = t('custom_bg');
-  pop.appendChild(bgLabel);
-
-  const customInput = document.createElement('input');
-  customInput.type = 'color';
-  customInput.value = n.color || '#000000';
-  customInput.title = t('custom_bg');
-  customInput.style.cssText = 'grid-column:1/-1;width:100%;height:30px;border:1px solid var(--border);border-radius:7px;background:transparent;cursor:pointer;padding:2px;';
-  customInput.addEventListener('input', (e) => {
-    n.color = e.target.value;
-    n.updatedAt = Date.now();
-    const liveEl = document.querySelector('[data-id="' + n.id + '"]');
-    if (liveEl) {
-      liveEl.style.background = n.color;
-      liveEl.style.setProperty('--note-color', n.color);
-      const tc = n.textColor || state.settings.noteTextColor || autoTextColor(n.color);
-      liveEl.style.color = tc;
-    }
-  });
-  customInput.addEventListener('change', () => save());
-  pop.appendChild(customInput);
-
-  const label = document.createElement('div');
-  label.className = 'color-pop-label';
-  label.textContent = t('text_color');
-  pop.appendChild(label);
-
-  TEXT_COLORS.forEach((c) => {
-    addSwatch(c, (n.textColor || state.settings.noteTextColor) === c, () => {
-      if (!n.contentLocked && selRange && selText && selNoteId === n.id) {
-        applyInlineColor(n, selRange, c);
-      } else {
-        n.textColor = c;
-        n.updatedAt = Date.now();
-        save();
-        renderAll();
-      }
-    });
-  });
+  const resetTextColor = bindNotePalette(pop, n, { range: selRange, id: selNoteId, text: selText });
 
   const fontLabel = document.createElement('div');
   fontLabel.className = 'color-pop-label';
@@ -583,7 +596,7 @@ function openColorPop(el, n, atX, atY) {
   const def = document.createElement('button');
   def.className = 'color-pop-def';
   def.textContent = t('default_color');
-  def.onclick = (e) => { e.stopPropagation(); n.textColor = null; n.updatedAt = Date.now(); save(); renderAll(); };
+  def.onclick = (e) => { e.stopPropagation(); resetTextColor(); };
   pop.appendChild(def);
 
   document.body.appendChild(pop);
@@ -596,10 +609,17 @@ function openColorPop(el, n, atX, atY) {
     left = Math.min(r.right - pop.offsetWidth, window.innerWidth - pop.offsetWidth - 8);
     top = Math.max(8, Math.min(r.top + 28, window.innerHeight - pop.offsetHeight - 8));
   }
-  pop.style.left = left + 'px';
+  // Prefer the free side of the card so a preview remains visible.
+  if (el.matches('.note') && el.isConnected) {
+    const r = el.getBoundingClientRect();
+    if (r.right + pop.offsetWidth + 16 <= innerWidth) left = r.right + 8;
+    else if (r.left - pop.offsetWidth >= 16) left = r.left - pop.offsetWidth - 8;
+  }
+  pop.style.left = Math.max(8, left) + 'px';
   pop.style.top = top + 'px';
   activeColorPop = pop;
-  setTimeout(() => document.addEventListener('mousedown', closePopsOnce), 0);
+  if (document.activeElement?.matches(':focus-visible')) pop.focus({ preventScroll:true });
+  document.addEventListener('mousedown', closePopsOnce);
 }
 
 function openGroupPop(el, n) {
@@ -613,6 +633,8 @@ function openGroupPop(el, n) {
 
   const assignGroup = (id) => {
     closePops();
+    if (!id && n.groupId) return moveToUngrouped(n);
+    if (n.groupId === id) return;
     pushUndo();
     n.groupId = id;
     n.updatedAt = Date.now();
@@ -687,7 +709,7 @@ function openGroupPop(el, n) {
 }
 
 function closePopsOnce(e) {
-  if (activeColorPop && !activeColorPop.contains(e.target)) { activeColorPop.remove(); activeColorPop = null; document.removeEventListener('mousedown', closePopsOnce); clearSavedSelection(); }
+  if (activeColorPop && !activeColorPop.contains(e.target)) { closePops(); clearSavedSelection(); }
   if (activeGroupPop && !activeGroupPop.contains(e.target)) { activeGroupPop.remove(); activeGroupPop = null; document.removeEventListener('mousedown', closePopsOnce); clearSavedSelection(); }
 }
 
@@ -767,6 +789,7 @@ function openGroupEditPop(anchorEl, g) {
       if (ok) {
         pushUndo();
         state.groups = state.groups.filter((x) => x.id !== g.id);
+        workspaceMemory?.pruneMarks(state.groups);
         if (state.settings.boardInk) delete state.settings.boardInk[g.id];
         state.notes.forEach((n) => { if (n.groupId === g.id) n.groupId = null; });
         if (filter.group === g.id) filter.group = 'all';

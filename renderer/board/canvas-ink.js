@@ -77,6 +77,7 @@
     if (note) {
       if (!note.ink?.length && boardEls.get(note.id)?.classList.contains('paper-card')) note.inkLayout = 'paper';
       (note.ink ||= []).push(stroke);
+      invalidateZoomCard(boardEls.get(note.id));
     } else {
       setBackgroundInk([...canvasBackgroundInk(), stroke]);
       syncBoardSize();
@@ -101,6 +102,10 @@
     const width = $('#canvasInkWidth');
     width.disabled = tool === 'eraser';
     if (!width.disabled) width.value = String(widths[tool]);
+    updateWidth(width);
+  }
+
+  function updateWidth(width) {
     $('#canvasInkWidthValue').value = width.value;
     width.style.setProperty('--ink-width-fill', ((Number(width.value) - 1) / 19) * 100 + '%');
   }
@@ -165,8 +170,22 @@
     }
     width.oninput = () => {
       widths[tool] = Number(width.value);
-      updateTools();
+      updateWidth(width);
     };
+    // Leave the slider's native arrow keys and existing Tab order intact.
+    tools.addEventListener('keydown', event => {
+      const row = event.target.closest('.ink-brushes,.ink-colors');
+      if (!row || event.altKey || event.ctrlKey || event.metaKey || event.isComposing ||
+          !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+      const buttons = Array.from(row.querySelectorAll('button:enabled'));
+      if (!buttons.length) return;
+      const index = buttons.indexOf(event.target);
+      const next = event.key==='Home' ? 0 : event.key==='End' ? buttons.length-1 :
+        (index + (event.key==='ArrowLeft'?-1:1) + buttons.length) % buttons.length;
+      event.preventDefault();
+      event.stopPropagation();
+      buttons[next].focus({preventScroll:true});
+    });
     $('#btnCanvasDraw').onclick = () => {
       if (active) return stopCanvasInk(true);
       if (!canDraw()) return;
@@ -195,8 +214,10 @@
         const note = hit.noteId ? state.notes.find(item => item.id === hit.noteId) : null;
         if ((hit.noteId && !note) || note?.contentLocked) return;
         pushUndo();
-        if (note) note.ink = note.ink.filter(stroke => stroke !== hit.stroke);
-        else setBackgroundInk(canvasBackgroundInk().filter(stroke => stroke !== hit.stroke));
+        if (note) {
+          note.ink = note.ink.filter(stroke => stroke !== hit.stroke);
+          invalidateZoomCard(boardEls.get(note.id));
+        } else setBackgroundInk(canvasBackgroundInk().filter(stroke => stroke !== hit.stroke));
         renderInk();
         syncBoardSize();
         save();

@@ -15,9 +15,11 @@
 /* ============ 批量选中 ============ */
 // 进入批量 UI（不切换开关）：显示批量工具条 + 进入 multi-select 态，供框选等批量入口复用
 function ensureMultiSelectActive() {
+  if (globalThis.BoardFind && linkOrigin?.around) returnFromLink();
   globalThis.BoardNavigation?.reset();
   if (!multiSelect) {
     multiSelect = true;
+    globalThis.BoardFind?.update();
     document.body.classList.add('multi-select');
     const toggle = $('#btnBatchToggle');
     if (toggle) toggle.classList.add('active');
@@ -92,8 +94,10 @@ function selectAllVisible() {
 }
 
 function toggleMultiSelect() {
+  if (globalThis.BoardFind && linkOrigin?.around) returnFromLink();
   globalThis.BoardNavigation?.reset();
   multiSelect = !multiSelect;
+  globalThis.BoardFind?.update();
   syncCanvasLinks();
   syncCanvasInk();
   syncCanvasGadgets();
@@ -150,6 +154,7 @@ function updateBatchCount() {
     const onBoard = state.settings.viewMode === 'board';
     arrange.classList.toggle('hidden', !onBoard);
     arrange.disabled = !onBoard || selectedNotes.size === 0;
+    window.FineLayout?.sync(onBoard, selectedNotes.size);
   }
 }
 

@@ -458,7 +458,9 @@ test('UX-22A 条件行：分组/搜索/归档/折叠逐个移除与全部清除�
     await expect(ctx.win.locator('.fs-count')).toHaveText('1 条便签');
 
     // 移除搜索条件：其它状态（分组）保留，焦点回到搜索框
-    await ctx.win.locator('#filterStatus .fs-tag', { hasText: '搜索' }).locator('.fs-tag-x').click();
+    await expect(ctx.win.locator('#findResults')).toBeVisible();
+    await expect(ctx.win.locator('#findResults')).toContainText('1 条结果');
+    await ctx.win.locator('#findEnd').click();
     await expect(ctx.win.locator('#filterStatus')).toHaveClass(/hidden/);
     await expect(ctx.win.locator('#workspaceCount')).toHaveText('2 条便签');
     await expect(ctx.win.locator('#searchInput')).toBeFocused();
@@ -493,8 +495,8 @@ test('UX-22A 条件行：分组/搜索/归档/折叠逐个移除与全部清除�
     await ctx.win.locator('#searchInput').fill('Beta');
     await expect(ctx.win.locator('#filterStatus .fs-tag')).toHaveCount(2);
     const ell = await ctx.win.evaluate(() => {
-      const lab = document.querySelector('#filterStatus .fs-tag:nth-child(2) .fs-tag-label');
-      const x = document.querySelector('#filterStatus .fs-tag:nth-child(2) .fs-tag-x');
+      const lab = document.querySelector('#filterStatus .fs-tag:nth-of-type(2) .fs-tag-label');
+      const x = document.querySelector('#filterStatus .fs-tag:nth-of-type(2) .fs-tag-x');
       return {
         text: lab.textContent,
         clipped: lab.scrollWidth > lab.clientWidth + 1,

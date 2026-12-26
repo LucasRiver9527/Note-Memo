@@ -2,6 +2,7 @@ const { app, BrowserWindow, screen } = require('electron');
 const path = require('path');
 const fs = require('node:fs');
 const { atomicReplace } = require('./data-io.js');
+const { createNoteRoll, noteFrame, ROLL_HEIGHT } = require('./main/windows/note-roll.js');
 const DesktopSnap = require('./desktop-snap.js');
 const { desktopWindowAppearance } = require('./desktop-window-appearance.js');
 const { resolveWindowBounds, MIN_WIDTH, MIN_HEIGHT } = require('./window-bounds.js');
@@ -12,6 +13,7 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
   let mainWindow = null;
   let isQuitting = false;
   const detachedWindows = new Map();
+  const noteRoll = createNoteRoll(screen);
   const detachedFlushes = new WeakMap();
   const detachedEdits = new WeakMap();
   const approvedDetachedCloses = new WeakSet();
@@ -38,8 +40,8 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
     for (const [id, win] of detachedWindows) {
       if (win.notePinPending || win.isDestroyed() || (selectedNotes && !selectedNotes.has(id))) continue;
       if (!switching && (!previous || previous.has(id))) continue;
-      const saved = loadDetachedBounds().get(layoutKey(id)) || win.getNormalBounds();
-      win.setBounds(resolveWindowBounds(screen, saved, {defaultWidth:300,defaultHeight:240,minWidth:220,minHeight:150}));
+      const saved = loadDetachedBounds().get(layoutKey(id)) || noteRoll.capture(win);
+      noteRoll.restore(win, saved);
     }
     desktop.switchTo(selectedNotes);
   }
@@ -65,10 +67,10 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
     clearTimeout(detachedBoundsTimer);
     for (const [id, win] of changedDetachedWindows) {
       if (win.isDestroyed() || win.isMinimized() || win.notePinPending || win.suppressUnpin) continue;
-      const bounds = win.getNormalBounds();
+      const bounds = noteRoll.capture(win);
       const saved = loadDetachedBounds();
       const previous = saved.get(layoutKey(id));
-      if (previous && Object.keys(bounds).every(key => bounds[key] === previous[key])) continue;
+      if (previous && previous.rolled === bounds.rolled && Object.keys(bounds).every(key => bounds[key] === previous[key])) continue;
       saved.set(layoutKey(id), bounds);
       detachedBoundsDirty = true;
     }
@@ -83,6 +85,12 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
     changedDetachedWindows.set(id, win);
     clearTimeout(detachedBoundsTimer);
     detachedBoundsTimer = setTimeout(persistDetachedBounds, 300);
+  }
+
+  function toggleNoteRoll(id, win) {
+    if (isQuitting || win.isDestroyed() || detachedWindows.get(id) !== win) return;
+    noteRoll.toggle(win);
+    scheduleDetachedBounds(id, win);
   }
 
   // ---- 窗口状态持久化：把 bounds / maximized 记到数据文件的 settings.windowState ----
@@ -108,7 +116,9 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
             Object.keys(state.normalBounds).every(key => previous.normalBounds?.[key] === state.normalBounds[key])) return;
         data.settings ||= {};
         data.settings.windowState = state;
-        await writeData(data);
+        // A window move must not rotate the last content backup. Otherwise
+        // cleanup may delete media whose only reference is in that backup.
+        await writeData(data, undefined, { preserveBackup: true });
       } catch (e) { /* ignore */ }
     });
     if (immediate === true) return write();
@@ -236,17 +246,18 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
     const minWidth = 220;
     const minHeight = 150;
     const saved = loadDetachedBounds().get(layoutKey(noteId)) || loadDetachedBounds().get(noteId);
-    const bounds = saved ? resolveWindowBounds(screen, saved, { defaultWidth: 300, defaultHeight, minWidth, minHeight }) :
-      { width: 300, height: defaultHeight };
+    const frame = saved && noteFrame(screen, saved, saved.rolled === true, defaultHeight);
+    const bounds = frame ? frame.visible : { width: 300, height: defaultHeight };
     /** @type {DetachedNoteWindow} */
     const win = new BrowserWindow({
       ...bounds,
       minWidth,
-      minHeight,
+      minHeight: frame?.saved.rolled ? ROLL_HEIGHT : minHeight,
       frame: false,
       transparent: true,
       backgroundColor: '#00000000',
       resizable: true,
+      maximizable: false,
       alwaysOnTop: true,
       show: !pendingPin && (!selectedNotes || selectedNotes.has(noteId)),
       skipTaskbar: false,
@@ -259,8 +270,6 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
         additionalArguments: ['--app-version=' + app.getVersion()]
       }
     });
-    // 建窗与 setBounds 在混合缩放下的 DIP 换算略有差异，恢复沿用移动/缩放的路径。
-    if (saved) win.setBounds(bounds);
     win.notePinPending = pendingPin;
     win.on('move', () => scheduleDetachedBounds(noteId, win));
     win.on('resize', () => scheduleDetachedBounds(noteId, win));
@@ -274,6 +283,8 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
       }
     });
     try {
+      // 建窗与 setBounds 在混合缩放下的 DIP 换算略有差异，恢复沿用移动/缩放的路径。
+      if (frame) noteRoll.apply(win, frame, false);
       if (taskbarDetails) win.setAppDetails(taskbarDetails);
       hardenWindowNavigation(win);
       win.setAlwaysOnTop(true, 'screen-saver');
@@ -282,6 +293,13 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
       desktopSnap.setEnabled(desktopSnapAppearance.enabled ?? (settings?.desktopSnap !== false));
       desktopSnap.setAppearance({ ...desktopSnapAppearance, radius: (desktopSnapAppearance.radius ?? settings?.noteRadius) === 0 ? 0 : 8 });
       desktopSnap.attach(win);
+      if (process.platform === 'win32') {
+        // Chromium doesn't dispatch DOM clicks over a native drag region.
+        // WM_NCLBUTTONDBLCLK / HTCAPTION. Leave the Win32 stack before resizing.
+        win.hookWindowMessage(0x00A3, hit => {
+          if (hit.readUInt32LE(0) === 2) setImmediate(() => toggleNoteRoll(noteId, win));
+        });
+      }
       win.noteCornerRadius = desktopSnapAppearance.radius ?? settings?.noteRadius;
       win.updateNoteShape = () => desktopWindowAppearance.updateCorners(win, win.noteCornerRadius);
       let shapeUpdateQueued = false;
@@ -466,6 +484,7 @@ function createWindowManager({ mainPage, notePage, taskbarDetails, readData, wri
 
   return {
     get mainWindow() { return mainWindow; },
+    isNoteRolled: noteRoll.rolled, toggleNoteRoll,
     switchScene, detachedWindows, supersededDetached, markDetachedEdit, createWindow, createDetachedWindow,
     requestCloseMainWindow, handleCloseDecision, closeDetachedNote, flushDetachedNote, flushDetachedNotes, completeDetachedFlush,
     reconcileDetachedAfterReplace, setDesktopSnapAppearance, prepareToQuit, isReadyToQuit, dispose

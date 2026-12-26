@@ -1,0 +1,19 @@
+/* Live insertion occupies the real destination slot. Never clone interactive chips. */
+#groupChips.group-sorting .chip {
+  translate: 0 var(--group-slide, 0px);
+}
+#filterbar #groupChips.group-sorting .chip[data-insert] {
+  z-index: 1;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--accent) 13%, var(--bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-contrast) 36%, transparent);
+}
+#groupChips.group-sorting .chip[data-insert]::before {
+  inset-inline: 5px;
+  background: var(--accent-contrast);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #groupChips.group-sorting .chip:not([data-insert]) {
+    transition: translate var(--motion-quick) var(--motion-ease);
+  }
+}

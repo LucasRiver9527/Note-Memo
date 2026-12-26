@@ -50,45 +50,81 @@ window.SidebarGroups = (() => {
   function bind(list) {
     const chip = event => event.target.closest('button[data-group-id]');
     const find = el => el && state.groups.find(item => item.id === el.dataset.groupId);
-    let source = null;
-    let indicator = null;
-    function clearIndicator() {
-      if (indicator) delete indicator.dataset.insert;
-      indicator = null;
+    const transfer = 'application/x-note-memo-group';
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    let drag = null;
+
+    // Hit-test the original slots. A chip can move a whole row beneath a
+    // stationary pointer without changing the intended insertion index.
+    const offset = () => list.getBoundingClientRect().top - list.scrollTop;
+    function resetPreview() {
+      if (!drag || drag.to === drag.from) return;
+      for (const {el} of drag.rows) {
+        delete el.dataset.insert;
+        el.style.removeProperty('--group-slide');
+      }
+      drag.to = drag.from;
     }
     function end() {
-      source = null;
-      clearIndicator();
+      resetPreview();
+      drag = null;
+      list.classList.remove('group-sorting');
     }
     list.addEventListener('dragstart', event => {
-      source = find(chip(event));
+      const el = chip(event), source = find(el);
       if (dataReadonly || !source) { end(); event.preventDefault(); return; }
       event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('application/x-note-memo-group', source.id);
+      event.dataTransfer.setData(transfer, source.id);
+      const origin = offset();
+      const rows = Array.from(list.children, node => {
+        const box = node.getBoundingClientRect();
+        return {el:node, top:box.top-origin, center:box.top-origin+box.height/2};
+      });
+      const from = rows.findIndex(row => row.el === el);
+      drag = {source, rows, from, to:from};
     });
     list.addEventListener('dragover', event => {
-      const el = chip(event);
-      const target = find(el);
-      if (el !== indicator) clearIndicator();
-      if (!source || !target || source === target || pinned(source) !== pinned(target) ||
-          !event.dataTransfer.types.includes('application/x-note-memo-group')) return;
+      if (!drag || !event.dataTransfer.types.includes(transfer)) return;
+      const {rows,from,source} = drag;
+      if (!rows[from].el.isConnected || dataReadonly) return end();
+      const y = event.clientY-offset();
+      let to = rows.findIndex(row => y < row.center);
+      if (to === -1) to = rows.length;
+      if (to > from) to--;
+      // Only neighbours in the same pinned section are valid destinations.
+      const target = find(rows[to].el);
+      if (!target || pinned(target) !== pinned(source)) {
+        event.dataTransfer.dropEffect = 'none';
+        resetPreview();
+        return;
+      }
       event.preventDefault();
       event.dataTransfer.dropEffect = 'move';
-      const rect = el.getBoundingClientRect();
-      indicator = el;
-      el.dataset.insert = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+      if (to === drag.to) return;
+      resetPreview();
+      if (to === from) return;
+      drag.to = to;
+      list.classList.add('group-sorting');
+      const direction = Math.sign(to-from);
+      rows[from].el.dataset.insert = direction > 0 ? 'after' : 'before';
+      for (let i=from; i!==to+direction; i+=direction) {
+        const destination = i===from ? to : i-direction;
+        rows[i].el.style.setProperty('--group-slide', (rows[destination].top-rows[i].top)+'px');
+      }
     });
     list.addEventListener('dragleave', event => {
-      if (!list.contains(event.relatedTarget)) clearIndicator();
+      if (!list.contains(event.relatedTarget)) resetPreview();
     });
     list.addEventListener('dragend', end);
+    window.addEventListener('blur', end);
+    window.addEventListener('resize', end);
     list.addEventListener('drop', event => {
-      if (source && indicator && chip(event) === indicator &&
-          event.dataTransfer.getData('application/x-note-memo-group') === source.id) {
-        event.preventDefault();
-        move(source, find(indicator), indicator.dataset.insert === 'after');
-      }
+      if (!drag) return;
+      const {rows,source,to,from} = drag;
       end();
+      if (!rows[from].el.isConnected || event.dataTransfer.getData(transfer) !== source.id) return;
+      event.preventDefault();
+      move(source, find(rows[to].el), to>from);
     });
     list.addEventListener('keydown', event => {
       if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
@@ -97,7 +133,17 @@ window.SidebarGroups = (() => {
       if (!el) return;
       event.preventDefault();
       const down = event.key === 'ArrowDown';
-      move(find(el), find(down ? el.nextElementSibling : el.previousElementSibling), down);
+      const target = down ? el.nextElementSibling : el.previousElementSibling;
+      if (!target) return;
+      const delta = target.offsetTop - el.offsetTop;
+      const current = el.dataset.groupId;
+      move(find(el), find(target), down);
+      if (el.isConnected || reduced.matches) return;
+      for (const row of list.children) {
+        if (row.dataset.groupId !== current && row.dataset.groupId !== target.dataset.groupId) continue;
+        const shift = row.dataset.groupId === current ? -delta : delta;
+        row.animate([{translate:'0 '+shift+'px'}, {translate:'0 0'}], {duration:120,easing:'ease-out'});
+      }
     });
   }
 

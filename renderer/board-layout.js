@@ -31,6 +31,36 @@
 
   function optsOf(opts) { return { ...LAYOUT, ...(opts || {}) }; }
 
+  // Try the pointer first, then the four sides of the source. Avoid moving
+  // other cards (including hidden ones) or searching a dense canvas forever.
+  function linkedPosition(point, size, source, occupied, view) {
+    const { w, h } = size;
+    const { margin, gap } = LAYOUT;
+    const x = Math.round(point.x - w / 2), y = Math.round(point.y - h / 2);
+    const pad = gap * 3;
+    const candidates = [
+      [x, y],
+      [source.x + source.w + pad, y], [source.x - w - pad, y],
+      [x, source.y + source.h + pad], [x, source.y - h - pad],
+      [source.x + source.w + pad, source.y], [source.x - w - pad, source.y],
+      [source.x, source.y + source.h + pad], [source.x, source.y - h - pad]
+    ];
+    // Prefer a visible spot near the release point, even at non-100% zoom.
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
+    const inView = candidates.map(([a,b]) => [
+      clamp(a, view.x + margin, view.x + view.w - margin - w),
+      clamp(b, view.y + margin, view.y + view.h - margin - h)
+    ]);
+    for (const group of [inView, candidates]) {
+      group.sort(([ax,ay],[bx,by]) => Math.hypot(ax-x, ay-y) - Math.hypot(bx-x, by-y));
+      for (const [a,b] of group) {
+        const left = Math.max(margin, Math.round(a)), top = Math.max(margin, Math.round(b));
+        if (!overlapsAny(left, top, w, h, occupied)) return { x:left, y:top };
+      }
+    }
+    return nextGridPosition(occupied, view.x + view.w, {}, w, h);
+  }
+
   function gridCols(canvasW, opts) {
     const L = optsOf(opts);
     return Math.max(1, Math.floor((canvasW - L.margin * 2 + L.gap) / L.gridWidth));
@@ -239,5 +269,5 @@
     return ids.slice(0, 3);
   }
 
-  return { LAYOUT, gridCols, overlapsAny, nextGridPosition, arrangeShelf, arrangeCompact, initPositionAll, clampZoom, fitNoteBounds, orderGroupsByRecent, rectsIntersect, suggestGroupIds };
+  return { LAYOUT, linkedPosition, gridCols, overlapsAny, nextGridPosition, arrangeShelf, arrangeCompact, initPositionAll, clampZoom, fitNoteBounds, orderGroupsByRecent, rectsIntersect, suggestGroupIds };
 }));

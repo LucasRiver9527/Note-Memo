@@ -1,0 +1,95 @@
+/* Existing status surface, with separate space for an actionable message.
+   The batch bar owns --toast-bottom. Keep the save retry control reachable. */
+#toast {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  pointer-events: none;
+}
+#toast #saveWarning { position: static; }
+#toast:has(#saveWarning) { z-index: 9500; }
+#toast #saveWarning::before {
+  content: "!";
+  display: grid;
+  place-items: center;
+  color: var(--danger);
+  width: 15px;
+  height: 15px;
+  flex: none;
+  border: 1.5px solid;
+  border-radius: 50%;
+  font: 600 12px/1 "Segoe UI",sans-serif;
+}
+#toast .feedback-item {
+  --status-ink: var(--fg-dim);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 13px;
+  max-width: 100%;
+  min-height: 40px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 18px #13253418, 0 1px 4px #1325340b;
+  color: var(--fg);
+  font-size: 13px;
+  line-height: 1.45;
+  border-radius: 13px;
+}
+#toast .feedback-item:has(button) { pointer-events: auto; padding: 6px 7px 6px 12px; }
+#toast .feedback-item span { min-width: 0; max-height: 21vh; overflow-y: auto; pointer-events: auto; }
+#toast .feedback-item[data-tone=success] { --status-ink: var(--accent-contrast); }
+#toast .feedback-item[data-tone=warning] { --status-ink: #ffcb7a; }
+.light-mode #toast .feedback-item[data-tone=warning] { --status-ink: #895004; }
+#toast .feedback-item[data-tone=error], #saveWarning { --status-ink: var(--danger); }
+#toast .feedback-item:is([data-tone=error], [data-tone=warning]), #saveWarning {
+  background: color-mix(in srgb, var(--status-ink) 7%, var(--bg));
+  border-color: color-mix(in srgb, var(--status-ink) 40%, var(--bg));
+}
+.feedback-item .ui-icon { flex: none; width: 17px; height: 17px; margin: 0; color: var(--status-ink); }
+#toast button, #saveWarning button {
+  flex: none;
+  min-height: 28px;
+  padding: 3px 9px;
+  margin-left: 2px;
+  color: var(--fg);
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 8px;
+}
+#toast button:hover:enabled, #saveWarning button:hover:enabled {
+  background: var(--accent-soft);
+  border-color: var(--accent-contrast);
+}
+:where(.tb-btn,.sp-btn,.batch-btn,.ct-btn,.icon-btn,.chip,.view-btn,
+    .ctx-menu button,.reuse-pop button,#toast button,#saveWarning button) {
+  --feedback-ring: color-mix(in srgb, var(--accent-contrast) 68%, var(--fg));
+}
+:is(.tb-btn,.sp-btn,.batch-btn,.ct-btn,.icon-btn,.chip,.view-btn,
+    .ctx-menu button,.reuse-pop button,#toast button,#saveWarning button):focus-visible {
+  outline: 2px solid var(--feedback-ring);
+  outline-offset: -2px;
+}
+:is(.tb-btn,.sp-btn,.batch-btn,.ct-btn,.icon-btn,.chip,.view-btn,
+    .ctx-menu button,.reuse-pop button,#toast button,#saveWarning button):disabled {
+  cursor: default;
+  opacity: .45;
+}
+:is(.tb-btn,.sp-btn):disabled:hover { box-shadow: none; transform: none; }
+:is(.tb-btn,.sp-btn,.batch-btn,.ct-btn,.icon-btn,.chip,.view-btn,
+    .ctx-menu button,.reuse-pop button,#toast button,#saveWarning button):enabled:active {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 25%, transparent),
+    inset 0 0 0 28px color-mix(in srgb, currentColor 7%, transparent);
+}
+@media (forced-colors: active) {
+  #toast .feedback-item { border-color: CanvasText; }
+  button:focus-visible { outline-color: Highlight !important; }
+}

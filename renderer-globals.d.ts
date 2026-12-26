@@ -55,7 +55,14 @@ declare function $(selector: '#fontSize', root?: ParentNode): HTMLInputElement
 declare function $(selector: string, root?: ParentNode): HTMLElement
 declare function $$(selector: string, root?: ParentNode): HTMLElement[]
 declare function t(key: string): string
-declare function toast(message: string): void
+interface FeedbackOptions {
+  tone?: 'info' | 'success' | 'warning' | 'error'
+  channel?: string
+  label?: string
+  run?: () => void
+}
+declare function toast(message: string, options?: FeedbackOptions): void
+declare function clearToast(channel: string): void
 declare function preferredScrollBehavior(): ScrollBehavior
 declare function switchTab(tab: string): void
 declare function cleanupRefs(note: Note): void
@@ -79,3 +86,5 @@ declare function showRemovalToast(notes: Note[]): void
 declare function playReminderSound(sound: AlarmSound): void
 declare function applyTheme(): void
 declare const Recurrence: typeof import('./shared/recurrence');
+declare function createWriteStatus(translate: (key: string) => string): (key: string) => void
+declare let historyRecording: boolean | undefined

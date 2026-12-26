@@ -95,7 +95,87 @@ function makeWorkspaceNote(pos, allPos, groupId, gadget = null) {
   };
 }
 
+function makeCanvasGadget(kind) {
+  if (kind === 'timer') return { kind, minutes: 25, remaining: 25 * 60 * 1000, endAt: 0 };
+  return kind === 'calendar' ? { kind } : null;
+}
+
+// Create the card and its edge in one structural edit. The all-notes canvas
+// and the card's own group have independent coordinate systems.
+function createLinkedNote(source, kind, point, capture = null) {
+  const note = makeWorkspaceNote(source, source, source.groupId, makeCanvasGadget(kind));
+  if (kind === 'todo') {
+    note.type = 'todo';
+    note.title = t('view_short_todo');
+    const items = capture ? TaskText.items(capture.text) : [{ text:'', done:false }];
+    if (!items.length) return;
+    note.items = items.map(item => ({ id:uid(), ...item }));
+    if (capture && source.title) note.title = source.title + ' · ' + note.title;
+  } else if (capture) {
+    note.content = capture.text;
+  }
+
+  const canvas = $('#canvas'), rect = canvas.getBoundingClientRect(), board = $('#board').getBoundingClientRect();
+  const z = boardZoom();
+  const view = { x:(rect.left-board.left)/z, y:(rect.top-board.top)/z, w:canvas.clientWidth/z, h:canvas.clientHeight/z };
+  const local = point && { x:(point.x-board.left)/z, y:(point.y-board.top)/z };
+  function position(all) {
+    const bounds = n => {
+      const p = all && n.positionAll ? n.positionAll : n;
+      return { x:p.x, y:p.y, w:n.w || LAYOUT.defaultW, h:n.h || LAYOUT.defaultH };
+    };
+    const occupied = state.notes.filter(n => !n.archived && (all || n.groupId === source.groupId)).map(bounds);
+    if (all === (filter.group === 'all')) {
+      const from = bounds(source);
+      const next = local || { x:from.x + from.w + LAYOUT.gap * 3 + note.w/2, y:from.y + note.h/2 };
+      return BoardLayout.linkedPosition(next, note, from, occupied, view);
+    }
+    return BoardLayout.nextGridPosition(occupied, view.w, {}, note.w, note.h);
+  }
+  Object.assign(note, position(false));
+  note.positionAll = position(true);
+  pushUndo();
+  state.notes.push(note);
+  (source.links ||= []).push({ targetId: note.id, label: '' });
+  ensureOrder();
+  save();
+  if (capture) {
+    // Keep the actual source editor mounted, including its caret, native
+    // undo history and its scroll position, even while a filter is active.
+    const visible = visibleNotes();
+    if (capture.editor.id !== 'docContent' && visible.includes(note)) {
+      noteCardView.appendLinkedCard(note);
+      syncBoardSize(visible);
+      syncCanvasLinks();
+      BoardNavigation.refresh();
+    }
+    renderFilterStatus(visible.length, docPickerReturn ? 'doc' : state.settings.viewMode, visible.some(n => n.gadget));
+    window.BoardFind?.update(visible);
+    const fresh = boardEls.get(note.id)?.getBoundingClientRect();
+    const inView = fresh && fresh.top >= rect.top && fresh.bottom <= rect.bottom &&
+      fresh.left >= rect.left && fresh.right <= rect.right;
+    if (!inView) toast(!visible.includes(note) ? t('canvas_link_filtered') : kind === 'todo'
+      ? t('text_list_done').replace('{n}', note.items.length) : t('text_note_done'));
+    return note;
+  }
+  renderAll('cards');
+  if (isHiddenByWorkspaceSearch(note)) {
+    toast(t('canvas_link_filtered'));
+    return note;
+  }
+  const card = boardEls.get(note.id);
+  if (!card) return note;
+  // Newly created cards must be editable even if the source was a thumbnail.
+  if (boardZoom() < .8) applyBoardZoomRatio(1);
+  const target = card.querySelector(kind === 'todo' ? '.todo-text' : kind === 'timer' ?
+    '.gadget-start' : kind === 'calendar' ? '.gadget-days [aria-pressed="true"]' : '.note-content');
+  target?.focus({ preventScroll: true });
+  card.scrollIntoView({ behavior: preferredScrollBehavior(), block:'nearest', inline:'nearest' });
+  return note;
+}
+
 function focusNewNote(id) {
+  if (boardEls.has(id) && boardZoom() < .8) applyBoardZoomRatio(1);
   const el = document.querySelector('[data-id="' + id + '"]');
   if (el) {
     const target = $('.note-content', el) || $('.note-title', el) || $('.gadget-body button', el);
@@ -148,5 +228,5 @@ function createNoteWithContent(x, y, content) {
   return n;
 }
 
-  return { nextGridPosition, nextAllPosition, createNote, makeWorkspaceNote, focusNewNote, createNoteWithContent, visibleNotes, matchesWorkspaceSearch, isHiddenByWorkspaceSearch, supportsNoteInView };
+  return { noteInWorkspaceScope, makeCanvasGadget, createLinkedNote, nextGridPosition, nextAllPosition, createNote, makeWorkspaceNote, focusNewNote, createNoteWithContent, visibleNotes, matchesWorkspaceSearch, isHiddenByWorkspaceSearch, supportsNoteInView };
 }));

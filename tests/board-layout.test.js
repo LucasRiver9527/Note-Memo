@@ -1,12 +1,35 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { LAYOUT, gridCols, overlapsAny, nextGridPosition, arrangeShelf, arrangeCompact, initPositionAll, clampZoom, fitNoteBounds, orderGroupsByRecent, rectsIntersect, suggestGroupIds } = require('../renderer/board-layout.js');
+const { LAYOUT, linkedPosition, gridCols, overlapsAny, nextGridPosition, arrangeShelf, arrangeCompact, initPositionAll, clampZoom, fitNoteBounds, orderGroupsByRecent, rectsIntersect, suggestGroupIds } = require('../renderer/board-layout.js');
 
 test('LAYOUT 常量默认值', () => {
   assert.strictEqual(LAYOUT.margin, 20);
   assert.strictEqual(LAYOUT.gap, 18);
   assert.strictEqual(LAYOUT.gridWidth, 260);
   assert.strictEqual(LAYOUT.gridHeight, 230);
+});
+
+test('拉线落点使用画布坐标，靠近视口边缘时保留可见范围', () => {
+  const source = { x: 450, y: 230, w: 240, h: 200 };
+  const viewport = { x: 400, y: 180, w: 820, h: 600 };
+  const size = { w: 240, h: 200 };
+  const place = point => linkedPosition(point, size, source, [source], viewport);
+  assert.deepStrictEqual(place({ x: 880, y: 410 }), { x: 760, y: 310 });
+  assert.deepStrictEqual(place({ x: 1218, y: 779 }), { x: 960, y: 560 });
+});
+
+test('拉线生成日历按实际高度避让隐藏便签，狭小或拥挤时也不移动旧卡', () => {
+  const source = { x: 20, y: 20, w: 240, h: 200 };
+  const hidden = { x: 280, y: 20, w: 360, h: 700 };
+  const cards = [source, hidden];
+  const before = structuredClone(cards);
+  const size = { w: 262, h: 378 };
+  for (const w of [200, 940]) {
+    const p = linkedPosition({ x: 410, y: 290 }, size, source, cards, { x: 0, y: 0, w, h: 620 });
+    assert.ok(p.x >= LAYOUT.margin && p.y >= LAYOUT.margin);
+    assert.ok(!overlapsAny(p.x, p.y, size.w, size.h, cards));
+  }
+  assert.deepStrictEqual(cards, before);
 });
 
 test('gridCols 计算列数（与旧逻辑一致）', () => {

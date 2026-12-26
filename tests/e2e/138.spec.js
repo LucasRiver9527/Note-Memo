@@ -169,7 +169,7 @@ test('138 搜索定位支持输入法、连续查找及恢复原分组、搜索�
     await win.locator('#btnLinkBack').click();
     expect(await win.evaluate(() => [filter.group,filter.query,boardZoom(),document.querySelector('#canvas').scrollLeft])).toEqual(['lake','湖边',1.2,366]);
     await expect(input).toBeFocused();
-    await win.locator('#board [data-id=n0] .memo-search-locate').click();
+    await win.locator('#findHere').click();
     await expect(win.locator('#board [data-id=n0] .note-title')).toBeFocused();
     await expect(win.locator('.link-destination')).toHaveAttribute('data-id','n0');
     await win.locator('#btnLinkBack').click();

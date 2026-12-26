@@ -11,8 +11,66 @@
   'use strict';
 
 /* ============ 画布缩放 / 平移 ============ */
+// The editing subtree stays mounted. Summary text uses the same inert text
+// extraction as search. Build it only on the first zoom-out or after edits.
+function prepareZoomCard(card) {
+  const n = card.__boundNote;
+  if (!n || card.querySelector('.zoom-preview')) return;
+  const preview = document.createElement('button');
+  preview.type = 'button';
+  preview.className = 'zoom-preview';
+  const title = document.createElement('strong');
+  title.textContent = n.gadget ? t('gadget_' + n.gadget.kind) : n.title || t('untitled');
+  preview.title = t('zoom_edit') + ' · ' + title.textContent;
+  const group = document.createElement('span');
+  group.className = 'zoom-group';
+  group.textContent = card.querySelector('.group-tag')?.textContent.trim() || t('ungrouped');
+  const text = document.createElement('span');
+  text.className = 'zoom-text';
+  let icon = n.pinned ? 'pin' : n.reminder?.enabled ? 'clock' : n.contentLocked ? 'lock' : '';
+  if (n.type === 'todo') {
+    const items = n.items || [];
+    group.textContent = items.filter(i => i.done).length + '/' + items.length + ' · ' + group.textContent;
+    text.textContent = items.find(i => !i.done)?.text || items[0]?.text;
+    icon ||= 'todo';
+  } else if (n.gadget) {
+    icon ||= n.gadget.kind === 'timer' ? 'clock' : 'calendar';
+    text.textContent = n.gadget.text || '';
+  } else {
+    text.textContent = noteSearchUnits(n)[0]?.slice(0,150) || '';
+  }
+  const photo = card.querySelector('.board-cover img, .note-content .inline-img img');
+  if (photo) {
+    const image = document.createElement('img');
+    image.src = photo.src;
+    image.alt = '';
+    image.style.objectPosition = photo.style.objectPosition;
+    preview.append(image);
+    icon ||= 'image';
+  }
+  if (icon) group.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" class="ui-icon"><use href="#ui-'+icon+'"/></svg>');
+  preview.append(title,text);
+  if (!photo && n.ink?.length) preview.append(memoDrawing(n.ink));
+  preview.append(group);
+  card.append(preview);
+}
+
+function invalidateZoomCard(card) {
+  const preview = card?.querySelector('.zoom-preview');
+  if (!preview) return;
+  preview.remove();
+  if (card.parentElement?.dataset.density) prepareZoomCard(card);
+}
+
+function updateDensity(board, zoom) {
+  const level = zoom >= .8 ? '' : zoom >= .5 ? 'summary' : zoom >= .25 ? 'group' : 'dot';
+  if (board.dataset.density === level) return;
+  if (level && !board.dataset.density) for (const card of boardEls.values()) prepareZoomCard(card);
+  board.dataset.density = level;
+}
+
 function boardZoom() {
-  return window.BoardNavigation?.zoom || state.settings.boardZoom || 1;
+  return window.BoardNavigation?.zoom || window.BoardFind?.zoom() || state.settings.boardZoom || 1;
 }
 
 // 把 #board 的已算好的未缩放尺寸（dataset.uw/uh）套用当前缩放：width/height *= zoom + transform: scale。
@@ -27,6 +85,8 @@ function setBoardScaledSize() {
   board.style.height = (uh * z) + 'px';
   board.style.transform = 'scale(' + z + ')';
   board.style.transformOrigin = '0 0';
+  updateDensity(board, z);
+  window.BoardFind?.requestAway();
 }
 
 // 页头缩放入口只在便签画布显示。
@@ -70,15 +130,18 @@ function applyBoardZoomRatio(newRatio, anchor) {
   // 参考点（光标/中心）在「未缩放板坐标」上的位置
   const refX = (refScreenX - bRect.left) / oldZ;
   const refY = (refScreenY - bRect.top) / oldZ;
-  state.settings.boardZoom = newZ;
-  workspaceMemory?.setZoom(state.settings.boardZoom);
+  const temporary = window.BoardFind?.setZoom(newZ);
+  if (!temporary) {
+    state.settings.boardZoom = newZ;
+    workspaceMemory?.setZoom(newZ);
+  }
   setBoardScaledSize();
   // 让参考点在新缩放下仍落在原屏幕位置：scrollLeft = cRect.left + refX*newZ - refScreenX
   canvas.scrollLeft = Math.max(0, cRect.left + refX * newZ - refScreenX);
   canvas.scrollTop = Math.max(0, cRect.top + refY * newZ - refScreenY);
   syncZoomToolbar();
   scheduleCanvasLinks();
-  save();
+  if (!temporary) save();
 }
 
 function fitVisibleNotes() {
@@ -101,29 +164,9 @@ function zoomStep(dir) {
 }
 
 function zoomReset() {
-  WorkspaceMotion.interrupt();
-  if (BoardNavigation.zoom) return BoardNavigation.setZoom(1);
-  const canvas = $('#canvas');
-  const board = $('#board');
-  if (!canvas || !board) return;
-  // 以画布中心为参考缩放回 100%
-  const cRect = canvas.getBoundingClientRect();
-  const bRect = board.getBoundingClientRect();
-  const refX = (cRect.left + cRect.width / 2 - bRect.left) / boardZoom();
-  const refY = (cRect.top + cRect.height / 2 - bRect.top) / boardZoom();
-  const oldZ = boardZoom();
-  state.settings.boardZoom = 1;
-  workspaceMemory?.setZoom(state.settings.boardZoom);
-  setBoardScaledSize();
-  canvas.scrollLeft = Math.max(0, cRect.left + refX * 1 - (cRect.left + cRect.width / 2));
-  canvas.scrollTop = Math.max(0, cRect.top + refY * 1 - (cRect.top + cRect.height / 2));
-  syncZoomToolbar();
-  scheduleCanvasLinks();
-  save();
+  applyBoardZoomRatio(1, {mode:'center'});
 }
 
-// 平移画布：通过修改 #canvas 的 scrollLeft/scrollTop 实现。
-// 触发：空格+左键或鼠标中键，可从便签区域开始拖动。
 function startCanvasPan(e) {
   const canvas = $('#canvas');
   const pointerId = e.pointerId;
@@ -162,5 +205,5 @@ function startCanvasPan(e) {
   window.addEventListener('blur', onUp);
 }
 
-  return { boardZoom, setBoardScaledSize, syncZoomToolbar, applyBoardZoomRatio, fitVisibleNotes, zoomStep, zoomReset, startCanvasPan };
+  return { prepareZoomCard, invalidateZoomCard, boardZoom, setBoardScaledSize, syncZoomToolbar, applyBoardZoomRatio, fitVisibleNotes, zoomStep, zoomReset, startCanvasPan };
 }));

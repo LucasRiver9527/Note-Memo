@@ -1,0 +1,42 @@
+/* Link gestures live outside the scaled canvas. Only the small visible grip
+   takes pointer input. The progress line stays in the existing SVG layer. */
+#canvasLinkHandle {
+  position: fixed; z-index: 7; transform: translate(-50%, -50%);
+  width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; cursor: crosshair; touch-action: none;
+}
+#canvasLinkHandle::before {
+  content: ""; display: block; margin: auto; width: 11px; height: 11px;
+  border: 2px solid var(--bg); border-radius: 50%; background: var(--accent-contrast);
+  box-shadow: 0 0 0 1px var(--border), 0 1px 4px #132a3733;
+  transition: box-shadow .12s ease;
+}
+#canvasLinkHandle:is(:hover,:focus-visible,:active)::before {
+  box-shadow: 0 0 0 4px var(--accent-soft), 0 1px 5px #13352a44;
+}
+#canvasLinkHandle[hidden], body:has(#canvas.canvas-drawing, #selectionTools:not(.hidden)) #canvasLinkHandle { display:none; }
+/* During capture and type selection the entire canvas is a valid target. */
+body:has(> #canvasLinkHandle:not([hidden]), > .link-create-menu[open]) #canvasLinkPrompt { visibility: hidden; }
+#canvasLinkPrompt .ct-btn { flex: none; }
+#canvasLinkPrompt #btnCanvasLinkCreate { color:var(--accent-contrast); background:var(--accent-soft); }
+.link-create-menu {
+  position: fixed; inset: auto; margin: 0; min-width: 180px; padding: 6px;
+  max-width: calc(100vw - 16px); max-height: calc(100vh - 16px);
+  border: 1px solid var(--border); border-radius: 14px;
+  background: var(--bg); box-shadow: var(--shadow); color: var(--fg); font: inherit;
+}
+.link-create-menu::backdrop { background: transparent; }
+.link-create-menu > div { padding: 6px 12px; font-size: 12px; color: var(--minor); font-weight: 600; }
+.link-create-menu button {
+  display: flex; align-items: center; width: 100%; gap: 10px; cursor: pointer;
+  padding: 9px 12px; border: 0; border-radius: 9px; font: inherit; color: inherit; background: transparent;
+}
+.link-create-menu button:is(:hover,:focus-visible) { background: var(--accent-soft); }
+.link-create-menu button:focus-visible { outline: 1px solid var(--accent-contrast); outline-offset: -1px; }
+.link-create-menu button .ui-icon { height: 17px; width: 17px; }
+@media (prefers-reduced-transparency: no-preference) {
+  body.menu-acrylic .link-create-menu {
+    background: color-mix(in srgb, var(--bg) 93%, transparent);
+    backdrop-filter: blur(12px);
+  }
+}

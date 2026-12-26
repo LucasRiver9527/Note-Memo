@@ -155,7 +155,10 @@ test('工作区常用路径与首屏面积', async ({}, info) => {
       await win.screenshot({ path: info.outputPath('workspace-' + width + '.png'), scale: 'css' });
     }
     await win.locator('#searchInput').click();
-    await expect(win.locator('#recentNotes')).toBeVisible();
+    await expect(win.locator('#recentNotes')).toBeHidden();
+    await expect(win.locator('#findPop')).toBeHidden();
+    await win.locator('#searchInput').press('ArrowDown');
+    await expect(win.locator('#findPop')).toBeVisible();
     await win.keyboard.press('Escape');
     await win.locator('#viewMemo').click();
     await expect(win.locator('#memoList')).toBeVisible();
@@ -198,7 +201,11 @@ test('沉浸单行可切换范围，设置不偏移，缩放与搜索不挡按�
     await expect(win.locator('#workspaceContent #workspaceHeader')).toBeVisible();
     await resize(ctx,1080,760);
     await win.locator('#searchInput').click();
-    await expect(win.locator('#recentNotes')).toBeVisible();
+    await expect(win.locator('#recentNotes')).toBeHidden();
+    await expect(win.locator('#findPop')).toBeHidden();
+    await win.locator('#searchInput').press('ArrowDown');
+    await expect(win.locator('#findPop')).toBeVisible();
+    await win.keyboard.press('Escape');
     await win.locator('#searchInput').fill('湖边');
     await win.locator('#ctExpand').click();
     await expect(win.locator('#btnZoomIn')).toBeVisible();
@@ -297,10 +304,10 @@ test('主题标识、收起侧栏、抽屉和搜索对键盘与焦点的处理',
     await expect(win.locator('#btnAdd')).toHaveAccessibleName('新建');
     expect(await win.evaluate(() => document.querySelector('#canvas').scrollWidth <= document.querySelector('#canvas').clientWidth)).toBe(true);
     await win.locator('#btnRecentNotes').click();
-    await expect(win.locator('#recentNotes')).toBeVisible();
+    await expect(win.locator('#findPop')).toBeVisible();
     await win.keyboard.press('Escape');
     await expect(win.locator('#searchInput')).toBeFocused();
-    await expect(win.locator('#recentNotes')).toBeHidden();
+    await expect(win.locator('#findPop')).toBeHidden();
     await win.locator('#viewMemo').click();
     await win.evaluate(() => {
       state.settings.shortcuts = { bold: 'CommandOrControl+K' };

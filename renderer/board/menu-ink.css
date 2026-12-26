@@ -1,0 +1,67 @@
+/* Quiet rim from the workspace strips. Do not translate measured menus,
+   add a second blur pass, or animate any part of the live SVG stroke. */
+:is(.color-pop.ctx-menu, .ctx-menu .cm-submenu, #canvasInkTools) {
+  --menu-active: color-mix(in srgb,var(--accent-contrast) 60%,var(--fg));
+  --menu-rim: #ffffffc9;
+  box-shadow: 0 1px 3px #17252214, 0 9px 23px -6px #142f352b,
+    inset 0 1px 1px var(--menu-rim);
+}
+body:not(.light-mode) :is(.color-pop.ctx-menu, .ctx-menu .cm-submenu, #canvasInkTools) {
+  --menu-rim: #ffffff25;
+  box-shadow: 0 2px 6px #0002, 0 9px 24px -5px #0005, inset 0 1px 1px var(--menu-rim);
+}
+@media (prefers-reduced-transparency: reduce) {
+  body :is(.color-pop.ctx-menu, .ctx-menu .cm-submenu, #canvasInkTools) {
+    backdrop-filter: none !important;
+    background: var(--bg) !important;
+  }
+}
+.ctx-menu .cm-row[aria-expanded="true"] > .cm-icon,
+#canvasInkTools [data-ink-tool][aria-pressed="true"] { color:var(--menu-active); }
+#canvasInkTools [data-ink-tool][aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--accent-contrast) 18%,transparent);
+}
+.ctx-menu .cm-disclosure[aria-expanded="true"] > .cm-icon:last-child {color:var(--menu-active)}
+#canvasInkTools :is(button,input):focus-visible,
+.ctx-menu :is(.cm-row,.swatch,input[type="color"]):focus-visible {
+  outline: 2px solid var(--menu-active); outline-offset:-2px;
+}
+#canvasInkTools .ink-swatch:focus-visible,
+.ctx-menu .cm-palette .swatch:focus-visible {outline-offset:1px}
+#canvasInkTools .ink-width { padding-inline:4px; }
+#canvasInkTools .ink-swatch {
+  position:relative; width:25px; height:30px;
+}
+#canvasInkTools .ink-swatch::before {width:16px;height:16px}
+#canvasInkTools .ink-swatch:enabled:hover {background:var(--bg-soft)}
+#canvasInkTools .ink-swatch[aria-pressed="true"]::before {
+  outline:1px solid var(--fg);outline-offset:1px;
+}
+#canvasInkTools .ink-swatch[aria-pressed="true"]::after,
+.ctx-menu .cm-palette .swatch[aria-pressed="true"]::after {
+  content:"";position:absolute;left:50%;top:48%;width:4px;height:8px;
+  transform:translate(-50%,-58%) rotate(45deg);
+  border:solid #fff;border-width:0 2px 2px 0;
+}
+#canvasInkTools .ink-swatch[data-ink-color="auto"]::after {border-color:var(--bg)}
+#canvasInkTools .ink-swatch:is([data-ink-color="#ffffff"],[data-ink-color="#dfa31a"])::after,
+.ctx-menu .cm-palette .swatch[aria-pressed="true"]::after {border-color:#253138}
+.ctx-menu .cm-palette .swatch {position:relative}
+.ctx-menu .cm-palette .swatch:hover {transform:none;box-shadow:inset 0 0 0 1px #25313866}
+.ctx-menu .cm-palette .swatch.active {border-color:transparent;box-shadow:0 0 0 1px var(--fg)}
+#canvasInkTools:has([data-ink-tool="eraser"][aria-pressed="true"]) .ink-width {opacity:.6}
+@media (prefers-reduced-motion:no-preference) {
+  #canvasInkTools:not(.hidden) {animation:surface-appear var(--motion-quick) var(--motion-ease)}
+  #canvasInkTools .ink-swatch::before, .ctx-menu .cm-palette .swatch {
+    transition: box-shadow var(--motion-quick) ease, scale var(--motion-quick) var(--motion-ease);
+  }
+  #canvasInkTools .ink-swatch:enabled:active::before {scale:.9}
+  #canvasInkTools .ink-swatch[aria-pressed=true]::after, .ctx-menu .cm-palette .swatch.active::after {
+    animation:surface-appear var(--motion-quick) var(--motion-ease)
+  }
+}
+@media (any-pointer:coarse) {
+  #canvasInkTools .ink-swatch {width:32px;height:36px}
+  #canvasInkTools .ct-btn {min-width:36px;min-height:36px}
+}
+

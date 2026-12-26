@@ -177,11 +177,17 @@ test('浮动工具条避开相邻卡片，拥挤时退回卡内，缩放与滚�
     await expect(tools).not.toHaveAttribute('popover','manual');
     await win.mouse.click(215,135);
     await expect(win.locator('.color-pop')).toBeHidden();
-    for (const zoom of [.65,1.35]) {
+    for (const zoom of [.65,.8,1.35]) {
       await win.mouse.move(12,12);
       await win.evaluate(z => applyBoardZoomRatio(z,{mode:'reset'}), zoom);
       await card.hover();
       await win.screenshot({path:info.outputPath('zoom'+zoom+'.png'),scale:'css'});
+      if (zoom<.8) {
+        // In summary mode hover must keep the zoom button, not open an editor toolbar.
+        await expect(card.locator('.zoom-preview')).toBeVisible();
+        await expect(tools).not.toHaveAttribute('popover','manual');
+        continue;
+      }
       await expect(tools).toHaveAttribute('popover','manual');
       expect(await overlap()).toBe(false);
       expect((await tools.boundingBox()).width).toBeCloseTo(box.width,0);

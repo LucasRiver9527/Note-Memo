@@ -53,13 +53,14 @@ function t(key) {
   return T(key, lang);
 }
 
-// v1.4.0 用户可见更新。
+// v1.4.1 用户可见更新。
 const CHANGELOG = [
-  { zh: "按 Ctrl+K 搜索，收起侧栏可留出更多空间。1080×760 窗口下，常规布局的画布可见高度增加约 7.1%。", en: "Press Ctrl+K to search. At 1080×760, the standard layout gives you about 7.1% more vertical canvas space." },
-  { zh: "用画布概览快速定位，聚焦一张便签或它的关联，按 Esc 回到原位。图片可设为封面，原图保留。", en: "Navigate with the canvas overview, focus on a note and its links, or set a photo as a cover without cropping the original." },
-  { zh: "备忘录里可以直接勾选清单、调整专注时长和写备注。待办按日期分段，安排日期无需设置闹钟。", en: "Check items and adjust focus timers in Memos. Schedule tasks by day without setting an alarm." },
-  { zh: "在文档里沉浸写作，按 Markdown 标题跳转章节，还可查看预计阅读时长。", en: "Write distraction-free in Docs, jump between Markdown headings and see estimated reading time." },
-  { zh: "在外观设置里预览主题、跟随系统明暗，或保存自己的配色。旧主题仍可使用。", en: "Preview themes, follow system appearance or save your own colors. Classic themes are still available." }
+  { zh: "按 Ctrl+K 搜索，输入时不遮挡画布。按 ↓ 预览结果，定位后可查看周围，按 Esc 返回。画布概览也能保存常用视野。", en: "Press Ctrl+K to filter the canvas, then ↓ to preview matches. Explore nearby notes and press Esc to return. Save views in the canvas overview." },
+  { zh: "从便签边缘拉线即可新建关联便签。选中文字或粘贴清单时，可以保留原文并生成关联待办。拖动待办安排日期，闹钟时间保持不变。", en: "Drag from a note to create a linked note. Turn a selection or pasted list into linked tasks. Drag tasks to reschedule them without changing alarms." },
+  { zh: "桌面便签可以卷起，双击标题栏即可展开。拖到屏幕边缘时，先预览贴边位置。", en: "Roll up desktop notes and double-click the title bar to expand. Preview the position before snapping a note to the screen edge." },
+  { zh: "按 Ctrl+D 复制整张便签，或存为模板。速记可以追加到最近的便签，按 Ctrl+Shift+Enter 保存并继续。", en: "Press Ctrl+D to duplicate a note, or save it as a template. Append to recent notes in Quick Capture, or press Ctrl+Shift+Enter to save and keep writing." },
+  { zh: "多选对齐会自动避开其他便签，先看预览，再决定是否应用。留白较多时可用紧凑整理。拖动右下角对照尺寸，双击适应内容。", en: "Preview alignment with automatic spacing around other notes. Try Compact to close large gaps. Drag a corner to match sizes or double-click to fit the content." },
+  { zh: "编辑时可查看保存进度。移出分组后可撤销，钉到桌面后可直接找回。历史版本关闭时，可从便签菜单进入并开启记录。", en: "See when edits are saved. Undo a move to Ungrouped or jump to a newly pinned desktop note. To start recording changes, open Version history from the note menu." }
 ];
 
 const APP_VERSION = (window.api && window.api.appVersion) || '';
@@ -133,6 +134,8 @@ function noteFingerprint(n) {
 // 并通过 UndoHistory.setApplier 注入，避免 L2 反向依赖。
 function applySnapshot(snap) {
   if (!snap) return;
+  clearToast('membership');
+  clearToast('pin');
   const current = new Map(state.notes.map(n => [n.id, n]));
   for (const item of state.trash) current.set(item.note.id, item.note);
   function restoreNote(n) {
@@ -302,7 +305,7 @@ async function openWorkspaceAttachment(id, fileId) {
   try {
     if ((await window.api.openFilePath(id, fileId))?.ok) return;
   } catch (err) { console.error('[attachment]', err); }
-  toast(t('attachment_failed'));
+  toast(t('attachment_failed'), { tone: 'error', channel: 'attachment' });
 }
 
 async function resolveStartupDraft() {
@@ -353,6 +356,7 @@ async function init(memory, links) {
     console.error('[data] 读取数据失败：', err);
     loadStatus = 'error';
   }
+  historyRecording = loadStatus === 'ok' || loadStatus === 'first-run' ? data?.noteHistory?.enabled === true : undefined;
   if (data) {
     // A3：设置单一入口 + 数据迁移集中到 state.js（migrateData），就地回填默认值/版本迁移/补齐便签字段
     AppState.replaceWorkspace(migrateData(data, uid));
@@ -378,7 +382,7 @@ async function init(memory, links) {
   applyLanguage({ refreshViews: false });
   if (loadStatus === 'recovered') {
     // 即便布局和版本都没变，也通过正常保存队列补回主存档，保留有效的 .bak。
-    toast(t('toast_data_recovered'));
+    toast(t('toast_data_recovered'), { tone: 'warning', channel: 'recovery' });
     save();
   }
 

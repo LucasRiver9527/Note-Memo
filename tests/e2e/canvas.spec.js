@@ -213,14 +213,14 @@ test('画布适应：按筛选范围取景，远端卡片完整可见，原位�
           r.right <= box.left + canvas.clientWidth + 1 && r.bottom <= box.top + canvas.clientHeight + 1;
       });
     });
-    await win.locator('#ctExpand').click();
+    if (!await fit.isVisible()) await win.locator('#ctExpand').click();
     await fit.click();
     expect(await allVisible()).toBe(true);
     const allZoom = await win.evaluate(() => boardZoom());
     await search.click();
     await search.fill('route');
     await expect(win.locator('#board .note')).toHaveCount(2);
-    await win.locator('#ctExpand').click();
+    if (!await fit.isVisible()) await win.locator('#ctExpand').click();
     await fit.click();
     expect(await win.evaluate(() => boardZoom())).toBeGreaterThan(allZoom);
     expect(await allVisible()).toBe(true);
@@ -228,7 +228,7 @@ test('画布适应：按筛选范围取景，远端卡片完整可见，原位�
     await search.click();
     await search.fill('other');
     await expect(win.locator('#board .note')).toHaveCount(1);
-    await win.locator('#ctExpand').click();
+    if (!await fit.isVisible()) await win.locator('#ctExpand').click();
     await fit.click();
     await expect(win.locator('#zoomLabel')).toHaveText('100%');
     expect(await allVisible()).toBe(true);

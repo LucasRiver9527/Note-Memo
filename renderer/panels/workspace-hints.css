@@ -1,0 +1,65 @@
+/* Preserve the native scrollbars' full grab area. Never resize a track on hover. */
+#workspaceContent #canvas {
+  --scroll-thumb:color-mix(in srgb,var(--fg) 30%,transparent);
+  --scroll-rim:color-mix(in srgb,var(--bg) 30%,transparent);
+}
+#workspaceContent #canvas:is(.scroll-moving,.scroll-near) {
+  --scroll-thumb:color-mix(in srgb,var(--fg) 63%,transparent);
+}
+#filterbar :is(.workspace-nav-items,#groupChips)::-webkit-scrollbar-thumb { background-color:color-mix(in srgb,var(--fg) 27%,transparent) }
+#filterbar :is(.workspace-nav-items,#groupChips):is(.scroll-moving,.scroll-near)::-webkit-scrollbar-thumb { background-color:color-mix(in srgb,var(--fg) 58%,transparent) }
+#filterbar :is(.workspace-nav-items,#groupChips)::-webkit-scrollbar-thumb:hover { background-color:color-mix(in srgb,var(--fg) 70%,transparent) }
+:is(.note-body,.sp-content,.doc-content,.gadget-body)::-webkit-scrollbar-thumb {
+  background:color-mix(in srgb,currentColor 24%,transparent);border:2px solid transparent;background-clip:padding-box;
+}
+:is(.note-body,.sp-content,.doc-content,.gadget-body):is(.scroll-moving,.scroll-near)::-webkit-scrollbar-thumb {
+  background-color:color-mix(in srgb,currentColor 55%,transparent);
+}
+:is(#findList,#markList,.gadget-body,.doc-content):is(.scroll-moving,.scroll-near){scrollbar-color:color-mix(in srgb,currentColor 53%,transparent) transparent}
+#emptyHint{gap:7px;text-align:center}
+#emptyHint .empty-icon{display:grid;place-items:center;width:50px;height:50px;margin-bottom:4px;
+  border-radius:16px;background:var(--accent-soft);color:var(--accent-contrast);opacity:1}
+#emptyHint .empty-icon .ui-icon{width:26px;height:26px;stroke-width:1.65;margin:0}
+#emptyTitle{font-size:18px;font-weight:620;line-height:1.4}
+#emptySub {max-width:min(420px,90%);font-size:13px;line-height:1.55}
+body:not(.workspace-wallpaper) #emptyTitle{color:var(--fg)}
+body:not(.workspace-wallpaper) #emptyHint #emptySub{opacity:1;color:color-mix(in srgb,var(--fg) 74%,var(--bg))}
+#emptyHint .empty-create{margin-block:6px 2px;min-height:34px}
+#emptyHint #btnFindElsewhere{color:var(--accent-ink)}
+@media(max-height:540px){
+ #emptyHint{gap:4px} #emptyHint .empty-icon{width:36px;height:36px;border-radius:11px;margin:0}
+ #emptyHint .empty-icon .ui-icon{width:21px;height:21px}
+ #emptyHint .empty-create{margin-top:4px}
+}
+@media (forced-colors:active){
+ #emptyHint .empty-icon{color:CanvasText}
+ #board .note.selected[data-layout]{outline-color:Highlight}
+}
+
+/* Give feedback without resizing the search field or the view switcher. */
+#writeStatus {
+  color:var(--fg-dim); font:500 12px/1.4 "Segoe UI","Microsoft YaHei UI",sans-serif;
+  pointer-events:none;white-space:nowrap;
+}
+#writeStatus:not(:empty)::before {content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:2px}
+#writeStatus[data-state=saved_edit] {color:var(--fg)}
+#writeStatus[data-state=saved_edit]::before {background:var(--accent)}
+#writeStatus[data-state=failed_edit] {color:var(--danger,var(--fg))}
+#writeStatus:not(:empty) {
+  position:fixed;z-index:9;bottom:16px;right:22px;background:var(--bg);padding:4px 9px;
+  border:1px solid var(--border);border-radius:9px;
+}
+@media(min-width:1060px) {
+  #titlebar:not(:has(> #workspaceHeader)) + #writeStatus:not(:empty) {
+    inset:0 auto auto 214px;line-height:50px;padding:0;border:0;background:transparent;
+  }
+}
+#noteHistory #historyRecording {
+  margin-inline-start:6px;padding:2px 7px;border-radius:6px;
+  color:var(--fg);background:var(--bg-soft);font-weight:500;white-space:nowrap;
+}
+#noteHistory .history-setting:has(input:checked) #historyRecording,
+#workspaceHeader #btnQuickArrange.suggest-compact {
+  color:var(--accent-contrast);background:var(--accent-soft);
+}
+#workspaceHeader #btnQuickArrange.suggest-compact:hover {box-shadow:inset 0 0 0 1px currentColor}

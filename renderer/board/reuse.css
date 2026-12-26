@@ -1,0 +1,88 @@
+/* Keep the primary New hit area and the rail's existing plus button. */
+.workspace-nav-fixed {position:relative}
+#btnTemplates {
+  display:grid;place-items:center;color:var(--accent-ink);border:0;
+  padding:0;cursor:pointer;background:transparent;min-width:32px;height:32px;border-radius:7px;
+}
+#filterbar #btnTemplates {position:absolute;right:4px;top:4px}
+#filterbar #btnTemplates:before {content:"";position:absolute;left:0;top:6px;bottom:6px;border-left:1px solid currentColor;opacity:.32}
+#filterbar #btnTemplates:hover,#filterbar #btnTemplates[aria-expanded=true]{background:#ffffff24}
+#btnTemplates .ui-icon {width:17px;height:17px;margin:0}
+#filterbar .workspace-nav-fixed > #btnAdd {padding-inline:0 22px}
+.sidebar-compact #filterbar #btnTemplates {position:static;background:var(--bg-soft);color:var(--fg)}
+.sidebar-compact #filterbar #btnTemplates:before {display:none}
+.sidebar-compact #filterbar .workspace-nav-fixed > #btnAdd {padding:0}
+.workspace-heading #btnTemplates {background:var(--bg-soft);color:var(--fg)}
+.reuse-pop {
+ position:fixed;inset:auto;margin:0;max-width:calc(100vw - 20px);max-height:calc(100vh - 30px);
+ overflow:auto;overscroll-behavior:contain;min-width:258px;padding:8px;border:1px solid var(--border);
+ color:var(--fg);background:var(--bg);border-radius:14px;font-size:14px;
+ box-shadow:0 14px 40px #171d2824,0 2px 6px #171d2814;
+}
+.reuse-pop button {display:flex;align-items:center;justify-content:center;height:34px;
+ border:none;border-radius:8px;font:inherit;cursor:pointer;color:inherit;background:transparent}
+.reuse-pop button:hover:not(:disabled),.reuse-pop button[aria-pressed=true]{background:var(--accent-soft)}
+.reuse-pop button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent-contrast)}
+.reuse-pop button:disabled{cursor:default;opacity:.42}
+.reuse-pop button:focus-visible,#btnTemplates:focus-visible{outline:2px solid var(--accent-contrast);outline-offset:-2px}
+.reuse-pop .ui-icon{width:17px;height:17px;margin:0}
+#templatePicker{min-width:0;width:218px}
+body:has(.workspace-nav-fixed > #btnAdd):not(.sidebar-compact) #templatePicker{width:192px}
+.reuse-row i{position:relative;overflow:hidden}
+.reuse-row i img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#board .resize-handle.sizing{outline:0}
+#templatePicker strong,#templatePicker small{display:block;padding:7px 9px;font-size:13px}
+#templatePicker small,#templatePicker strong:not(:first-child){border-top:1px solid var(--border);margin-top:6px;padding-top:11px}
+#templatePicker small{font-size:12px;line-height:1.6;color:var(--fg-dim)}
+.reuse-row{display:flex;align-items:center;gap:4px}
+.reuse-row button:first-child{flex:1;justify-content:flex-start;min-width:0;height:42px;gap:11px;padding:4px 8px}
+.reuse-row button+button{width:34px;color:var(--fg-dim)}
+.reuse-row i{color:#26333b;display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:8px}
+.reuse-row span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The bottom command bar changes mode in place. It never floats over the canvas. */
+#batchBar.fine-active {gap:6px; padding:8px 10px; flex-wrap:nowrap; min-width:0}
+#batchBar.fine-active > :not(#finePanel,#btnFine){display:none}
+#batchBar.fine-active #btnFine {color:var(--accent-contrast);background:var(--accent-soft);padding-inline:8px}
+#batchBar.fine-active #btnFine span {display:none}
+#finePanel:not([hidden]),#finePanel>div{display:flex;align-items:center;gap:3px;min-width:0}
+#finePanel:not([hidden]){flex-wrap:wrap;justify-content:center;gap:5px}
+#finePanel>div{border-left:1px solid var(--border);padding-left:5px}
+#finePanel button{display:grid;place-items:center;width:32px;height:34px;background:none;border:0;border-radius:8px;color:inherit;cursor:pointer;font:inherit}
+#finePanel .ui-icon{width:18px;height:18px;margin:0}
+#finePanel button:hover:not(:disabled),#finePanel button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-contrast)}
+#finePanel button[aria-pressed=true]{box-shadow:inset 0 0 0 1px currentColor}
+#finePanel button:disabled{opacity:.44;cursor:default}
+#finePanel .fine-actions button{width:auto;padding-inline:12px;background:var(--bg-soft);font-size:14px}
+#finePanel output{font-size:12px;max-width:155px;line-height:1.35;margin-inline:6px}
+#finePanel .conflict{color:color-mix(in srgb,var(--fg) 48%,#f04d41);font-weight:600}
+#finePanel #applyLayout{color:var(--accent-ink);background:var(--accent)}
+#board .note.selected[data-layout] {outline:1px solid var(--accent-contrast);outline-offset:2px;box-shadow:var(--note-shadow)}
+#board .note.selected[data-layout=target] {
+ left:var(--layout-x)!important;top:var(--layout-y)!important;width:var(--layout-w)!important;height:var(--layout-h)!important;
+ outline:2px dashed var(--accent-contrast);outline-offset:3px;
+}
+#board .note.selected[data-layout=conflict]{outline:3px dotted #dc5344;outline-offset:2px}
+@media(max-width:1080px){
+ #batchBar.fine-active {max-width:calc(100% - 10px);padding:5px 7px;gap:0}
+ #finePanel .fine-actions{width:100%;justify-content:flex-end;border:0}
+ #finePanel output{max-width:none;margin-right:auto}
+}
+@media(max-width:700px){#finePanel button{width:29px;height:30px}}
+.resize-handle{z-index:3;min-width:26px;min-height:26px}
+.resize-handle::after{
+ border:0;width:12px;height:12px;right:max(5px,calc(var(--note-radius,12px)*.34));bottom:max(5px,calc(var(--note-radius,12px)*.34));
+ background:radial-gradient(circle at 9px 3px,currentColor 1.45px,transparent 1.75px),radial-gradient(circle at 3px 9px,currentColor 1.45px,transparent 1.75px),radial-gradient(circle at 9px 9px,currentColor 1.45px,transparent 1.75px)
+}
+.resize-handle:is(:hover,:focus-visible,.sizing)::after{opacity:1}
+.resize-handle:focus-visible{outline:2px solid currentColor;outline-offset:-3px;border-radius:7px}
+@media (any-pointer:coarse){.resize-handle{min-width:36px;min-height:36px}}
+.size-guides {position:fixed;inset:0;pointer-events:none;z-index:4999}
+.size-guides i{position:absolute;display:block;color:var(--accent-contrast);background:currentColor;box-shadow:0 0 0 1px #ffffffb0}
+.guide-w{height:2px}.guide-h{width:2px}
+.size-guides i:before,.size-guides i:after{content:"";position:absolute;background:currentColor}
+.guide-w:before,.guide-w:after{width:2px;height:8px;top:-3px}
+.guide-h:before,.guide-h:after{height:2px;width:8px;left:-3px}
+.guide-w:after{right:0}.guide-h:after{bottom:0}
+body.multi-select .resize-handle{display:none}
+
+#board .note[data-layout=target] { scroll-margin: 12px; }

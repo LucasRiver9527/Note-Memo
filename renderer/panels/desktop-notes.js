@@ -106,7 +106,7 @@
     panel.dataset.scope = nextScope;
     list.replaceChildren();
     if (!hits.length) return false;
-    $('summary', panel).textContent = t('search_elsewhere').replace('{n}', hits.length);
+    $('summary', panel).textContent = t(hits.length === 1 ? 'search_elsewhere_one' : 'search_elsewhere').replace('{n}', hits.length);
     const appendHits = () => {
       if (!panel.open || list.childElementCount) return;
       const rows = document.createDocumentFragment();

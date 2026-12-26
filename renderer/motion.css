@@ -8,7 +8,7 @@
 
 @keyframes surface-appear { from { opacity: .42; } }
 @keyframes surface-rise { from { opacity: .3; translate: 0 4px; } }
-@keyframes card-appear { from { opacity: .15; scale: .965; } }
+@keyframes card-appear { from { opacity: calc(.65 * var(--note-opacity, 1)); scale: .985; } }
 @keyframes card-shift { from { translate: var(--shift-from); } }
 @keyframes sheet-travel {
   from { transform: var(--sheet-from); opacity: .94; }
@@ -16,7 +16,7 @@
   to { transform: none; opacity: 0; }
 }
 @keyframes reveal-paper { from { opacity: 0; } }
-@keyframes card-retire { to { opacity: 0; scale: .96; } }
+@keyframes card-retire { to { opacity: 0; scale: .985; } }
 
 @media (prefers-reduced-motion: no-preference) {
   /* Never cross-fade opposite text/background colours through grey. */
@@ -42,7 +42,8 @@
     animation: surface-rise var(--motion-normal) var(--motion-ease);
   }
   .note.card-appear:not(.dragging) {
-    animation: card-appear 180ms var(--motion-ease);
+    transform-origin: 16px 16px;
+    animation: card-appear var(--motion-normal) var(--motion-ease);
   }
   #board .note.card-shift:not(.dragging) {
     animation: card-shift 260ms var(--motion-ease);
@@ -61,7 +62,8 @@
   .card-retire {
     position: absolute;
     border-radius: var(--note-radius, 12px);
-    opacity: calc(.52 * var(--note-opacity, 1));
+    transform-origin: 16px 16px;
+    opacity: calc(.65 * var(--note-opacity, 1));
     pointer-events: none;
     animation: card-retire var(--motion-quick) var(--motion-ease) forwards;
   }

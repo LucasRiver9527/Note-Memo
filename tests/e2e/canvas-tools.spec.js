@@ -593,13 +593,18 @@ test('画布关联方向：双向曲线分开，缩放后保留方向标识', as
       return point.y;
     }));
     expect(Math.abs(midpoints[0] - midpoints[1])).toBeGreaterThan(15);
-    const [labelBox, drawBox, linkBox] = await Promise.all([
+    const [labelBox, addBox, templateBox, drawBox, linkBox] = await Promise.all([
       win.locator('#btnAdd .ui-icon-label').boundingBox(),
+      win.locator('#btnAdd').boundingBox(),
+      win.locator('#btnTemplates').boundingBox(),
       win.locator('#btnCanvasDraw').boundingBox(),
       win.locator('#btnCanvasLink').boundingBox()
     ]);
     const offset = labelBox.x + labelBox.width / 2 - (drawBox.x + drawBox.width + linkBox.x) / 2;
-    expect(offset).toBeCloseTo(4, 0);
+    // The right-hand template segment now occupies part of the split button.
+    expect(addBox.x + addBox.width / 2).toBeCloseTo((drawBox.x + drawBox.width + linkBox.x) / 2, 0);
+    expect(offset).toBeCloseTo(-11, 0);
+    expect(labelBox.x + labelBox.width).toBeLessThan(templateBox.x);
     await win.screenshot({ path: test.info().outputPath('canvas-link-directions.png') });
     const beforeZoom = await arrows.first().getAttribute('d');
     await win.locator('#ctExpand').click();

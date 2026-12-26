@@ -209,6 +209,10 @@ test('media cleanup protects the automatic backup and rejects unreadable backup 
     expect(await fs.readFile(path.join(userDataDir, orphan), 'utf8')).toBe(orphan);
     const raw = '\uFEFF' + JSON.stringify(previous);
     await fs.writeFile(backup, raw);
+    // Wait for a genuine window-state write between the backup and cleanup.
+    await ctx.electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].maximize());
+    await expect.poll(async () => (await ux01ReadData(userDataDir)).settings.windowState?.maximized).toBe(true);
+    expect(await fs.readFile(backup, 'utf8')).toBe(raw);
     await win.evaluate(() => openNoteHistory());
     await win.locator('.history-close').click();
     expect(await run()).toEqual({ ok: true, freedCount: 1, freedBytes: Buffer.byteLength(orphan) });

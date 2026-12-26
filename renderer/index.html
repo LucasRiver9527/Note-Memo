@@ -6,6 +6,7 @@
   <title>Note-Memo</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="board/link-navigator.css" />
+  <link rel="stylesheet" href="board/link-create.css" />
   <link rel="stylesheet" href="note-controls.css" />
   <link rel="stylesheet" href="board/note-cover.css" />
   <link rel="stylesheet" href="gadgets.css" />
@@ -17,9 +18,16 @@
   <link rel="stylesheet" href="editors/task-agenda.css" />
   <link rel="stylesheet" href="editors/doc-reading.css" />
   <link rel="stylesheet" href="panels/appearance.css" />
+  <link rel="stylesheet" href="board/board-find.css" />
+  <link rel="stylesheet" href="board/reuse.css" />
+  <link rel="stylesheet" href="board/group-motion.css" />
+  <link rel="stylesheet" href="board/menu-ink.css" />
+  <link rel="stylesheet" href="panels/feedback.css" />
+  <link rel="stylesheet" href="panels/workspace-hints.css" />
 </head>
 <body>
   <svg class="ui-icon-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="ui-folder-out" viewBox="0 0 24 24"><path d="M12 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5l2 3h8a2 2 0 0 1 2 2v2M11 16h11m-4-4 4 4-4 4"/></symbol>
     <symbol id="ui-focus-card" viewBox="0 0 24 24"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4"/><circle cx="12" cy="12" r="4"/></symbol>
     <symbol id="ui-map" viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></symbol>
     <symbol id="ui-theme-sketch" viewBox="0 0 110 45">
@@ -137,6 +145,7 @@
       </div>
     </header>
 
+    <span id="writeStatus" role="status" aria-atomic="true"></span>
     <div id="workspace">
       <nav id="filterbar" aria-label="筛选范围" data-i18n-aria-label="filter_scope">
         <div class="workspace-nav-items">
@@ -184,7 +193,7 @@
             <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-puzzle"/></svg>
             <span><span data-i18n="canvas_gadget_heading">组件</span> <span aria-hidden="true">+</span></span>
           </div>
-          <button class="chip" type="button" draggable="true" data-gadget="timer" data-i18n-title="gadget_timer"><svg class="ui-icon" aria-hidden="true"><use href="#ui-clock"/></svg><span data-i18n="gadget_timer">专注计时</span></button>
+          <button class="chip" type="button" draggable="true" data-gadget="timer" data-i18n-title="add_timer" data-i18n-aria-label="add_timer"><svg class="ui-icon" aria-hidden="true"><use href="#ui-clock"/></svg><span data-i18n="add_timer">新增专注计时</span></button>
           <button class="chip" type="button" draggable="true" data-gadget="calendar" data-i18n-title="gadget_calendar"><svg class="ui-icon" aria-hidden="true"><use href="#ui-calendar"/></svg><span data-i18n="gadget_calendar">日历</span></button>
         </div>
         <button class="chip rail-shortcut" type="button" popovertarget="railGroups" id="btnRailGroups" data-i18n-title="workspace_groups" data-i18n-aria-label="workspace_groups"><svg class="ui-icon" aria-hidden="true"><use href="#ui-folder"/></svg></button>
@@ -259,14 +268,27 @@
       <button class="batch-btn" id="btnBatchSelectAll" data-i18n="batch_select_all">全选</button>
       <button class="batch-btn" id="btnBatchClear" data-i18n="batch_clear_sel">取消选择</button>
       <button type="button" class="batch-btn" id="btnBatchArrange" data-i18n-aria-label="batch_arrange" data-i18n-title="batch_arrange_hint" title="按当前排序整理选中便签，其他便签保持原位" disabled><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-arrange"/></svg><span data-i18n="batch_arrange">整理选中</span></button>
+      <button type="button" class="batch-btn" id="btnFine" data-i18n-aria-label="fine_layout" data-i18n-title="fine_layout" aria-expanded="false" disabled><svg class="ui-icon" aria-hidden="true"><use href="#ui-cm-align-left"/></svg><span data-i18n="fine_layout">对齐与分布</span></button>
       <button class="batch-btn" id="btnBatchMove" data-i18n-aria-label="batch_move" data-i18n-title="batch_move"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-folder"/></svg><span data-i18n="batch_move">移动到分组</span></button>
       <button class="batch-btn danger" id="btnBatchDelete" data-i18n-aria-label="batch_delete" data-i18n-title="batch_delete"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-trash"/></svg><span data-i18n="batch_delete">批量删除</span></button>
       <button class="batch-btn" id="btnBatchExit" data-i18n-aria-label="batch_exit" data-i18n-title="batch_exit"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-close"/></svg><span data-i18n="batch_exit">退出批量</span></button>
     </div>
 
-    <div id="selectionTools" role="group" class="hidden" data-i18n-aria-label="selection_format">
+    <div id="selectionTools" role="group" class="hidden" data-i18n-aria-label="text_actions">
+      <button type="button" tabindex="-1" data-capture="paste" data-i18n-title="text_paste_hint" data-i18n-aria-label="text_paste">
+        <svg class="ui-icon" aria-hidden="true"><use href="#ui-cm-paste"/></svg><span data-i18n="text_paste"></span>
+      </button>
       <button type="button" tabindex="-1" data-format="bold" data-i18n-title="bold" data-i18n-aria-label="bold"><svg class="ui-icon" aria-hidden="true"><use href="#ui-cm-bold"/></svg></button>
       <button type="button" tabindex="-1" data-format="highlight" data-i18n-title="highlight" data-i18n-aria-label="highlight"><svg class="ui-icon" aria-hidden="true"><use href="#ui-cm-highlight"/></svg></button>
+      <button type="button" tabindex="-1" data-capture="todo" data-i18n-title="text_list_hint">
+        <svg class="ui-icon" aria-hidden="true"><use href="#ui-todo"/></svg><span></span><small></small>
+      </button>
+      <button type="button" tabindex="-1" data-capture="note" data-i18n-title="text_link_hint" data-i18n-aria-label="text_link_hint">
+        <svg class="ui-icon" aria-hidden="true"><use href="#ui-link"/></svg><span data-i18n="text_link"></span>
+      </button>
+      <button type="button" tabindex="-1" data-capture="cancel" data-i18n-title="cancel" data-i18n-aria-label="cancel">
+        <svg class="ui-icon" aria-hidden="true"><use href="#ui-close"/></svg>
+      </button>
     </div>
     <main id="canvas">
       <div id="board"></div>
@@ -282,7 +304,8 @@
       <div id="docList" class="hidden"></div>
       <div class="empty-hint hidden" id="emptyHint">
         <div class="empty-icon" id="emptyHintIcon"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#ui-doc"/></svg></div>
-        <p data-i18n="no_notes">还没有便签</p>
+        <p id="emptyTitle"></p>
+        <p class="sub" id="emptySub"></p>
         <div class="empty-actions">
           <button id="btnEmptyCreate" class="tb-btn empty-create" type="button"><svg class="ui-icon" aria-hidden="true"><use href="#ui-plus"/></svg><span data-i18n="board_new_note">新建便签</span></button>
           <button id="btnEmptyQuick" class="tb-btn secondary empty-create hidden" type="button">
@@ -290,8 +313,7 @@
             <kbd></kbd>
           </button>
         </div>
-        <button id="btnClearFilters" class="tb-btn empty-create hidden" type="button" data-i18n="clear_filters">清除搜索与筛选</button>
-        <p class="sub" data-i18n="no_notes_sub">也可以双击空白处创建</p>
+        <button id="btnClearFilters" class="tb-btn empty-create hidden" type="button">清除搜索与筛选</button>
         <span id="emptyPinTip" class="hidden"><svg class="ui-icon" aria-hidden="true"><use href="#ui-pin"/></svg><span data-i18n="empty_pin_tip">用图钉把便签留在桌面</span></span>
       </div>
     </main>
@@ -308,6 +330,12 @@
       <div id="overviewMap" tabindex="0" role="group" data-i18n-aria-label="map_help" data-i18n-title="map_help">
         <canvas aria-hidden="true"></canvas><div id="overviewFrame"></div>
       </div>
+      <div id="boardMarks">
+        <div class="marks-header"><strong data-i18n="bookmarks"></strong>
+          <button id="markAdd" type="button"><svg class="ui-icon" aria-hidden="true"><use href="#ui-plus"/></svg><span data-i18n="mark_save"></span></button>
+        </div>
+        <div id="markList"></div>
+      </div>
     </section>
     <div id="canvasInkTools" class="hidden" role="group" data-i18n-aria-label="canvas_draw">
       <div class="ink-brushes">
@@ -319,7 +347,7 @@
       <div id="canvasInkColors" class="ink-colors" role="group" data-i18n-aria-label="color"></div>
       <button class="ct-btn ink-exit" id="btnCanvasDrawExit" type="button" data-i18n="canvas_draw_exit">退出涂鸦</button>
     </div>
-    <div id="canvasLinkPrompt" class="hidden"><span id="canvasLinkStatus" role="status"></span><button class="ct-btn" type="button" id="btnCanvasLinkExit" data-i18n="canvas_link_exit">退出</button></div>
+    <div id="canvasLinkPrompt" class="hidden"><span id="canvasLinkStatus" role="status"></span><button class="ct-btn hidden" type="button" id="btnCanvasLinkCreate" data-i18n="canvas_link_create">新建并关联</button><button class="ct-btn" type="button" id="btnCanvasLinkExit" data-i18n="canvas_link_exit">退出</button></div>
   <!-- 全局设置面板 -->
   <section id="settingsPanel" class="hidden" aria-labelledby="settingsTitle" tabindex="-1">
       <header class="sp-header">
@@ -998,18 +1026,22 @@
   <script src="board/workspace-notes.js"></script>
   <script src="board/link-routing.js"></script>
   <script src="board/link-actions.js"></script>
+  <script src="board/link-create.js"></script>
   <script src="board/canvas-links.js"></script>
   <script src="board/canvas-ink.js"></script>
   <script src="board/canvas-gadgets.js"></script>
   <script src="editors/rich-tools.js"></script>
   <script src="workspace-navigation.js"></script>
+  <script src="board/board-find.js"></script>
   <script src="editors/doc-reading.js"></script>
   <script src="editors/doc-tools.js"></script>
   <script src="editors/doc-view.js"></script>
   <script src="editors/task-agenda.js"></script>
+  <script src="editors/task-planning.js"></script>
   <script src="editors/todo-view.js"></script>
   <script src="panels/note-history.js"></script>
   <script src="panels/sidebar-groups.js"></script>
+  <script src="panels/note-palette.js"></script>
   <script src="panels/popovers.js"></script>
   <script src="panels/trash-panel.js"></script>
   <script src="panels/batch-select.js"></script>
@@ -1023,14 +1055,18 @@
   <script src="system/alarm.js"></script>
   <script src="system/dialogs.js"></script>
   <script src="system/ipc-bridge.js"></script>
+  <script src="board/note-reuse.js"></script>
+  <script src="board/fine-layout.js"></script>
   <script src="bind/board-bind.js"></script>
   <script src="board/card-tools.js"></script>
+  <script src="editors/task-text.js"></script>
   <script src="board/selection-tools.js"></script>
   <script src="bind/batch-bind.js"></script>
   <script src="bind/settings-bind.js"></script>
   <script src="bind/appearance-bind.js"></script>
   <script src="notes-view.js"></script>
   <script src="system/quick-capture-bridge.js"></script>
+  <script src="core/write-status.js"></script>
   <script src="core/persistence.js"></script>
   <script src="app.js"></script>
   <script type="module" src="startup.mjs"></script>

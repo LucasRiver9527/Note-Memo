@@ -32,6 +32,7 @@ function returnFromNoteDetail(restoreFocus = true) {
   if (!origin) return;
   $('#canvas').scrollTo(origin.left, origin.top);
   if (!restoreFocus) return;
+  if (origin.findPanel && window.BoardFind?.resume(origin.findPanel)) return;
   if (origin.fromMatches) {
     const panel = $('#otherMatches');
     panel.open = true;
@@ -85,7 +86,7 @@ function syncLinkReturn(mode) {
   if (!back) return false;
   if (linkOrigin && (mode !== 'board' || filter.group !== linkOrigin.destination ||
       filter.query !== linkOrigin.query || filter.archive !== linkOrigin.archive ||
-      !state.notes.includes(linkOrigin.note))) {
+      !state.notes.some(n => n.id === linkOrigin.note.id))) {
     linkOrigin = null;
     $('#board .link-destination')?.classList.remove('link-destination');
   }
@@ -127,17 +128,30 @@ function rememberBoardOrigin(note, fromSearch) {
   const canvas = $('#canvas');
   linkOrigin ||= {
     note, fromSearch, scope: { ...filter }, left: canvas.scrollLeft, top: canvas.scrollTop,
+    selection: [$('#searchInput').selectionStart, $('#searchInput').selectionEnd, $('#searchInput').selectionDirection],
     zoom: boardZoom(), destination: filter.group, archive: filter.archive, query: filter.query
   };
 }
 
-function locateSearchResult(direction) {
+function viewAround(note) {
+  if (linkOrigin?.around) return returnFromLink();
+  if (multiSelect || filter.archive || !boardEls.has(note.id)) return;
+  rememberBoardOrigin(note, true);
+  linkOrigin.matchId = note.id;
+  linkOrigin.around = true;
+  renderAll();
+  locateSearchResult(1, note.id);
+}
+
+function locateSearchResult(direction, pick) {
   if (!filter.query.trim() || docPickerReturn || multiSelect || state.settings.viewMode !== 'board' ||
       $('#canvas').classList.contains('canvas-drawing') || $('#board').classList.contains('canvas-linking')) return false;
   const results = getSortedNotes(visibleNotes());
   if (!results.length) return false;
   const previous = results.findIndex(note => note.id === linkOrigin?.matchId);
-  const index = previous < 0 ? (direction > 0 ? 0 : results.length - 1) :
+  const requested = pick ? results.findIndex(n => n.id === pick) : -1;
+  if (pick && requested < 0) return false;
+  const index = requested >= 0 ? requested : previous < 0 ? (direction > 0 ? 0 : results.length - 1) :
     (previous + direction + results.length) % results.length;
   const note = results[index];
   const card = boardEls.get(note.id);
@@ -148,18 +162,29 @@ function locateSearchResult(direction) {
   $('#searchInput').focus({ preventScroll: true });
   WorkspaceMotion.locate(card);
   highlightLinkedCard(note.id);
+  window.BoardFind?.jumped(note.id);
+  if (linkOrigin.around) scheduleCanvasLinks();
   return true;
 }
 
 function navigateToLinkedNote(id, anchor) {
   const note = state.notes.find(n => n.id === id);
   if (!note) return;
+  if (linkOrigin?.around) {
+    const card = boardEls.get(id);
+    if (!card || !noteInWorkspaceScope(note)) return;
+    WorkspaceMotion.locate(card);
+    highlightLinkedCard(id);
+    linkNavigator.back.focus({preventScroll:true});
+    return;
+  }
   if (note.desktopPin) return revealDesktopNote(id);
   if (isGroupCollapsed(note.groupId)) {
     if (!note.gadget) return openNoteDetail(id, anchor);
     toggleGroupCollapse(note.groupId);
   }
   rememberBoardOrigin(state.notes.find(n => n.id === anchor.closest('.note').dataset.id), false);
+  linkOrigin.around = false;
   linkOrigin.query = '';
   linkOrigin.destination = boardEls.has(id) || filter.group === 'all' ? filter.group : note.groupId || 'ungrouped';
   linkOrigin.archive = !!note.archived;
@@ -176,11 +201,13 @@ function returnFromLink() {
   if (!origin) return;
   linkOrigin = null;
   state.settings.boardZoom = origin.zoom;
+  workspaceMemory?.setZoom(origin.zoom);
   applyLinkFilter(origin.scope);
   $('#canvas').scrollTo(origin.left, origin.top);
   if (origin.fromSearch) {
     $('#board .link-destination')?.classList.remove('link-destination');
     $('#searchInput').focus({ preventScroll: true });
+    $('#searchInput').setSelectionRange(...origin.selection);
     return;
   }
   highlightLinkedCard(origin.note.id);

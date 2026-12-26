@@ -233,7 +233,7 @@ function fixedLayoutRects(movingList) {
     if (!inScope) return;
     const p = effPos(n);
     if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || p.x < 0 || p.y < 0) return;
-    rects.push({ x: p.x, y: p.y, w: n.w || LAYOUT.defaultW, h: n.h || LAYOUT.defaultH });
+    rects.push({ id: n.id, x: p.x, y: p.y, w: n.w || LAYOUT.defaultW, h: Math.max(n.h || 0, LAYOUT.defaultH) });
   });
   return rects;
 }
@@ -311,6 +311,6 @@ function restoreConflict(targets) {
     effPos, setEffPos, activeGroupId, layoutScopeKey, canvasMaxX, initAllLayout,
     orderRefFor, sortPanelGid, ensureOrder, getSortedNotes,
     moveSortBy, moveSortItem, memoReorder, memoReorderAfter, saveCurrentOrder, arrangeNotes, arrangeSelectedNotes,
-    canRestoreSavedLayout, restoreSavedLayout
+    fixedLayoutRects, canRestoreSavedLayout, restoreSavedLayout
   };
 }));

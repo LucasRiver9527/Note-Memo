@@ -13,6 +13,8 @@
   'use strict';
 
 function bindBatch() {
+  NoteReuse.bind();
+  FineLayout.bind();
   $('#btnAdd').onclick = () => {
     if (state.settings.viewMode === 'todo') {
       const n = createEmptyTodoNote();
@@ -272,10 +274,10 @@ function bindBatch() {
   const placeAdd = () => {
     setCompact(compact);
     if (narrowNav.matches) {
-      $('.workspace-heading', header).appendChild(add);
+      $('.workspace-heading', header).append(add,$('#btnTemplates'));
       return;
     }
-    fixedNav.prepend(add);
+    fixedNav.prepend(add,$('#btnTemplates'));
     setNav(false);
   };
   narrowNav.addEventListener('change', placeAdd);

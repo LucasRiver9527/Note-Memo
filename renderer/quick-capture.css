@@ -83,3 +83,16 @@ kbd { margin-left: auto; white-space: nowrap; font: inherit; }
   form { gap: 7px; padding-block: 8px; }
   .paper { padding-block: 7px; }
 }
+
+form { grid-template-rows:auto auto minmax(92px,1fr) auto auto;overflow-y:auto }
+.modes { display:flex;align-items:center;gap:10px;min-width:0 }
+.modes select { height:30px;background:var(--field);max-width:46% }
+#target { flex:1;max-width:none }
+#sample { font-size:12px;color:var(--quiet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.actions { grid-template-columns:minmax(66px,1fr) auto auto minmax(70px,auto);gap:6px }
+.actions:has(#done:not([hidden])) {grid-template-columns:1fr auto auto}
+.append .actions { grid-template-columns:auto minmax(78px,auto);justify-content:end }
+#again { white-space:nowrap }
+.paper :is(textarea,input):focus-visible {outline:none}
+.paper:focus-within {box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--accent) 65%,var(--ink))}
+#capture [hidden]{display:none}

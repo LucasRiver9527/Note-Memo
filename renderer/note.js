@@ -73,14 +73,17 @@ function getSelectedImageSrc() {
   return null;
 }
 
+const showNoteWrite = createWriteStatus(key => tr(key));
 const noteSaves = createDetachedSave({
   capture() {
+    showNoteWrite('saving_edit');
     cleanupRefs();
     const token = window.api.captureNoteDraft(note);
     if (!token) console.error('[note] 恢复草稿写入失败');
     return token;
   },
   write(draftToken) {
+    showNoteWrite('saving_edit');
     clearTimeout(saveTimer);
     saveTimer = null;
     return window.api.noteUpdate(note, { draftToken });
@@ -99,6 +102,7 @@ function saveNow() {
 }
 
 function showSaveResult(ok) {
+  showNoteWrite(ok ? 'saved_edit' : 'failed_edit');
   const warning = $('#noteSaveWarning');
   warning.classList.toggle('hidden', ok);
   warning.querySelector('span').textContent = tr('save_pending');
@@ -283,7 +287,58 @@ function wireTodo() {
   }
 }
 
-/* ============ 右键菜单 ============ */
+// The compact header shares the mounted timer's deadline and wake-ups. A
+// duration being edited is only a preview, never the rolled countdown.
+function updateRollClock(value, running, paused) {
+  const badge = $('#dnStatus');
+  const text = $('span', badge);
+  if (text.textContent !== value) text.textContent = value;
+  const icon = running ? '#ui-play' : paused ? '#ui-pause' : '#ui-clock';
+  const use = $('use', badge);
+  if (use.getAttribute('href') !== icon) use.setAttribute('href', icon);
+}
+
+function wireRoll(wrap, initial) {
+  const button = $('#dnRoll');
+  const badge = $('#dnStatus');
+  const header = $('.dn-head');
+  const toggle = () => window.api.toggleNoteRoll(noteId);
+  button.onclick = toggle;
+  header.addEventListener('dblclick', event => {
+    if (!button.disabled && !event.target.closest('button, input')) toggle();
+  });
+  if (note.gadget?.kind === 'timer') {
+    badge.classList.remove('hidden');
+    badge.setAttribute('role', 'timer');
+  }
+  function show(rolled) {
+    if (rolled) {
+      if ($('#dnBody').contains(document.activeElement) || document.activeElement === $('#dnTitle')) {
+        button.focus({ preventScroll: true });
+      }
+      $('#dnRollTitle').textContent = note.gadget ? tr('gadget_' + note.gadget.kind) : note.title?.trim() || tr('untitled');
+      if (note.type === 'todo' && !note.gadget) {
+        const items = note.items || [];
+        $('span', badge).textContent = items.filter(item => item.done).length + ' / ' + items.length;
+        badge.classList.remove('hidden');
+      }
+    }
+    wrap.classList.toggle('rolled', !!rolled);
+    button.title = tr(rolled ? 'expand_note' : 'roll_up_note');
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-expanded', String(!rolled));
+    if (rolled && button.disabled) toggle();
+  }
+  // Never leave a failed write or its retry button behind a collapsed header.
+  const warning = $('#noteSaveWarning');
+  new MutationObserver(() => {
+    button.disabled = !warning.classList.contains('hidden');
+    if (button.disabled && wrap.classList.contains('rolled')) toggle();
+  }).observe(warning, { attributes: true, attributeFilter: ['class'] });
+  window.api.onNoteRolled(show);
+  show(initial);
+}
+
 async function init() {
   const r = await window.api.noteGet(noteId);
   note = r.note;
@@ -342,6 +397,7 @@ async function init() {
     }
   });
 
+  wireRoll(wrap, r.rolled);
   const title = $('#dnTitle');
   if (note.gadget) {
     wrap.classList.add('desktop-gadget');
@@ -357,6 +413,7 @@ async function init() {
       canEdit: () => true,
       dispatch: action => sendGadgetAction(noteId, action),
       notes: () => [],
+      onClock: updateRollClock,
       language: lang
     });
     window.api.onNoteChanged(updated => {

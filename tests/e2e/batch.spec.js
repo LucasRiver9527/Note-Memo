@@ -11,7 +11,7 @@ function v128SelectionNote(id, x, y, extra = {}) {
 async function v128BatchBarFits(win) {
   await expect.poll(() => win.locator('#batchBar').evaluate((bar) => {
     const box = bar.getBoundingClientRect();
-    const rects = Array.from(bar.children).filter((e) => !e.classList.contains('hidden')).map((e) => e.getBoundingClientRect());
+    const rects = Array.from(bar.children).filter((e) => !e.hidden && !e.classList.contains('hidden')).map((e) => e.getBoundingClientRect());
     let overlaps = 0;
     for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
       const a = rects[i], b = rects[j];

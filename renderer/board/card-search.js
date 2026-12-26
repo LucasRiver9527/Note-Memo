@@ -130,6 +130,8 @@ function locateCardSearch(el, n) {
   if (el.closest('#board')) {
     WorkspaceMotion.stopTravel();
     rememberBoardOrigin(n, true);
+    linkOrigin.matchId = n.id;
+    window.BoardFind?.jumped(n.id);
     syncLinkReturn('board');
     highlightLinkedCard(n.id);
   }
@@ -208,5 +210,5 @@ function bindCardSearch(el, n) {
   });
 }
 
-  return { cardPlainTextMap, cardRenderedSearchSources, noteSearchContentMatches, bindCardSearch, refreshCardSearch };
+  return { noteSearchUnits, cardPlainTextMap, cardRenderedSearchSources, noteSearchContentMatches, bindCardSearch, refreshCardSearch };
 }));

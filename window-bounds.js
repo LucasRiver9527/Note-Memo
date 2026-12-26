@@ -14,15 +14,19 @@ function overlaps(a, b) {
 
 // BrowserWindow and Electron screen rectangles use DIP coordinates, including the work-area origin.
 function resolveWindowBounds(screen, saved, {
-  defaultWidth = DEFAULT_WIDTH, defaultHeight = DEFAULT_HEIGHT, minWidth = MIN_WIDTH, minHeight = MIN_HEIGHT
+  defaultWidth = DEFAULT_WIDTH, defaultHeight = DEFAULT_HEIGHT, minWidth = MIN_WIDTH, minHeight = MIN_HEIGHT, matchHeight = undefined
 } = {}) {
   const primary = screen.getPrimaryDisplay();
   const width = isScreenInteger(saved?.width) && saved.width > 0 ? saved.width : defaultWidth;
   const height = isScreenInteger(saved?.height) && saved.height > 0 ? saved.height : defaultHeight;
   const hasPosition = isScreenInteger(saved?.x) && isScreenInteger(saved?.y);
-  const requested = hasPosition ? { x: saved.x, y: saved.y, width, height } : null;
+  // A rolled note can sit above a second display. Match the visible header,
+  // not the footprint of the (still hidden) expanded sheet below it.
+  const requested = hasPosition ? { x: saved.x, y: saved.y, width, height: matchHeight || height } : null;
   const matching = requested ? screen.getDisplayMatching(requested) : null;
-  const visible = matching && overlaps(requested, matching.bounds);
+  // With a scale override Electron can return a work area extending past
+  // display.bounds. A window in that work area is still on this display.
+  const visible = matching && (overlaps(requested, matching.bounds) || overlaps(requested, matching.workArea));
   const area = visible ? matching.workArea : primary.workArea;
   const winWidth = Math.max(minWidth, Math.min(width, area.width));
   const winHeight = Math.max(minHeight, Math.min(height, area.height));

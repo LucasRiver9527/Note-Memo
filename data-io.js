@@ -274,7 +274,7 @@ function atomicReplace(filePath, contents, fsx, beforeReplace) {
 }
 
 // The caller serializes complete read-modify-write operations.
-async function atomicWriteAsync(filePath, data, fs = nodeFs.promises) {
+async function atomicWriteAsync(filePath, data, fs = nodeFs.promises, { preserveBackup = false } = {}) {
   if (!isValidDataShape(data)) return false;
   let contents;
   try { contents = JSON.stringify(data, null, 2); }
@@ -282,7 +282,9 @@ async function atomicWriteAsync(filePath, data, fs = nodeFs.promises) {
   return atomicReplaceAsync(filePath, contents, fs, async () => {
     const previous = await fs.readFile(filePath, 'utf-8').catch(() => null);
     if (parseStoredData(previous)) {
-      await fs.copyFile(filePath, filePath + '.bak').catch(error => {
+      const flags = preserveBackup ? nodeFs.constants.COPYFILE_EXCL : 0;
+      await fs.copyFile(filePath, filePath + '.bak', flags).catch(error => {
+        if (preserveBackup && error.code === 'EEXIST') return;
         console.error('[data-io] 生成 .bak 失败（继续写入）：', error.message);
       });
     }

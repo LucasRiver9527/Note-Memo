@@ -5,6 +5,12 @@ let pendingMainWrite = null;
 let pendingEditToken = null;
 
 let saveFailed = false;
+const showWriteStatus = createWriteStatus(key => t(key));
+let reportingEdit = false;
+function markEditPending() {
+  reportingEdit = true;
+  showWriteStatus('saving_edit');
+}
 
 async function flushPendingWorkspaceSave() {
   if (saveTimer) return saveNow();
@@ -15,24 +21,58 @@ async function flushPendingWorkspaceSave() {
 function showSaveWarning(visible) {
   saveFailed = visible;
   const warning = $('#saveWarning');
-  warning.classList.toggle('hidden', !visible || dataReadonly);
-  $('button', warning).onclick = () => saveNow();
+  const host = $('#toast');
+  if (!visible || dataReadonly) {
+    clearToast('save');
+    if (host.contains(warning)) {
+      warning.classList.add('hidden');
+      host.before(warning);
+      if (!host.childElementCount) host.classList.add('hidden');
+    }
+    return;
+  }
+  if (host.contains(warning)) return;
+  // Keep the reason and existing retry control in one persistent row. It
+  // survives both transient timers and unrelated notifications.
+  clearToast('save');
+  const label = $('span', warning);
+  label.dataset.i18n = 'toast_save_failed';
+  label.textContent = t('toast_save_failed');
+  warning.classList.add('feedback-item');
+  warning.dataset.tone = 'error';
+  warning.classList.remove('hidden');
+  host.prepend(warning);
+  host.classList.remove('hidden');
+  const retry = /** @type {HTMLButtonElement} */ ($('button', warning));
+  retry.onclick = async () => {
+    retry.disabled = true;
+    try { await saveNow(); }
+    finally { retry.disabled = false; }
+  };
 }
 
 /** @param {AppData} data @param {WorkspaceSaveOptions} opts */
 function writeMainData(data, opts) {
   const attempt = ++saveAttempt;
-  pendingMainWrite = window.api.saveData(data, opts).then(() => {
-    if (attempt === saveAttempt) {
+  if (reportingEdit) markEditPending();
+  pendingMainWrite = window.api.saveData(data, opts).then(ok => {
+    if (ok !== true) throw new Error('Workspace write was not acknowledged');
+    // An edit may already be queued inside the debounce interval.
+    if (attempt === saveAttempt && !saveTimer) {
+      if (reportingEdit) {
+        showWriteStatus('saved_edit');
+        reportingEdit = false;
+      }
+      if (opts.replace) historyRecording = false;
       saveErrorShown = false;
       showSaveWarning(false);
       if (!saveTimer && !opts.replace) window.dispatchEvent(new Event('workspace-saved'));
     }
     return true;
-  }, (err) => {
-    if (attempt === saveAttempt) {
-      reportSaveError(err);
-      if (!opts.replace) showSaveWarning(true);
+  }).catch(err => {
+    if (attempt === saveAttempt && !saveTimer) {
+      if (reportingEdit) showWriteStatus("failed_edit");
+      reportSaveError(err, !opts.replace);
     } else console.error('[save] 早期写入失败：', err);
     return false;
   }).finally(() => {
@@ -43,11 +83,14 @@ function writeMainData(data, opts) {
 
 // 保存失败提示：不静默丢数据（已尝试 toast 一次，避免每次保存都弹）
 // （saveErrorShown 见 core/app-state.js）
-function reportSaveError(err) {
+function reportSaveError(err, canRetry = false) {
   console.error('[save] 数据保存失败：', err);
-  if (!saveErrorShown) {
+  if (canRetry) {
     saveErrorShown = true;
-    try { toast(t('toast_save_failed')); } catch (_) {}
+    showSaveWarning(true);
+  } else if (!saveErrorShown) {
+    saveErrorShown = true;
+    try { toast(t('toast_save_failed'), { tone: 'error', channel: 'save' }); } catch (_) {}
   }
 }
 
@@ -67,12 +110,13 @@ async function exportRecoveryFiles(event) {
   try {
     const result = await window.api.exportRecoveryFiles();
     if (result.ok === true) {
-      toast(t(result.partial ? 'recovery_export_partial' : 'recovery_export_done') + result.path);
+      toast(t(result.partial ? 'recovery_export_partial' : 'recovery_export_done') + result.path,
+        { tone: result.partial ? 'warning' : 'success', channel: 'recovery' });
     } else if (!result.canceled) {
-      toast(t('toast_export_fail') + result.error);
+      toast(t('toast_export_fail') + result.error, { tone: 'error', channel: 'recovery' });
     }
   } catch (error) {
-    toast(t('toast_export_fail') + error.message);
+    toast(t('toast_export_fail') + error.message, { tone: 'error', channel: 'recovery' });
   } finally {
     button.disabled = false;
   }
@@ -103,12 +147,13 @@ function enterDataReadonly(messageKey = 'toast_data_corrupt_locked') {
       bar.classList.remove('hidden');
     }
   } catch (_) {}
-  try { toast(t(messageKey)); } catch (_) {}
+  try { toast(t(messageKey), { tone: 'warning', channel: 'readonly' }); } catch (_) {}
 }
 
 function exitDataReadonly() {
   if (!dataReadonly) return;
   dataReadonly = false;
+  clearToast('readonly');
   document.body.classList.remove('data-readonly');
   syncReadonlyExportControls();
   try {
@@ -120,6 +165,7 @@ function exitDataReadonly() {
 /** @param {WorkspaceSaveOptions & { editedNote?: Note }} [options] */
 function save({ editedNote, ...opts } = {}) {
   if (dataReadonly) return; // 损坏只读：不发起写入，避免覆盖唯一坏文件
+  if (editedNote || document.activeElement?.closest('#workspace :is(input,textarea,[contenteditable=true]):not(#searchInput)')) markEditPending();
   if (editedNote) cleanupRefs(editedNote);
   else state.notes.forEach(cleanupRefs);
   const draftToken = (editedNote && pendingEditToken && window.api.captureDraftEdit(pendingEditToken, editedNote))

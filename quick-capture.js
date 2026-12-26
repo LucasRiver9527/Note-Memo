@@ -40,8 +40,8 @@ function createQuickCapture({ getMainContents }) {
       return;
     }
     const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-    const width = Math.min(454, workArea.width);
-    const height = Math.min(365, workArea.height);
+    const width = Math.min(490, workArea.width);
+    const height = Math.min(406, workArea.height);
     win = new BrowserWindow({
       width, height,
       x: Math.round(workArea.x + (workArea.width - width) / 2),
@@ -105,20 +105,26 @@ function createQuickCapture({ getMainContents }) {
         if (typeof input.title !== 'string' || typeof input.content !== 'string') return 'failed';
         const title = input.title.slice(0, 160).trim();
         const content = input.content.slice(0, 50000);
-        if (!title && !content.trim()) return 'empty';
+        const mode = ['todo','template','append'].includes(input.mode) ? input.mode : 'note';
+        const key = typeof input.key === 'string' ? input.key.slice(0,160) : '';
+        if ((mode === 'append' || mode === 'template') && !key) return 'missing';
+        if (!content.trim() && mode !== 'template' && (!title || mode !== 'note')) return 'empty';
         const groupId = typeof input.groupId === 'string' ? input.groupId : null;
         const color = typeof input.color === 'string' && /^#[0-9a-f]{6}$/i.test(input.color) ? input.color : null;
         retryPinId = null;
         draftId ||= 'quick-' + randomUUID();
-        payload = { id: draftId, title, content, groupId, color, pin: input.pin === true };
+        payload = { id: draftId, title, content, groupId, color, mode, key, pin: input.pin === true && mode !== 'append' };
       }
       saving = true;
       try {
         const result = await callWorkspace('save', payload);
+        // Conflict keeps the UI text, but a new selection must not replay a
+        // previously failed mutation against a different target.
+        if (result === 'conflict') draftId = null;
         if (result === 'saved' || result === 'unpinned') {
           retryPinId = result === 'unpinned' ? payload.id : null;
           draftId = null;
-          if (result === 'saved') win?.hide();
+          if (result === 'saved' && input.again !== true) win?.hide();
         }
         return result || 'failed';
       } finally {

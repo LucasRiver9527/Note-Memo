@@ -61,9 +61,10 @@ function createNoteStore(getUserDataPath) {
     return recordWrite(DataIO.atomicWrite(dataPath(), data), data);
   }
 
-  async function writeDataAsync(data, opts) {
+  // Backup policy is internal. Never take it from the renderer's save options.
+  async function writeDataAsync(data, opts, policy) {
     if (isDataLocked() && !opts?.force) return false;
-    return recordWrite(await DataIO.atomicWriteAsync(dataPath(), data), data);
+    return recordWrite(await DataIO.atomicWriteAsync(dataPath(), data, undefined, policy), data);
   }
 
   function recordWrite(ok, data) {

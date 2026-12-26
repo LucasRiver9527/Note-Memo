@@ -156,12 +156,12 @@ function bindSettings() {
   $('#changelogOverlay').onclick = (e) => { if (e.target.id === 'changelogOverlay') closeChangelog(); };
 
   $('#btnCheckUpdate').onclick = async () => {
-    toast(t('checking_update'));
+    toast(t('checking_update'), { tone: 'info', channel: 'update' });
     const r = await window.api.checkUpdate();
     if (r && r.ok) {
-      if (!r.isUpdateAvailable) toast(t('up_to_date'));
+      if (!r.isUpdateAvailable) toast(t('up_to_date'), { tone: 'success', channel: 'update' });
     } else {
-      toast(t('check_update_fail') + (r && r.error ? (' ' + r.error) : ''));
+      toast(t('check_update_fail') + (r && r.error ? (' ' + r.error) : ''), { tone: 'error', channel: 'update' });
     }
   };
 
@@ -201,7 +201,7 @@ function bindSettings() {
       const r = await window.api.setAutoLaunch(e.target.checked);
       if (!r || !r.ok) {
         e.target.checked = !e.target.checked; // 失败回滚
-        toast((r && r.error) || 'Failed to set auto start');
+        toast((r && r.error) || 'Failed to set auto start', { tone: 'error' });
         return;
       }
       e.target.checked = !!r.enabled;
@@ -246,18 +246,18 @@ function bindSettings() {
 
   $('#btnExport').onclick = async () => {
     const r = await window.api.exportData(AppState.workspaceData());
-    if (r.ok) toast(t('toast_exported') + r.path);
-    else if (!r.canceled) toast(t('toast_export_fail') + r.error);
+    if (r.ok) toast(t('toast_exported') + r.path, { tone: 'success', channel: 'export' });
+    else if (!r.canceled) toast(t('toast_export_fail') + r.error, { tone: 'error', channel: 'export' });
   };
   $('#btnNoteHistory').onclick = () => openNoteHistory();
   $('#btnCleanupMedia').onclick = async () => {
     const ok = await confirmModal(t('confirm_cleanup_title'), t('confirm_cleanup_msg'));
     if (!ok) return;
     const r = await window.api.cleanupOrphanMedia();
-    if (r.ok) toast(t('toast_cleanup_ok').replace('{n}', r.freedCount).replace('{m}', (r.freedBytes / 1024 / 1024).toFixed(1)));
-    else if (r.error === 'backup-unreadable' || r.error === 'history-unreadable') toast(t('cleanup_unverified'));
-    else if (r.error === 'draft-pending') toast(t('cleanup_draft_pending'));
-    else toast(t('toast_cleanup_fail') + (r.error || ''));
+    if (r.ok) toast(t('toast_cleanup_ok').replace('{n}', r.freedCount).replace('{m}', (r.freedBytes / 1024 / 1024).toFixed(1)), { tone: 'success', channel: 'cleanup' });
+    else if (r.error === 'backup-unreadable' || r.error === 'history-unreadable') toast(t('cleanup_unverified'), { tone: 'warning', channel: 'cleanup' });
+    else if (r.error === 'draft-pending') toast(t('cleanup_draft_pending'), { tone: 'warning', channel: 'cleanup' });
+    else toast(t('toast_cleanup_fail') + (r.error || ''), { tone: 'error', channel: 'cleanup' });
   };
   async function applyBackup(data, fullBackupToken) {
     const migrated = migrateData(data, uid);
@@ -294,7 +294,7 @@ function bindSettings() {
     renderAll();
     applyLanguage();
     switchTab(fullBackupToken ? 'backup' : 'appearance');
-    toast(t('toast_imported'));
+    toast(t('toast_imported'), { tone: 'success', channel: 'backup' });
   }
 
   let fullBackupBusy = false;
@@ -308,7 +308,7 @@ function bindSettings() {
     try {
       await operation();
     } catch (error) {
-      toast(t(errorKey) + error.message);
+      toast(t(errorKey) + error.message, { tone: 'error', channel: 'backup' });
     } finally {
       status.textContent = '';
       buttons.forEach((button) => { button.disabled = false; });
@@ -323,7 +323,7 @@ function bindSettings() {
       const result = await window.api.exportFullBackup();
       if (result.ok) {
         renderLastFullBackup(result.exportedAt);
-        toast(t('toast_backup_ok') + result.path);
+        toast(t('toast_backup_ok') + result.path, { tone: 'success', channel: 'backup' });
       } else if (!result.canceled) throw new Error(result.error);
     }, 'toast_backup_fail');
   }
@@ -350,7 +350,7 @@ function bindSettings() {
     const result = await window.api.importData();
     if (result.ok && await confirmModal(t('confirm_import_title'), t('confirm_import_msg'))) {
       await applyBackup(result.data);
-    } else if (!result.ok && !result.canceled) toast(t('toast_import_fail') + result.error);
+    } else if (!result.ok && !result.canceled) toast(t('toast_import_fail') + result.error, { tone: 'error', channel: 'backup' });
   };
 
   $('#btnArrange').onclick = () => { if (arrangeNotes()) toast(t('toast_arranged_menu')); };

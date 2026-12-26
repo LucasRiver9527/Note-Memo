@@ -24,17 +24,39 @@ async function pinNoteToDesktop(n) {
       console.error('[note] 钉到桌面失败：', err);
     }
     if (pinned !== true) {
-      toast(t('toast_pin_failed'));
+      toast(t('toast_pin_failed'), { tone: 'error', channel: 'pin' });
       return false;
     }
     pushUndo();
     n.desktopPin = true;
     renderAll();
-    toast(t('toast_pinned'));
+    toast(t('pin_destination'), { tone: 'success', channel: 'pin',
+      label: t('pin_reveal'), run: () => revealDesktopNote(n.id) });
     return true;
   } finally {
     desktopPinPending.delete(n.id);
   }
+}
+
+// An action toast can outlive other edits. Restore just this membership,
+// never undo whichever edit happens to be at the top of the stack.
+function moveToUngrouped(n) {
+  if (dataReadonly || !n.groupId || !state.notes.includes(n)) return;
+  const prior = n.groupId;
+  pushUndo();
+  n.groupId = null;
+  n.updatedAt = Date.now();
+  save();
+  renderAll();
+  toast(t('moved_ungrouped'), { label: t('undo'), channel: 'membership', run: () => {
+    if (dataReadonly || n.groupId || !state.notes.includes(n) ||
+        !state.groups.some(g => g.id === prior)) return;
+    pushUndo();
+    n.groupId = prior;
+    n.updatedAt = Date.now();
+    save();
+    renderAll();
+  }});
 }
 
 function toggleContentLock(n) {
@@ -52,7 +74,7 @@ function wireCommon(el, n) {
   const todoTexts = $$('.todo-text', el);
 
   el.addEventListener('contextmenu', (e) => {
-    if (e.target.closest('button') && !e.target.closest('.canvas-gadget .gadget-body')) return;
+    if (e.target.closest('button') && !e.target.closest('.canvas-gadget .gadget-body,.inline-img')) return;
     showNoteContextMenu(e, n);
   });
   const checkboxes = $$('.todo-item input[type=checkbox]', el);
@@ -94,29 +116,6 @@ function wireCommon(el, n) {
       n.updatedAt = now;
       if (minuteChanged) refreshFoot(el, n);
       save({ editedNote: n });
-    });
-    content.addEventListener('paste', async (e) => {
-      const cd = e.clipboardData || window.clipboardData;
-      const text = cd ? cd.getData('text/plain') : '';
-      const pasteRange = TextEditing.selectionWithin(content);
-      const items = (cd && cd.items) ? Array.from(cd.items) : [];
-      const hasImage = items.some((it) => it.type && it.type.indexOf('image') === 0);
-      if (copiedImage) {
-        e.preventDefault();
-        insertImageReferenceAtCursor(n, copiedImage.src, copiedImage.w);
-        return;
-      }
-      e.preventDefault();
-      const files = await window.api.readClipboardFiles();
-      if (files && files.length) {
-        await insertPastedFilesAtCursor(n, files);
-        return;
-      }
-      if (hasImage) {
-        await handleImagePaste(cd, n);
-        return;
-      }
-      if (text && pasteRange) TextEditing.insertText(content, text, { range: pasteRange });
     });
     content.addEventListener('drop', async (e) => {
       e.preventDefault();
@@ -163,7 +162,7 @@ function wireCommon(el, n) {
           const imgObj = (n.images || []).find((im) => im.src === imgSrc);
           copiedImage = { src: imgSrc, w: (imgObj && imgObj.w) || 200 };
           window.api.copyImage(imgSrc);
-          toast(t('toast_img_copied'));
+          toast(t('toast_img_copied'), { tone: 'success', channel: 'image' });
         } else {
           copiedImage = null;
         }
@@ -206,16 +205,8 @@ function wireCommon(el, n) {
   onTool('.t-group', (e) => {
     e.stopPropagation();
     if (n.gadget) { openGroupPop(el, n); return; }
-    if (n.groupId) {
-      const gname = (state.groups.find((g) => g.id === n.groupId) || {}).name;
-      n.groupId = null;
-      n.updatedAt = Date.now();
-      save();
-      renderAll();
-      toast(t('toast_unpin') + (gname ? '「' + gname + '」' : ''));
-    } else {
-      openGroupPop(el, n);
-    }
+    if (n.groupId) moveToUngrouped(n);
+    else openGroupPop(el, n);
   });
   onTool('.t-desktop', (e) => {
     e.stopPropagation();
@@ -229,7 +220,7 @@ function wireCommon(el, n) {
       insertImageByUrl(n, r.url);
     } else {
       clearSavedSelection();
-      if (!r.canceled) toast(t('toast_img_saved_fail') + r.error);
+      if (!r.canceled) toast(t('toast_img_saved_fail') + r.error, { tone: 'error', channel: 'image' });
     }
   });
   onTool('.t-table', (e) => {
@@ -302,12 +293,21 @@ function wireNoteEvents(el, n) {
     startDrag(el, n, e);
   };
   head.addEventListener('pointerdown', grab);
+  // In batch overview the summary covers the header. Keep its top strip
+  // draggable, while a click on the body still toggles membership.
+  el.addEventListener('pointerdown', e => {
+    if (e.target !== el || !multiSelect || !selectedNotes.has(n.id) ||
+        !el.querySelector('.zoom-preview')?.getClientRects().length) return;
+    const rect = el.getBoundingClientRect();
+    if (e.clientY - rect.top < Math.min(rect.height / 2, Math.max(18, 40 * boardZoom()))) grab(e);
+  });
   $('.board-cover', el)?.addEventListener('pointerdown', grab);
 
   const handle = $('.resize-handle', el);
+  wireResize(el,n,handle);
   handle.addEventListener('pointerdown', (e) => {
     if (BoardNavigation.anchor) return;
-    if (e.button !== 0 || !e.isPrimary || dataReadonly) return;
+    if (multiSelect || e.button !== 0 || !e.isPrimary || dataReadonly) return;
     e.preventDefault();
     e.stopPropagation();
     handle.setPointerCapture(e.pointerId);
@@ -315,7 +315,7 @@ function wireNoteEvents(el, n) {
   });
 
   el.addEventListener('mousedown', (e) => {
-    if (BoardNavigation.anchor) return;
+    if (BoardNavigation.anchor || e.target.closest('.zoom-preview')) return;
     if (multiSelect) {
       if (isBatchDragging) return;
       e.preventDefault();
@@ -373,5 +373,5 @@ function bringToFront(el) {
   el.classList.add('focused');
 }
 
-  return { pinNoteToDesktop, toggleContentLock, wireCommon, wireNoteEvents, wireMemoEvents, bringToFront };
+  return { moveToUngrouped, isDesktopPinPending: id => desktopPinPending.has(id), pinNoteToDesktop, toggleContentLock, wireCommon, wireNoteEvents, wireMemoEvents, bringToFront };
 }));

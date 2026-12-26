@@ -6,6 +6,7 @@
   'use strict';
   function dayKey(date, offset = 0) {
     const d = new Date(date);
+    d.setHours(12,0,0,0);
     d.setDate(d.getDate() + offset);
     const pad = value => String(value).padStart(2, '0');
     return String(d.getFullYear()).padStart(4,'0') + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
@@ -15,6 +16,14 @@
     const value = item?.plannedDay;
     return typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value) &&
       dayKey(value + 'T12:00') === value ? value : '';
+  }
+
+  // Missing dates in old saves inherit the note bell's grouping. An explicit
+  // empty date lets one item opt out without changing that bell or its peers.
+  function canPlan(item, day, reminder) {
+    if (typeof day !== 'string' || (day && !plan({plannedDay:day}))) return false;
+    return day !== plan(item) || (!day && item.plannedDay !== '' &&
+      !!reminder?.enabled && Number.isFinite(Date.parse(reminder.time)));
   }
 
   function group(entries, when, kind, now = Date.now()) {
@@ -34,14 +43,15 @@
       let linked = false;
       if (kind !== 'reminders') for (const item of items) {
         const day = plan(item);
-        const key = item.done ? 'done' : day ? period(day) : reminderPeriod;
+        const unscheduled = item.plannedDay === '';
+        const key = item.done ? 'done' : unscheduled ? 'undated' : day ? period(day) : reminderPeriod;
         if (!matches(key)) continue;
         // Show the note bell once next to the first matching task. Completing
         // the last item leaves the independent reminder visible and editable.
-        const bell = !linked && includeReminder && key === reminderPeriod &&
+        const bell = !unscheduled && !linked && includeReminder && key === reminderPeriod &&
           (!day || day === due) && kind === 'all';
         if (bell) linked = true;
-        periods.get(key).push({note, item, bell, day:day || due, time: day && !bell ? NaN : at});
+        periods.get(key).push({note, item, bell, day:unscheduled ? '' : day || due, time: unscheduled || (day && !bell) ? NaN : at});
       }
       if (includeReminder && !linked && kind !== 'tasks' && matches(reminderPeriod)) {
         periods.get(reminderPeriod).push({note, bell:true, day:due, time:at});
@@ -54,5 +64,5 @@
     }
     return periods;
   }
-  return {dayKey, plan, group};
+  return {dayKey, plan, canPlan, group};
 });

@@ -30,11 +30,30 @@
 #board .note-tools.compact-tools:popover-open {
   position: fixed; inset: auto; margin: 0; padding: 4px; width: max-content; height: max-content;
   display: flex; align-items: center; gap: 2px; overflow: visible; cursor: default;
-  background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
-  color: var(--fg); box-shadow: 0 2px 5px #0001, 0 6px 16px -5px #0002;
+  --strip-rim: #ffffffc9;
+  --strip-fill: color-mix(in srgb, var(--note-color, var(--accent)) 20%, var(--bg));
+  background: var(--strip-fill);
+  border: 1px solid var(--border); border-radius: 13px;
+  color: var(--fg);
+  box-shadow: 0 1px 3px #17252214, 0 6px 16px -5px #142f3526, inset 0 1px 1px var(--strip-rim);
+  body:not(.light-mode) & {
+    --strip-rim: #ffffff33;
+    --strip-fill: color-mix(in srgb, var(--note-color, var(--accent)) 12%, var(--bg));
+  }
+  @media (prefers-reduced-transparency: no-preference) {
+    body.menu-acrylic & {
+      background: color-mix(in srgb, var(--strip-fill) 89%, transparent);
+      backdrop-filter: blur(12px) saturate(1.15);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: strip-appear 125ms ease-out;
+  }
+  button:is(:hover,:focus-visible) { background: color-mix(in srgb, currentColor 8%, transparent); }
+  button:active { background: color-mix(in srgb, currentColor 14%, transparent); }
   .compact-quick-tools { max-width: none; opacity: 1; pointer-events: auto; overflow: visible; gap: 2px; }
-  button { width: 30px; height: 30px; border-radius: 8px; opacity: 1; }
-  .ui-icon { width: 16px; height: 16px; }
+  button { width: 34px; height: 34px; padding:0; border-radius: 8px; opacity: 1; }
+  button .ui-icon { width: 18px; height: 18px; flex:none; }
   .t-more:hover { background: var(--bg-soft); }
   &::before { content: ""; position: absolute; }
   &[data-side="above"]::before { inset: 100% 0 -8px; }
@@ -46,6 +65,7 @@
     .compact-quick-tools { flex-direction: column; }
   }
 }
+@keyframes strip-appear { from { opacity: .55; } }
 #board .ungrouped .note-foot .link-count { order: -1; padding-inline-start: 0; }
 @container board-note (max-width: 285px) {
   #board .ungrouped .note-foot:has(.link-count):has(.reminder-chip) {
@@ -58,14 +78,50 @@
 
 #selectionTools {
   position: absolute; z-index: 6; display: flex; align-items: center; gap: 2px;
-  padding: 2px; background: var(--bg); color: var(--fg); border: 1px solid var(--border);
-  border-radius: 10px; box-shadow: 0 1px 3px #0001, 0 6px 18px -4px #0003;
+  background: var(--bg); color: var(--fg); border: 1px solid var(--border);
 }
 #selectionTools button {
-  display: grid; place-items: center; width: 32px; height: 24px; border: none;
+  width: 32px; border: none;
   border-radius: 7px; color: inherit; background: transparent; cursor: pointer;
 }
-#selectionTools button:hover { background: var(--bg-soft); }
+/* Text actions share one anchor. Keep the selection and the insertion point
+   exposed, folding labels before allowing the strip to touch a neighbour. */
+#selectionTools {
+  gap: 3px; padding: 4px; border-radius: 12px;
+  box-shadow: 0 2px 4px #132a3710, 0 7px 18px -5px #132a3730, inset 0 1px 1px #ffffff38;
+}
+#selectionTools button {
+  display: inline-flex; align-items: center; justify-content:center; gap: 6px;
+  height: 28px; font-size: 13px; white-space: nowrap;
+}
+#selectionTools.snug { padding-block:2px; }
+#selectionTools.snug button { height:24px; }
+#selectionTools button[data-capture] { width: auto; padding-inline: 8px; }
+#selectionTools .ui-icon { width: 16px; height:16px; }
+#selectionTools [data-capture=todo] { color:var(--fg); background:var(--accent-soft); }
+#selectionTools [data-capture=todo] svg { color:color-mix(in srgb,var(--accent-contrast) 66%,var(--fg)); }
+#selectionTools [data-capture=todo]:hover { box-shadow: inset 0 0 0 1px currentColor; }
+#selectionTools [data-capture=todo] small { font-size:12px; font-variant-numeric:tabular-nums; font-weight:600; }
+#selectionTools button.chosen { outline: 1px solid var(--accent-contrast); outline-offset:-1px; }
+#selectionTools button:hover { background-color:color-mix(in srgb, currentColor 9%, transparent); }
+#selectionTools:not(.pasting) :is([data-capture=paste],[data-capture=cancel]),
+#selectionTools.pasting [data-format], #selectionTools.link-only [data-capture=todo],
+#selectionTools.format-only [data-capture], #selectionTools small:empty,
+#selectionTools.compact [data-capture=note] span { display:none; }
+#selectionTools.compact [data-capture=todo] :is(span,small) { display:none; }
+#selectionTools.compact:not(.pasting,.format-only) {
+  display:grid; grid-template-columns: repeat(2,32px);
+}
+#selectionTools:not(.compact) small:not(:empty) {
+  padding-inline:4px; border-radius:5px; background:color-mix(in srgb,var(--fg) 7%,transparent);
+}
+@media (prefers-reduced-transparency:no-preference) {
+  body.menu-acrylic #selectionTools {
+    background: color-mix(in srgb, var(--bg) 93%, transparent);
+    backdrop-filter: blur(12px) saturate(1.1);
+  }
+}
+
 #selectionTools button[aria-pressed="true"] { background: var(--accent-soft); }
 #selectionTools button[data-format="highlight"] { position: relative; padding-bottom: 3px; }
 #selectionTools button[data-format="highlight"]::after {
@@ -312,3 +368,28 @@
   .gadget-time { font-size: clamp(24px, min(17cqw, (100cqh - 78px) / 1.12), 48px); }
   .gadget-duration-editor { gap: 3px; }
 }
+
+.color-pop.note-palette {
+  gap: 7px; padding: 11px; border-radius: 14px; max-height: calc(100vh - 16px); overflow-y: auto;
+}
+.note-palette:focus { outline: none; }
+.note-palette .swatch:is(:hover,:focus-visible) {
+  transform: none;
+  outline: 2px solid var(--accent-contrast); outline-offset: 2px;
+}
+.note-palette .palette-custom { grid-column: 1 / -1; display: flex; gap: 6px; }
+.palette-custom :is(input,button) {
+  background: var(--bg-soft); color: var(--fg); border: 1px solid var(--border);
+  border-radius: 7px; padding: 3px 8px; height: 30px; font-size: 12px; cursor: pointer;
+}
+.palette-custom input { flex: 1; min-width: 0; }
+.palette-custom button:hover { background: var(--accent-soft); }
+/* Native selection paints above custom highlights. Let the ink show
+   through while auditioning without moving the caret or mutating the range. */
+.previewing-ink ::selection { background-color: transparent; color: var(--preview-ink); }
+::highlight(note-ink-preview) { color: var(--preview-ink); }
+
+#board .note-tools:not(:popover-open) button { padding:0; min-width:22px; min-height:22px }
+#board .note-tools:not(:popover-open) button .ui-icon { flex:none; width:16px; height:16px }
+#board .note-tools .t-group.active:not(:hover,:focus-visible) { background:transparent }
+#finePanel button .ui-icon { width:19px; height:19px }

@@ -157,6 +157,7 @@ interface AppSettings {
   boardZoom?: number;
   showCanvasLinks?: boolean;
   boardInk?: Record<string, CanvasStroke[]>;
+  noteTemplates?: {id:string; name:string; note:Partial<Note>}[];
   recentGroups?: string[];
   collapsedGroups?: Record<string, boolean>;
   collapseSnapshot?: Record<string, any>;

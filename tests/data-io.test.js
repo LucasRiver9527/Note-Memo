@@ -598,3 +598,20 @@ test('async atomic write preserves a good backup when the previous data is corru
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('window-only writes create a missing backup but only content edits rotate it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'note-window-write-'));
+  try {
+    const file = path.join(dir, 'notes-data.json');
+    const previous = JSON.stringify(GOOD);
+    const saveWindow = data => atomicWriteAsync(file, data, fs.promises, { preserveBackup: true });
+    fs.writeFileSync(file, previous);
+    assert.equal(await saveWindow(GOOD_V2), true);
+    assert.equal(await saveWindow(GOOD_V2), true);
+    assert.equal(fs.readFileSync(file + '.bak', 'utf8'), previous);
+    assert.equal(await atomicWriteAsync(file, GOOD), true);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file + '.bak', 'utf8')), GOOD_V2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

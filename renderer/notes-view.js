@@ -118,6 +118,7 @@ function refreshWorkspaceContent(mode, views, visible, query, detailOpen, animat
 }
 
 function renderAll(motion) {
+  if (activeColorPop?.disposePreview) closePops();
   deselectTable();
   if (docPickerReturn && !state.notes.some((note) => note.id === docNoteId)) {
     returnFromNoteDetail();
@@ -136,7 +137,13 @@ function renderAll(motion) {
   const visitingLink = syncLinkReturn(mode);
   const restorePosition = workspaceMemory?.prepare(state.settings, filter, mode, docNoteId, visitingLink);
   mountWorkspaceView(Object.hasOwn(views, mode) ? mode : 'board', views);
-  const resultCount = refreshWorkspaceContent(mode, views, visible, query, detailOpen, motion === 'cards' || motion === 'history');
+  // The neighbourhood is a drawing scope only. Commands, counts, select-all
+  // and marquee selection still use the original matching set.
+  if (linkOrigin?.around && !visible.some(n => n.id === linkOrigin.matchId)) linkOrigin.around = false;
+  const nearby = linkOrigin?.around && !multiSelect;
+  const mounted = nearby ? state.notes.filter(noteInWorkspaceScope) : visible;
+  const count = refreshWorkspaceContent(mode, views, mounted, query, detailOpen, motion === 'cards' || motion === 'history');
+  const resultCount = nearby ? visible.length : count;
   $('#searchLocate').classList.toggle('hidden', mode !== 'board' || !query || !resultCount);
   $('#btnRecentNotes').disabled = !!query || detailOpen || !visible.some(note => !note.gadget);
 
@@ -157,18 +164,7 @@ function renderAll(motion) {
   const showEmpty = !detailOpen && empty && mode !== 'todo';
   updateWorkspaceGreeting();
   const otherMatches = renderOtherMatches(detailOpen ? '' : query, resultCount);
-  const emptyHint = $('#emptyHint');
-  const emptyBoard = mode === 'board' && !resultCount && !hasFilter && !dataReadonly;
-  emptyHint.classList.toggle('board-welcome', emptyBoard);
-  emptyHint.classList.toggle('hidden', !emptyBoard && !showEmpty && (!noMatches || otherMatches));
-  $('#emptyHintIcon use').setAttribute('href', noMatches ? '#ui-search' : '#ui-doc');
-  $('p:not(.sub)', emptyHint).textContent = t(noMatches ? 'no_matches' : emptyBoard ? 'empty_board' : 'no_notes');
-  $('.sub', emptyHint).textContent = t(noMatches ? 'no_matches_sub' : 'no_notes_sub');
-  $('#btnEmptyCreate').classList.toggle('hidden', !showEmpty && !emptyBoard);
-  $('#btnEmptyQuick').classList.toggle('hidden', !emptyBoard);
-  $('#emptyPinTip').classList.toggle('hidden', !emptyBoard);
-  $('#btnClearFilters').classList.toggle('hidden', !noMatches);
-  $('#btnClearFilters').onclick = clearViewFilters;
+  renderWorkspaceHint(mode, { resultCount, showEmpty, noMatches, hasFilter, query, otherMatches, detailOpen });
   if (noMatches && mode === 'todo') views.todo.classList.add('hidden');
   if ((noMatches || showEmpty) && mode === 'doc') views.doc.classList.add('hidden');
   $('#btnBatchToggle').classList.toggle('hidden', empty);
@@ -180,7 +176,7 @@ function renderAll(motion) {
 
   syncCanvasInk();
   syncCanvasGadgets();
-  if (mode === 'board') syncBoardSize(visible);
+  if (mode === 'board') syncBoardSize(mounted);
   restorePosition?.();
   BoardNavigation.refresh();
   WorkspaceMotion.moveCards(previous);
@@ -188,9 +184,41 @@ function renderAll(motion) {
   syncCanvasLinks();
   if (typeof renderDesktopNotes === 'function') renderDesktopNotes();
   if (typeof renderFilterStatus === 'function') renderFilterStatus(resultCount, mode, visible.some(note => note.gadget), otherMatches);
+  window.BoardFind?.update(visible);
   // UX-30B：显式「恢复保存布局」按钮的可用性随视图/筛选/查询/保存/导入更新。
   const restoreBtn = $('#btnRestoreLayout');
   if (restoreBtn) restoreBtn.disabled = !(typeof canRestoreSavedLayout === 'function' && canRestoreSavedLayout());
+}
+
+function renderWorkspaceHint(mode,{resultCount,showEmpty,noMatches,hasFilter,query,otherMatches,detailOpen}) {
+  const hint=$('#emptyHint');
+  const welcome=mode==='board' && !hasFilter && !dataReadonly && !resultCount;
+  const searching=!!query && !detailOpen && (noMatches||showEmpty);
+  const archive=!searching && filter.archive && mode!=='todo';
+  const group=!searching && !archive && filter.group!=='all' && !isGroupCollapsed(filter.group) && mode!=='todo';
+  const filtered=!searching && !archive && !group && noMatches;
+  const canCreate=!dataReadonly && !searching && !archive && !filtered && mode!=='todo';
+  hint.classList.toggle('board-welcome',welcome);
+  hint.classList.toggle('hidden',!welcome && !showEmpty && (!noMatches||otherMatches));
+  const icon=searching?'search':archive?'archive':group?'folder':filtered?'layers':'doc';
+  $('#emptyHintIcon use').setAttribute('href','#ui-'+icon);
+  $('#emptyTitle').textContent=t(searching?'no_matches':archive?'hint_archive':group?'hint_group':
+    filtered?'no_matches':welcome?'empty_board':'no_notes');
+  $('#emptySub').textContent=t(searching?'hint_search_sub':archive?'hint_archive_sub':group?'hint_group_sub':
+    filtered?'no_matches_sub':welcome?'no_notes_sub':'hint_view_sub');
+  $('#btnEmptyCreate').classList.toggle('hidden',!canCreate);
+  $('#btnEmptyQuick').classList.toggle('hidden',!welcome);
+  $('#emptyPinTip').classList.toggle('hidden',!welcome);
+  const clear=$('#btnClearFilters');
+  clear.classList.toggle('hidden',!searching&&!archive&&!filtered&&(!group||canCreate));
+  clear.textContent=t(searching?'hint_query_clear':archive||group?'hint_show_all':'clear_filters');
+  clear.onclick=()=>{
+    if(searching){
+      $('#searchClear').click();
+      $('#searchInput').focus();
+    } else if(archive||group) setFilter('group','all');
+    else clearViewFilters();
+  };
 }
 
 function clearViewFilters() {
@@ -295,6 +323,36 @@ function bindBoardEdgeFade(canvas, board) {
 // 这样内容不超视口时不出现滚动条（#canvas overflow:auto 因 content<=client 而无滚动），
 // 超出时出现并让滚动条拇指长度随内容自适应。仅画布视图需要。
 // 内部始终以「未缩放坐标」计算内容边界，再交给 setBoardScaledSize 套用缩放（宽度/高度 *= zoom + transform）。
+// Estimate paper coverage in canvas units. Ignore extra pan space, drawings
+// and viewport size. This only highlights the existing user-initiated action.
+function suggestCompact(visible) {
+  const button = $('#btnQuickArrange');
+  const sparse = !button.disabled && !multiSelect && !filter.query && visible.length > 1 && hasLargeGaps(visible);
+  if (button.classList.contains('suggest-compact') === sparse) return;
+  button.classList.toggle('suggest-compact', sparse);
+  const caption = sparse ? 'compact_hint' : 'quick_arrange';
+  const hint = sparse ? 'compact_explain' : 'quick_arrange';
+  const label = button.querySelector('span');
+  label.dataset.i18n = caption;
+  label.textContent = t(caption);
+  button.dataset.i18nTitle = hint;
+  button.title = t(hint);
+  button.dataset.i18nAriaLabel = sparse ? caption : 'workspace_arrange_action';
+  button.setAttribute('aria-label', t(button.dataset.i18nAriaLabel));
+}
+
+function hasLargeGaps(notes) {
+  let right=0,bottom=0,area=0;
+  for(const n of notes){
+    const {x,y}=effPos(n);
+    const w=n.w||LAYOUT.defaultW,h=Math.max(n.h||0,LAYOUT.defaultH);
+    right=Math.max(right,x+w);
+    bottom=Math.max(bottom,y+h);
+    area+=w*h;
+  }
+  return right*bottom>area*3 && (right>LAYOUT.defaultW*3 || bottom>LAYOUT.defaultH*3);
+}
+
 function syncBoardSize(visible) {
   const board = $('#board');
   const canvas = $('#canvas');
@@ -308,7 +366,9 @@ function syncBoardSize(visible) {
   // 避免被搜索隐藏的便签仍把画布尺寸撑大。
   let maxRight = L.margin;
   let maxBottom = L.margin;
-  (Array.isArray(visible) ? visible : visibleNotes()).forEach((n) => {
+  const cards = Array.isArray(visible) ? visible : visibleNotes();
+  suggestCompact(cards);
+  cards.forEach((n) => {
     const p = effPos(n);
     const w = n.w || L.defaultW || L.margin;
     const h = n.h || L.defaultH || L.margin;

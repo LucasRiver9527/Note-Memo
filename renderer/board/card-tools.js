@@ -82,7 +82,7 @@ function bindCardTools() {
     if (card.contains(event.relatedTarget)) return;
     dock();
     if (multiSelect || canvas.classList.contains('canvas-drawing') || board.classList.contains('canvas-linking') ||
-        card.matches('.dragging,:has(.note-title:focus)') || event.target.closest('.note-tools') ||
+        card.matches('.dragging,:has(.note-title:focus)') || event.target.closest('.note-tools,.zoom-preview') ||
         document.querySelector('.ctx-menu,.color-pop,#selectionTools:not(.hidden)')) return;
     const tools = card.querySelector('.note-tools.compact-tools');
     if (!tools || tools.matches(':focus-within') || !tools.querySelector('.compact-quick-tools button')) return;

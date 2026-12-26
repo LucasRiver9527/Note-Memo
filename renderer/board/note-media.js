@@ -133,9 +133,11 @@ async function handleImagePaste(cd, n) {
 }
 
 function removeImageById(n, id) {
+  if (dataReadonly || n.contentLocked || !state.notes.includes(n) || !n.images?.some(im=>im.id===id)) return;
+  pushUndo();
   if (n.boardCover?.id === id) delete n.boardCover;
   n.images = (n.images || []).filter((x) => x.id !== id);
-  n.content = (n.content || '').replace(new RegExp('\\[\\[img:' + id + '\\]\\]', 'g'), '');
+  n.content = (n.content || '').replaceAll('[[img:' + id + ']]', '');
   n.updatedAt = Date.now();
   save();
   renderAll();

@@ -121,8 +121,8 @@ async function backupNow() {
     { settings: state.settings, groups: state.groups, notes: state.notes, trash: state.trash },
     state.settings.backupDir || null
   );
-  if (r.ok) toast(t('toast_backup_ok') + r.path);
-  else toast(t('toast_backup_fail') + r.error);
+  if (r.ok) toast(t('toast_backup_ok') + r.path, { tone: 'success', channel: 'backup' });
+  else toast(t('toast_backup_fail') + r.error, { tone: 'error', channel: 'backup' });
 }
 
 async function openBackupDir() {

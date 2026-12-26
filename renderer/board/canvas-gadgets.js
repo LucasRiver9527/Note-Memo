@@ -13,8 +13,7 @@
     if (!canAdd() || !['timer', 'calendar'].includes(kind)) return;
     stopCanvasInk();
     stopCanvasLink();
-    const gadget = kind === 'timer' ? { kind, minutes: 25, remaining: 1500000, endAt: 0 } : { kind };
-    createNote(x, y, gadget);
+    createNote(x, y, makeCanvasGadget(kind));
   }
 
   function bindCanvasGadgets() {
@@ -254,7 +253,9 @@
 
       const validInput = duration.validity.valid;
       const preview = editing && validInput ? duration.valueAsNumber : timer.minutes;
-      const display = editing ? clock(preview * 60, preview >= 60) : clock(seconds, timer.minutes >= 60);
+      const actual = clock(seconds, timer.minutes >= 60);
+      const display = editing ? clock(preview * 60, preview >= 60) : actual;
+      controls.onClock?.(actual, running, paused);
       if (output.textContent !== display) output.textContent = display;
       const message = editing ? durationLabel(preview) : t(running ? 'gadget_running' :
         millis === 0 ? 'gadget_done' : paused ? 'gadget_paused' : 'gadget_idle');

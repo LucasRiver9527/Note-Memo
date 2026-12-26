@@ -71,7 +71,7 @@ function createDesktopSnap({ BrowserWindow, screen, platform = process.platform,
   function renderCandidate(current, candidate) {
     current.pending = candidate;
     current.advertised = null;
-    if (!candidate) { hide(); return; }
+    if (!candidate) { current.style = null; hide(); return; }
     ensurePreview();
     if (!ready || placing) return;
     placeCandidate(current, candidate, preview, generation);
@@ -86,9 +86,22 @@ function createDesktopSnap({ BrowserWindow, screen, platform = process.platform,
       await native.placePreview(p, pixels);
       if (preview !== p || session !== current || current.pending !== candidate) return;
       const classes = [appearance.dark ? 'dark' : '', candidate.xEdge, candidate.yEdge].filter(Boolean).join(' ');
-      await p.webContents.executeJavaScript('document.getElementById("outline").className=' + JSON.stringify(classes)
-        + ';document.documentElement.style.setProperty("--radius",' + JSON.stringify(appearance.radius + 'px') + ')');
-      if (preview !== p || session !== current || current.pending !== candidate) return;
+      // One short fade per entry. Moving along the edge updates only the
+      // rectangle, never the note's material, opacity or input handling.
+      const enter = !current.style;
+      const style = classes + '/' + appearance.radius;
+      if (current.style !== style) {
+        current.style = style;
+        await p.webContents.executeJavaScript(`{
+          const outline = document.getElementById('outline');
+          outline.className = ${JSON.stringify(classes)};
+          outline.style.setProperty('--radius', '${appearance.radius}px');
+          if (${enter} && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+            outline.animate({opacity:[.45, 1]}, {duration:125, easing:'ease-out'});
+          }
+        } void 0`);
+        if (preview !== p || session !== current || current.pending !== candidate) return;
+      }
       p.showInactive();
       p.moveTop();
       current.advertised = { candidate, pixels };
@@ -191,4 +204,4 @@ function createDesktopSnap({ BrowserWindow, screen, platform = process.platform,
     }
   };
 }
-module.exports = { snapCandidate, releaseTarget, sameBounds, createDesktopSnap };
+module.exports = { SNAP_INSET: OPTIONS.inset, snapCandidate, releaseTarget, sameBounds, createDesktopSnap };

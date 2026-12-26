@@ -18,6 +18,9 @@
     (data.notes || []).forEach(visitNote);
     (data.trash || []).forEach((entry) => visitNote(entry?.note));
     const settings = data.settings || {};
+    if (Array.isArray(settings.noteTemplates)) {
+      for (const template of settings.noteTemplates) visitNote(template?.note);
+    }
     visit(settings, 'backgroundImage');
     if (Array.isArray(settings.customFonts)) settings.customFonts.forEach((font) => visit(font, 'url'));
     visit(settings, 'reminderSoundPath');

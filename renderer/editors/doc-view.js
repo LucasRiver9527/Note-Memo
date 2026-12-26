@@ -333,7 +333,7 @@ function renderDocView(visible) {
           ${action('Lock', n.contentLocked ? 'unlock' : 'lock', n.contentLocked ? 'unlock_content' : 'lock_content')}
           ${action('History', 'history', 'history_title')}
           ${!isTodo ? action('ReadTime', 'clock', 'doc_time_toggle') : ''}
-          ${action('Group', 'folder', n.groupId ? 'remove_from_group' : 'add_to_group')}
+          ${action('Group', n.groupId ? 'folder-out' : 'folder', n.groupId ? 'remove_from_group' : 'add_to_group')}
           ${action('Remind', 'clock', 'todo_remind')}
           ${action('Color', 'color', 'color')}
           ${n.contentLocked ? '' : action('Todo', 'todo', isTodo ? 'doc_to_note' : 'todo_mode')}
@@ -411,7 +411,7 @@ function wireDocView(n, isTodo) {
   $('#btnDocHistory').onclick = () => openNoteHistory(n.id);
   const groupBtn = $('#btnDocGroup');
   if (groupBtn) groupBtn.onclick = () => {
-    if (n.groupId) { n.groupId = null; n.updatedAt = Date.now(); save(); renderAll(); }
+    if (n.groupId) moveToUngrouped(n);
     else openGroupPop($('#btnDocMore'), n);
   };
   const desktopBtn = $('#btnDocDesktop');
@@ -525,19 +525,6 @@ function wireDocView(n, isTodo) {
     }
   });
   content.addEventListener('input', () => { n.content = readRichContent(content); n.updatedAt = Date.now(); save({ editedNote: n }); });
-  content.addEventListener('paste', async (e) => {
-    const cd = e.clipboardData || window.clipboardData;
-    const text = cd ? cd.getData('text/plain') : '';
-    const pasteRange = TextEditing.selectionWithin(content);
-    const items = (cd && cd.items) ? Array.from(cd.items) : [];
-    const hasImage = items.some((it) => it.type && it.type.indexOf('image') === 0);
-    if (copiedImage) { e.preventDefault(); insertImageReferenceAtCursor(n, copiedImage.src, copiedImage.w); return; }
-    e.preventDefault();
-    const files = await window.api.readClipboardFiles();
-    if (files && files.length) { await insertPastedFilesAtCursor(n, files); return; }
-    if (hasImage) { await handleImagePaste(cd, n); return; }
-    if (text && pasteRange) TextEditing.insertText(content, text, { range: pasteRange });
-  });
   content.addEventListener('drop', async (e) => {
     e.preventDefault();
     e.stopPropagation();

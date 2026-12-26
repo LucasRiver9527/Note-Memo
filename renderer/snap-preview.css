@@ -1,8 +1,42 @@
 * { box-sizing: border-box; }
-html, body { width: 100%; height: 100%; margin: 0; background: transparent; overflow: hidden; pointer-events: none; }
-#outline { position: absolute; inset: 1px; border: 1px solid rgba(7,137,125,.48); border-radius: var(--radius,12px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); color: rgba(7,137,125,.85); }
-#outline.dark { border-color: rgba(142,232,216,.55); color: rgba(142,232,216,.95); }
-#outline.left { border-left: 2px solid currentColor; }
-#outline.right { border-right: 2px solid currentColor; }
-#outline.top { border-top: 2px solid currentColor; }
-#outline.bottom { border-bottom: 2px solid currentColor; }
+html, body {
+  width: 100%; height: 100%; margin: 0; background: transparent;
+  overflow: hidden; pointer-events: none;
+}
+/* This layer floats above the moving paper. Leave the text and ink readable
+   through the centre, with more contrast only at the receiving edge(s). */
+#outline {
+  --wash: rgba(224,255,247,.13);
+  --rim: rgba(255,255,255,.62);
+  --glow: rgba(18,179,137,.21);
+  color: #087e67;
+  position: absolute; inset: 0; overflow: hidden;
+  border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+  border-radius: var(--radius,8px);
+  background: linear-gradient(155deg, var(--wash), transparent 65%), rgba(61,194,160,.045);
+  box-shadow: inset 0 0 0 1px var(--rim), inset 0 0 14px var(--glow);
+}
+#outline.dark {
+  color: #92f4d5;
+  --wash: rgba(19,68,65,.16);
+  --rim: rgba(14,49,48,.55);
+  --glow: rgba(106,236,205,.19);
+}
+#outline.left   { border-left: 2px solid; }
+#outline.right  { border-right: 2px solid; }
+#outline.top    { border-top: 2px solid; }
+#outline.bottom { border-bottom: 2px solid; }
+#outline::before, #outline::after {
+  position: absolute; margin: auto; border-radius: 8px;
+  background: currentColor; box-shadow: 0 0 0 1px var(--rim), 0 0 6px var(--glow);
+}
+:is(.left,.right)::before { content: ""; top: 0; bottom: 0; width: 3px; height: clamp(15px,28%,38px); }
+.left::before { left: 3px; }
+.right::before { right: 3px; }
+:is(.top,.bottom)::after { content: ""; left: 0; right: 0; height: 3px; width: min(21%,46px); }
+.top::after { top: 3px; }
+.bottom::after { bottom: 3px; }
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  #outline { background: none; box-shadow: none; }
+  #outline::before, #outline::after { background: currentColor; box-shadow: none; }
+}

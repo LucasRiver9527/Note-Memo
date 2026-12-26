@@ -147,7 +147,7 @@ function registerIpc() {
     if (ok) {
       // 下载失败不再静默：主进程 downloadUpdate 的异常会回传（此前未 await 导致点了没反应）
       const r = await window.api.downloadUpdate();
-      if (r && r.ok === false) toast(t('update_download_fail') + (r.error ? (' ' + r.error) : ''));
+      if (r && r.ok === false) toast(t('update_download_fail') + (r.error ? (' ' + r.error) : ''), { tone: 'error', channel: 'update' });
     }
   });
   window.api.onUpdateDownloaded(async (info) => {
@@ -158,7 +158,7 @@ function registerIpc() {
     if (!dataReadonly && !(await saveNow())) return;
     try {
       const result = await window.api.quitAndInstall();
-      if (result && result.ok === false) toast(t('toast_save_failed') + (result.error ? (' ' + result.error) : ''));
+      if (result && result.ok === false) toast(t('toast_save_failed') + (result.error ? (' ' + result.error) : ''), { tone: 'error', channel: 'update' });
     } catch (err) {
       reportSaveError(err);
     }

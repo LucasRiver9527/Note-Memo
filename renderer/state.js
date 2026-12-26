@@ -187,6 +187,19 @@
         .map(key => [key, normalizeInk(settings.boardInk[key])]));
     }
 
+    if (Array.isArray(settings.noteTemplates)) {
+      settings.noteTemplates = settings.noteTemplates.filter(entry =>
+        typeof entry?.id === 'string' && typeof entry.name === 'string' &&
+        entry.note && typeof entry.note === 'object' && !Array.isArray(entry.note));
+      for (const entry of settings.noteTemplates) {
+        const seed = entry.note;
+        seed.title = typeof seed.title === 'string' ? seed.title : '';
+        seed.content = typeof seed.content === 'string' ? seed.content : '';
+        seed.items = Array.isArray(seed.items) ? seed.items.filter(i=>typeof i?.text === 'string') : [];
+        for (const key of ['w','h']) if (!Number.isFinite(seed[key]) || seed[key] <= 0) delete seed[key];
+        migrateNote(/** @type {Note} */ (seed), uid);
+      }
+    }
     const notes = (d.notes || []).map((n) => migrateNote(n, uid));
     const trash = (d.trash || []).map((t) => {
       if (t && t.note) {

@@ -59,6 +59,10 @@ function registerNoteIpc({ ipc, store, windows, reminders, desktop, scenes }) {
     const win = detachedWindows.get(id);
     if (win && !win.isDestroyed() && win.webContents === e.sender) win.finishNoteInit?.(ok === true);
   });
+  guardedOn('note:toggle-roll', (e, id) => {
+    const win = detachedWindows.get(id);
+    if (win && !win.isDestroyed() && win.webContents === e.sender) windows.toggleNoteRoll(id, win);
+  }, { role: 'note' });
   guardedHandle('note:get', (e, id) => {
     const data = readData();
     if (data) {
@@ -67,7 +71,7 @@ function registerNoteIpc({ ipc, store, windows, reminders, desktop, scenes }) {
       const settings = win && win.webContents === e.sender
         ? { ...data.settings, desktopMica: win.noteAcrylicActive }
         : data.settings || null;
-      return { note, settings };
+      return { note, settings, rolled: !!win && win.webContents === e.sender && windows.isNoteRolled(win) };
     }
     return { note: null, settings: null };
   });

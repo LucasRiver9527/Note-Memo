@@ -215,7 +215,9 @@ test('V128-01D canvas search refreshes reused cards and preserves layout and int
     await win.locator('#searchInput').fill('second');
     await expect(card('canvas-body').locator('mark')).toHaveText('second');
     expect(await card('canvas-body').evaluate(el => el === window.__canvasSearchCard)).toBe(true);
-    await card('canvas-body').locator('.memo-search-locate').click();
+    await win.locator('#findResults').click();
+    await win.locator('#findList [data-note=canvas-body]').click();
+    await win.locator('#findHere').click();
     expect(await win.evaluate(() => window.getSelection().toString())).toBe('second');
     await expect(card('canvas-body').locator('.note-content')).toBeFocused();
     // Compact summary consumes at most one small line and never changes stored geometry.
@@ -223,14 +225,17 @@ test('V128-01D canvas search refreshes reused cards and preserves layout and int
     for (const id of ['canvas-body', 'canvas-rich']) {
       expect(await card(id).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     }
-    await card('canvas-rich').locator('.memo-search-locate').click();
+    await win.locator('#findResults').click();
+    await win.locator('#findList [data-note=canvas-rich]').click();
+    await win.locator('#findHere').click();
     await expect(card('canvas-rich')).toBeFocused();
     await expect(card('canvas-rich').locator('.note-content')).toHaveAttribute('contenteditable', 'false');
-    await win.evaluate(() => { multiSelect = true; selectedNotes.clear(); });
+    await win.locator('#btnBatchToggle').click();
+    await expect(win.locator('#findHere')).toBeHidden();
     await card('canvas-body').locator('.memo-search-locate').click();
     expect(await win.evaluate(() => selectedNotes.size)).toBe(0);
     expect(await win.locator('.note.dragging, .note.drag-raised').count()).toBe(0);
-    await win.evaluate(() => { multiSelect = false; });
+    await win.locator('#btnBatchToggle').click();
     await win.screenshot({ path: testInfo.outputPath('canvas-search-light.png') });
     await win.setViewportSize({ width:640, height:780 });
     await win.evaluate(() => { state.settings.appearanceMode='dark'; state.settings.glass=true; state.settings.noteOpacity=75; state.settings.backgroundImage='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="780"><defs><linearGradient id="g"><stop stop-color="#1a3245"/><stop offset="1" stop-color="#506144"/></linearGradient></defs><rect width="640" height="780" fill="url(#g)"/></svg>'); state.notes.forEach(n=>n.color='#294441'); applyTheme(); renderAll(); });

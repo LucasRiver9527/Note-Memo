@@ -8,6 +8,7 @@
   let cursor = null;
   let frame = 0;
   let actions;
+  let creation;
   let leaveTimer;
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let pendingChanges = [];
@@ -44,10 +45,11 @@
     $('#settingsPanel').classList.contains('hidden');
 
   function canLinkCanvasNotes() {
-    return boardIsAvailable() && !multiSelect && !filter.archive && !dataReadonly && boardEls.size >= 2;
+    return boardIsAvailable() && !multiSelect && !filter.archive && !dataReadonly && boardEls.size > 0;
   }
 
   function stopLinking() {
+    creation?.clear();
     active = false;
     sourceId = null;
     cursor = null;
@@ -56,6 +58,7 @@
 
   function syncCanvasLinks() {
     actions?.sync();
+    creation?.hide();
     if (active && (!canLinkCanvasNotes() || (sourceId && !boardEls.has(sourceId)))) {
       stopLinking();
       return;
@@ -65,13 +68,15 @@
     button.disabled = !canLinkCanvasNotes();
     button.title = t(button.disabled ? 'canvas_link_unavailable' : 'canvas_link');
     $('#canvasLinkPrompt').classList.toggle('hidden', !active);
+    $('#btnCanvasLinkCreate').classList.toggle('hidden', !active || !sourceId);
     $('#board').classList.toggle('canvas-linking', active);
     for (const [id, el] of boardEls) {
       el.classList.toggle('link-source', active && id === sourceId);
       if (active) el.tabIndex = 0;
       else if (el.tabIndex === 0) el.removeAttribute('tabindex');
     }
-    linkNavigator?.sync(state.notes, boardEls, active || multiSelect || dataReadonly);
+    const scope = linkOrigin?.around ? state.notes.filter(noteInWorkspaceScope) : state.notes;
+    linkNavigator?.sync(scope, boardEls, active || multiSelect || dataReadonly);
     if (active) $('#canvasLinkStatus').textContent = t(sourceId ? 'canvas_link_target' : 'canvas_link_start');
     scheduleCanvasLinks();
   }
@@ -199,7 +204,8 @@
     if (moving && (boardEls.size > 32 || state.notes.length > 100 ||
         state.notes.reduce((count, n) => count + (n.links?.length || 0), 0) > 24)) return;
     const focusedId = document.activeElement?.closest('#board .note')?.dataset.id;
-    const currentId = BoardNavigation.anchor || actions?.source() || hoverId || focusedId;
+    const currentId = BoardNavigation.anchor || actions?.source() || hoverId || focusedId ||
+      (linkOrigin?.around ? linkOrigin.matchId : null);
     const always = state.settings.showCanvasLinks !== false;
     if (!active && !always && !currentId && !(multiSelect && selectedNotes.size)) return;
     const layer = document.createElementNS(svgNS, 'svg');
@@ -362,6 +368,19 @@
     const board = $('#board');
     const canvas = $('#canvas');
     actions = bindLinkActions(board, canvas, () => !active && canLinkCanvasNotes(), scheduleCanvasLinks, cueLink);
+    creation = bindLinkCreate({
+      create(note, kind, point) {
+        const linked = createLinkedNote(note, kind, point);
+        cueLink(note.id, linked.id, 'add');
+      },
+      available: canLinkCanvasNotes, linking: () => active, source: () => sourceId,
+      begin: startCanvasLink, cancel: stopLinking, pick: pickNote,
+      aim(point, id) {
+        cursor = point;
+        hoverId = id;
+        scheduleCanvasLinks();
+      }
+    });
     $('#btnCanvasLinkExit').onclick = stopLinking;
     $('#btnCanvasLink').onclick = () => { if (active) stopLinking(); else startCanvasLink(); };
     const noteId = event => event.target.closest?.('#board .note')?.dataset.id || null;
@@ -375,6 +394,9 @@
       event.preventDefault();
       event.stopImmediatePropagation();
       if (noteId(event)) pickNote(noteId(event));
+      else if (sourceId && (event.target === board || event.target === canvas)) {
+        creation.open({ x:event.clientX, y:event.clientY });
+      }
     }, true);
     canvas.addEventListener('dblclick', event => {
       if (active) event.stopImmediatePropagation();
@@ -425,12 +447,13 @@
       });
     }
     document.addEventListener('keydown', event => {
-      if (!active || !boardIsAvailable()) return;
+      if (!active || !boardIsAvailable() || event.isComposing) return;
       const id = noteId(event);
       if (event.key === 'Escape' || (event.target.matches?.('#board .note') && (event.key === 'Enter' || event.key === ' '))) {
         event.preventDefault();
         event.stopImmediatePropagation();
         if (event.key === 'Escape') stopLinking();
+        else if (sourceId === id && !event.repeat) creation.open();
         else pickNote(id);
       }
     }, true);
@@ -443,6 +466,7 @@
       for (const link of source.links || []) {
         if (source.id !== id && link.targetId !== id) continue;
         const target = notes.get(link.targetId);
+        if (linkOrigin?.around && (!boardEls.has(source.id) || !boardEls.has(link.targetId))) continue;
         if (target) result.push({ source, target, link });
       }
     }

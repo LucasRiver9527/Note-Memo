@@ -33,12 +33,12 @@ body.glass #note {
 .dn-btn {
   -webkit-app-region: no-drag;
   background: rgba(127,127,127,0.25); border: none; cursor: pointer;
-  width: 26px; height: 26px; border-radius: 7px; font-size: 13px; line-height: 1;
+  width: 30px; height: 30px; padding: 0; border-radius: 7px; font-size: 13px; line-height: 1;
   color: inherit; display: inline-flex; align-items: center; justify-content: center;
   transition: background 0.12s;
 }
 .dn-btn > .ui-icon {
-  width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6;
+  width: 18px; height: 18px; flex:none; fill: none; stroke: currentColor; stroke-width: 1.75;
   stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
 }
 #dnLock { background: transparent; }
@@ -49,6 +49,44 @@ body.glass #note {
 .content-locked :is(.img-del, .img-resize) { display: none; }
 .dn-btn:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 .dn-btn:hover { background: rgba(127,127,127,0.45); }
+
+.dn-head .dn-btn { flex: none; }
+#dnRoll, #dnUnpin { background: color-mix(in srgb, currentColor 7%, transparent); }
+#dnRoll:hover, #dnUnpin:hover { background: color-mix(in srgb, currentColor 15%, transparent); }
+#dnRoll:disabled { opacity: .4; cursor: default; }
+#dnRoll[aria-expanded="false"] svg { transform: rotate(180deg); }
+#dnRollTitle, #dnStatus { display: none; }
+#note.rolled :is(.dn-title, .gadget-title, .desktop-ink, .dn-body, .save-warning),
+#note.rolled:not(.content-locked) #dnLock { display: none; }
+#note.rolled .dn-head {
+  height: 100%; padding: 0 8px 0 10px; gap: 5px;
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, currentColor 8%, transparent);
+}
+.rolled #dnRollTitle {
+  display: block; flex: 1; min-width: 0; padding-inline: 4px 0;
+  font-size: clamp(13px, var(--font-size,14px), 18px); font-weight: 650;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.rolled #dnStatus {
+  display: inline-flex; align-items: center; gap: 4px; padding: 0 8px;
+  height: 24px; font: 600 13px/1 "Segoe UI",sans-serif; font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border-radius: 8px; white-space: nowrap;
+}
+#dnStatus svg {
+  width: 14px; height: 14px; fill: none; stroke: currentColor;
+  stroke-linecap: round; stroke-linejoin: round; stroke-width: 2;
+}
+#dnStatus use[href="#ui-play"] { fill: currentColor; }
+@media (max-width: 269px) {
+  #note.rolled .dn-head { padding-inline: 6px; gap: 3px; }
+  .rolled #dnStatus { padding-inline: 5px; font-size: 12px; }
+  .rolled #dnRollTitle { font-size: 13px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rolled #dnStatus { animation: dn-reveal .14s ease-out; }
+  @keyframes dn-reveal { from { opacity: .72; } }
+}
 
 .dn-body { flex: 1; padding: 4px 12px 12px; user-select: text; overflow-y: auto; letter-spacing: var(--font-letter-spacing, 0); }
 .dn-content {
@@ -174,3 +212,11 @@ body.glass #note {
 .desktop-ink { overflow:hidden; }
 .desktop-ink .ink-marker { opacity: .35; }
 .dn-head .dn-btn, .save-warning { position: relative; z-index: 1; }
+
+#writeStatus { flex:none; white-space:nowrap; font:500 11px/1.2 "Segoe UI","Microsoft YaHei UI",sans-serif; opacity:.85; pointer-events:none }
+#note.rolled #writeStatus, #writeStatus:empty { display:none }
+#note.rolled .dn-btn { width:26px; height:26px }
+@media (max-width:280px) {
+  .dn-head {gap:3px;padding-inline:6px}
+  .dn-head .dn-btn {width:27px;height:28px}
+}

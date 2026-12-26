@@ -106,3 +106,33 @@ test('临时隐藏经过空场景时保持，返回时只恢复当前场景成�
   assert.deepEqual([a.visible,b.visible],[false,true]);
   assert.deepEqual(changes,[true,false]);
 });
+
+test('画布书签按分组保存多个视野，重命名不换坐标，写入失败保留原记录',async()=>{
+  const {createWorkspaceMemory}=await import('../renderer/core/workspace-memory.mjs');
+  const values=new Map();
+  const storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+  const create=()=>createWorkspaceMemory({canvas:{addEventListener(){}},storage,clampZoom});
+  const m=create();
+  const view={x:15,y:26,zoom:.7};
+  assert.ok(m.setBookmark('a','one','会议',view));
+  assert.ok(m.setBookmark('a','two','草稿',{x:600,y:400,zoom:1.2}));
+  assert.ok(m.setBookmark('all','one','全景',view));
+  assert.ok(m.setBookmark('a','one',' 周一 '));
+  const reopened=create();
+  assert.deepEqual(reopened.bookmarks('a')[0],{...view,id:'one',group:'a',name:'周一'});
+  assert.equal(reopened.bookmarks('a').length,2);
+  assert.equal(reopened.bookmarks('all')[0].name,'全景');
+  assert.equal(reopened.bookmarks('ungrouped').length,0);
+  const write=storage.setItem;
+  storage.setItem=()=>{throw Error('quota')};
+  assert.equal(reopened.setBookmark('a','two',null),false);
+  assert.equal(reopened.bookmarks('a').length,2);
+  storage.setItem=write;
+  assert.ok(reopened.setBookmark('a','two',null));
+  assert.equal(create().bookmarks('a').length,1);
+  reopened.pruneMarks([]);
+  assert.deepEqual(create().bookmarks('a'),[]);
+  assert.equal(create().bookmarks('all').length,1);
+  reopened.reset();
+  assert.deepEqual(create().bookmarks('all'),[]);
+});

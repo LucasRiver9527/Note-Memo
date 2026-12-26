@@ -114,3 +114,15 @@ test('export with missing referenced media preserves an existing destination bac
   await assert.rejects(exportBundle(backup, source, data), /Missing media: alarm.wav/);
   assert.equal(await fs.readFile(backup, 'utf8'), 'previous backup');
 });
+
+test('图片只在自存模板中时，完整备份仍携带原图并在恢复时改写地址', async t => {
+  const { source,target,backup,data,items } = await fixture(t);
+  data.settings.noteTemplates=[{id:'trip',name:'旅程',note:data.notes[0]}];
+  data.notes=[];data.trash=[];
+  await exportBundle(backup,source,data);
+  const restored=await prepareBundle(backup,target);
+  assert.equal(commitBundle(restored,target,()=>true),true);
+  const image=restored.data.settings.noteTemplates[0].note.images[0];
+  const ref=resolveMediaFile(image.src,'note-img',target);
+  assert.deepEqual(await fs.readFile(ref.file),items[0][3]);
+});

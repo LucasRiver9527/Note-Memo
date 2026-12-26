@@ -50,11 +50,14 @@ async function openApp(opts) {
     if (await win.evaluate(() => !!window.saveTimer)) {
       // 旧版本落盘成功后不会重置计时器句柄，以真正清除的草稿为准。
       await expect.poll(async () => {
-        const draft = await fs.readFile(path.join(userDataDir, 'notes-recovery.json'), 'utf8').catch(err => {
-          if (err.code !== 'ENOENT') throw err;
-          return null;
-        });
-        return !!(draft && JSON.parse(draft).main);
+        try {
+          const draft = await fs.readFile(path.join(userDataDir, 'notes-recovery.json'), 'utf8');
+          return !!(draft && JSON.parse(draft).main);
+        } catch (err) {
+          if (err.code === 'ENOENT') return false;
+          if (err.code === 'EPERM' || err.code === 'EBUSY') return true; // Windows unlink in progress, retry
+          throw err;
+        }
       }, { intervals: [25, 50, 100] }).toBe(false);
     }
     return { electronApp, win, userDataDir };

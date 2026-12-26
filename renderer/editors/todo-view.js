@@ -189,18 +189,19 @@ function taskRow({note, item, bell, day}, period) {
   const title = escapeHtml(note.title || t('untitled'));
   const done = item?.done;
   const stamp = bell && note.reminder.enabled ? formatDate(note.reminder.time) : '';
-  const date = period === 'later' || period === 'late' ? day.slice(5).replace('-', '/') : '';
+  const date = period === 'later' || period === 'late' || (done && TaskAgenda.plan(item)) ? day.slice(5).replace('-', '/') : '';
   const clock = stamp && stamp.slice(-5);
   const rule = bell ? `<button type="button" class="tl-rule" title="${t('agenda_repeat')} · ${stamp} ${reminderLabel(note)}">${symbol('bell')}${[date,clock].filter(Boolean).join(' ') || reminderLabel(note)}${clock && Recurrence.valid(note.reminder) ? ' · ' + reminderLabel(note) : ''}</button>` :
     date ? `<span class="tl-flag">${date}</span>` : '';
   const summary = item ? '' : noteSummary(note, 70);
   const text = item ? item.text || t('empty_item') :
     (clock && summary.startsWith(clock + ' ') ? summary.slice(6) : summary) || note.title || t('untitled');
-  const actions = item ? (!done && !note.archived && !dataReadonly ? taskAction('tl-focus','play','todo_focus') : '') +
+  const schedulable = item && !dataReadonly && !multiSelect && !note.archived && !note.contentLocked;
+  const actions = item ? (schedulable ? taskAction('tl-plan','calendar','plan_handle') : '') + (!done && !note.archived && !dataReadonly ? taskAction('tl-focus','play','todo_focus') : '') +
     (note.contentLocked ? taskAction('tl-unlock','lock','unlock_content') :
       taskAction('tl-edit','pen','todo_edit_item') + taskAction('tl-del','close','delete_todo')) :
     taskAction('tl-del','close','clear_time',`data-remind-clear="${id}"`);
-  return `<div class="todo-line${done ? ' done' : ''}" data-note="${id}" ${item ? 'data-item="'+escapeHtml(item.id)+'"' : ''}>
+  return `<div class="todo-line${done ? ' done' : ''}" data-note="${id}" ${day ? 'data-day="'+day+'"' : ''} ${item ? 'data-item="'+escapeHtml(item.id)+'"' : ''}>
     ${item ? `<input type="checkbox" ${note.contentLocked ? 'disabled' : ''} aria-label="${escapeHtml(text)}" ${done ? 'checked' : ''} />` : ''}
     <div class="tl-body">${rule}
       <button type="button" class="tl-text" aria-controls="taskContext">${escapeHtml(text)}</button>
@@ -215,8 +216,10 @@ function taskRow({note, item, bell, day}, period) {
   </div>`;
 }
 
-let midnight;
+let midnight, disposePlanning;
 function disposeAgenda() {
+  disposePlanning?.();
+  disposePlanning = null;
   clearTimeout(midnight);
   previewObserver?.disconnect();
   previewObserver = null;
@@ -269,7 +272,8 @@ function renderTodoView(visible, query) {
   list.innerHTML = `<div class="agenda-layout"><div class="agenda-main">${html}</div>
     <aside id="taskContext" class="task-context" aria-label="${t('agenda_origin')}"></aside></div>`;
   wireTodoView();
-  bindSourcePreview(list, shown);
+  const preview = bindSourcePreview(list, shown);
+  if (preview) disposePlanning = bindTaskPlanning(list, shown, changePlan, preview);
   return rows.length;
 }
 
@@ -320,6 +324,14 @@ function bindSourcePreview(list, entries) {
   show(index,false);
   previewObserver = new ResizeObserver(place);
   previewObserver.observe(list);
+  return i => {
+    // Preview the row being dragged only in the two-column layout. Moving
+    // the inline preview would move the drop targets under the pointer.
+    if (panel.hidden || panel.parentElement !== layout || index === i) return;
+    const previous = index;
+    show(i,false);
+    return () => show(previous,false);
+  };
 }
 
 function renderSource(panel, line, note, item) {
@@ -334,7 +346,7 @@ function renderSource(panel, line, note, item) {
     <div class="task-origin"><h4>${title}</h4>${preview ? '<ul>'+preview+'</ul>' : '<p>'+escapeHtml(noteSummary(note,220))+'</p>'}</div>
     <button class="source-open">${symbol('memo-expand')}${t('open_note')}</button>
     ${!item?.done && editable ? `<button class="source-focus">${symbol('clock')}${t('todo_focus')}</button>` : ''}
-    ${item && !item.done && editable && !note.contentLocked ? `<label class="source-plan" title="${t('agenda_day')}">${symbol('calendar')}<span>${t('agenda_plan')}</span><input type="date" value="${TaskAgenda.plan(item)}"></label>` : ''}
+    ${item && editable && !note.contentLocked ? `<label class="source-plan" title="${t('agenda_day')}">${symbol('calendar')}<span>${t('agenda_plan')}</span><input type="date" value="${TaskAgenda.plan(item)}"></label>` : ''}
     ${editable ? `<div class="source-reminder"><button class="source-rule">${symbol('bell')}${hasReminder ? t('agenda_repeat') : t('agenda_alarm')}</button>${hasReminder ? taskAction('source-clear','close','agenda_clear') : ''}</div>` : ''}
     ${hasReminder && item ? `<p class="source-scope">${escapeHtml(formatDate(note.reminder.time))} · ${reminderLabel(note)}<br>${t('agenda_hint')}</p>` : ''}`;
   const origin = $('.task-origin',panel);
@@ -369,18 +381,27 @@ function renderSource(panel, line, note, item) {
   plan.onchange = () => { if (!typing) commitPlan(); };
   plan.onblur = commitPlan;
   function commitPlan() {
-    if (!plan.isConnected || !plan.validity.valid || plan.value === TaskAgenda.plan(item) ||
-        note.contentLocked || dataReadonly || multiSelect || !note.items.includes(item)) return;
-    pushUndo();
-    if (plan.value) item.plannedDay = plan.value;
-    else delete item.plannedDay;
-    note.updatedAt = Date.now();
-    save();
-    renderAll();
-    const active = $('.todo-line.is-current .tl-text');
-    (active || $('#taskWhen'))?.focus({preventScroll:true});
-    active?.scrollIntoView({block:'nearest'});
+    if (!plan.isConnected || !plan.validity.valid || plan.value === TaskAgenda.plan(item)) return;
+    changePlan(note,item,plan.value);
   }
+}
+
+// Drag, quick choices and the source panel use the same plan-only edit.
+function changePlan(note, item, day) {
+  if (dataReadonly || multiSelect || note.archived || note.contentLocked || !state.notes.includes(note) ||
+      !note.items.includes(item) || !TaskAgenda.canPlan(item, day, note.reminder)) return;
+  pushUndo();
+  if (day || note.reminder?.time) item.plannedDay = day;
+  else delete item.plannedDay;
+  selectedTask = taskKey(note,item);
+  save();
+  renderAll();
+  const row = $$('#todoList .todo-line[data-item]').find(el =>
+    el.dataset.note === note.id && el.dataset.item === item.id);
+  const active = row?.querySelector('.tl-text');
+  (active || $('#taskWhen'))?.focus({preventScroll:true});
+  row?.scrollIntoView({block:'nearest'});
+  toast(day ? t('plan_changed').replace('{date}',day) : t('plan_cleared'));
 }
 
 function completeTask(n, item, cb, fromSource = false) {

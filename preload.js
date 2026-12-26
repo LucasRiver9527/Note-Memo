@@ -119,6 +119,8 @@ contextBridge.exposeInMainWorld('api', /** @satisfies {WorkspaceBridge & Record<
   unpinFromDesktop: (id) => ipcRenderer.invoke('note:unpin', id),
   showDesktopNote: (id) => ipcRenderer.invoke('note:show', id),
   closeAllDetached: () => ipcRenderer.invoke('note:close-all'),
+  toggleNoteRoll: (id) => ipcRenderer.send('note:toggle-roll', id),
+  onNoteRolled: (cb) => ipcRenderer.on('note:rolled', (_, rolled) => cb(rolled)),
   noteGet: (id) => ipcRenderer.invoke('note:get', id),
   reportNoteReady: (id, ok) => ipcRenderer.send('note:ready', id, ok),
   onNoteFlush: (callback) => {

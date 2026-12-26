@@ -186,17 +186,20 @@ test('最近编辑：按时间排序，在分组内键盘打开并返回搜索�
   try {
     await win.locator('#filterbar').getByText('家庭', { exact: true }).click();
     const search = win.locator('#searchInput');
-    const panel = win.locator('#recentNotes');
+    const panel = win.locator('#findPop');
     await search.click();
-    await expect(panel.getByRole('button')).toHaveCount(2);
-    await expect(panel.getByRole('button').first()).toContainText('最近编辑的便签');
+    await expect(panel).toBeHidden();
     await search.press('ArrowDown');
-    await expect(panel.getByRole('button').first()).toBeFocused();
+    await expect(panel.getByRole('option')).toHaveCount(2);
+    await expect(panel.getByRole('option').first()).toContainText('最近编辑的便签');
+    await expect(panel.getByRole('option').first()).toHaveAttribute('aria-selected','true');
+    await expect(search).toBeFocused();
     await win.keyboard.press('Enter');
     await expect(win.locator('#docTitle')).toHaveValue('最近编辑的便签');
     await expect(panel).toBeHidden();
     await win.locator('#btnDocBack').click();
     await expect(search).toBeFocused();
+    await expect(panel.getByRole('option').first()).toHaveAttribute('aria-selected','true');
     await expect(win.locator('#workspaceTitle')).toHaveText('家庭');
     await search.press('Escape');
     await expect(panel).toBeHidden();

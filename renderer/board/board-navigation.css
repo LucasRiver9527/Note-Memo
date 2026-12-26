@@ -45,3 +45,53 @@
   .board-float { animation: surface-rise var(--motion-normal) var(--motion-ease); }
   #canvas.is-focusing #board > .note { transition: opacity 180ms ease, box-shadow 180ms ease; }
 }
+
+#boardOverview {width:min(310px, 100% - 32px);max-height:calc(100% - 32px);overflow:auto;overscroll-behavior:contain}
+#overviewMap {flex:none}
+#boardMarks {width:100%;border-top:1px solid var(--border);margin-top:5px;padding:5px 0 1px}
+.marks-header,#markList>div,#boardMarks button {display:flex;align-items:center;gap:4px;min-width:0}
+#boardMarks button {background:transparent;color:inherit;min-height:30px;padding:4px 7px;border:0;border-radius:7px;font:inherit;cursor:pointer}
+#boardMarks button:hover {background:var(--bg-soft)}
+#boardMarks #markAdd {color:var(--accent-contrast);font-weight:600}
+#markList {max-height:143px;overflow:auto;scrollbar-width:thin;padding:3px 4px;color:color-mix(in srgb,var(--fg) 75%,var(--bg));line-height:1.5}
+#markList>div>button:first-child {flex:1;color:var(--fg)}
+#markList span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;flex:1}
+#markList small {font-size:12px;font-variant-numeric:tabular-nums;opacity:.72}
+#markList>div>button:last-child:hover {color:var(--danger,#c34842)}
+
+/* Zoom changes the ink density only. Never hide the current editor, its
+   selection, a floating command, or controls needed by drawing and linking. */
+#board .zoom-preview {display:none}
+#canvas:not(.canvas-drawing,.is-focusing) #board:not(.canvas-linking):is([data-density=summary],[data-density=group],[data-density=dot]) {
+  .note:has(>.zoom-preview):not(:has(:focus:not(.zoom-preview),:popover-open)) {
+    > :not(.zoom-preview) { visibility:hidden }
+    > .zoom-preview {
+      display:flex;flex-direction:column;align-items:stretch;gap:9px;
+      position:absolute;inset:0;overflow:hidden;width:100%;height:100%;
+      background:none;color:inherit;border:0;font-family:inherit;text-align:left;
+      padding:14px 16px;cursor:zoom-in;user-select:none;
+    }
+  }
+}
+.zoom-preview>* {pointer-events:none}
+.zoom-preview:focus-visible {outline:4px solid currentColor;outline-offset:-5px;border-radius:inherit}
+.zoom-preview strong,.zoom-group {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
+.zoom-preview strong {font-size:clamp(20px,9cqw,32px);line-height:1.24}
+.zoom-text {font-size:clamp(16px,7cqw,24px);line-height:1.4;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;opacity:.86}
+.zoom-preview .memo-drawing {width:100%;min-height:0;flex:1 1 40%;padding:4px 10px}
+.zoom-preview img {width:100%;height:43%;object-fit:cover;border-radius:8px;flex:none}
+.zoom-preview:has(img) .zoom-text,#board:is([data-density=group],[data-density=dot]) .zoom-text {display:none}
+.zoom-group {margin-top:auto;opacity:.82;font-size:17px;line-height:1.35;font-weight:600}
+.zoom-group svg.ui-icon {height:1em;width:1em;margin-right:.3em;vertical-align:-.12em}
+#board[data-density=group] .zoom-group {font-size:clamp(22px,10cqw,30px)}
+#board[data-density=group] .zoom-preview strong {font-size:clamp(25px,12cqw,40px)}
+#board[data-density=dot] .zoom-preview :is(strong,img,.memo-drawing) {display:none}
+#board[data-density=dot] .zoom-group {font-size:0;margin:auto}
+#board[data-density=dot] .zoom-group .ui-icon {width:65px;height:65px;margin:0}
+#board[data-density=dot] .note {border-radius:min(28px,2 * var(--note-radius,12px))}
+body.multi-select #board .zoom-preview {pointer-events:none}
+
+body.multi-select #board[data-density]:not([data-density=""]) .note.selected:has(>.zoom-preview)::after {
+  content:"";position:absolute;inset:0 0 auto;height:min(50%,40px);
+  cursor:grab;
+}

@@ -15,34 +15,85 @@
   const $ = (sel, rootEl = document) => rootEl.querySelector(sel);
   const $$ = (sel, rootEl = document) => Array.from(rootEl.querySelectorAll(sel));
 
-  // 底部浮层提示，2.2s 自动隐藏（后一条覆盖前一条）
-  function toast(msg, action) {
-    const t = $('#toast');
-    if (!t) return;
-    t.textContent = msg;
-    if (action) {
+  // Keep a warning separate from routine feedback. A background save or a
+  // quick capture must not displace the user's currently available Undo.
+  const feedback = new Map();
+  function clearToast(channel) {
+    for (const entry of feedback.values()) {
+      if (entry.channel === channel) entry.dismiss();
+    }
+  }
+
+  /** @param {string} msg @param {FeedbackOptions} [options] */
+  function toast(msg, options = {}) {
+    const host = $('#toast');
+    if (!host) return;
+    const { tone = 'info', channel, run, label } = options;
+    const alert = tone === 'error' || tone === 'warning';
+    const slot = alert ? 'alert' : 'notice';
+    if (channel) clearToast(channel);
+    const prev = feedback.get(slot);
+    if (prev?.item.isConnected && !run &&
+        (prev.action || (prev.tone === 'error' && tone === 'warning'))) return;
+    prev?.dismiss();
+
+    const item = document.createElement('div');
+    item.className = 'feedback-item';
+    item.dataset.tone = tone;
+    if (tone === 'error') item.setAttribute('role', 'alert');
+    const text = document.createElement('span');
+    text.textContent = msg;
+    const paths = {
+      success: 'M4 12l5 5L20 6',
+      info: 'M12 11v5m0-9v.2M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0Z',
+      warning: 'M12 3 1.5 21h21ZM12 10v4m0 3v.2',
+      error: 'M12 7v6m0 4v.2M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0Z'
+    };
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.classList.add('ui-icon');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', paths[tone]);
+    svg.append(path);
+    item.append(svg, text);
+    let timer;
+    function dismiss() {
+      clearTimeout(timer);
+      item.remove();
+      feedback.delete(slot);
+      if (!host.childElementCount) host.classList.add('hidden');
+    }
+    const expire = () => {
+      clearTimeout(timer);
+      timer = setTimeout(dismiss, run ? 5500 : alert ? 4800 : 2200);
+    };
+    if (run) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = action.label;
-      button.addEventListener('click', () => {
-        clearTimeout(t._timer);
-        t.classList.add('hidden');
-        t.replaceChildren();
-        action.run();
-      }, { once: true });
-      t.appendChild(button);
+      button.textContent = label;
+      button.onclick = () => {
+        dismiss();
+        run();
+      };
+      const pause = () => clearTimeout(timer);
+      const resume = () => {
+        if (item.isConnected && !item.matches(':hover,:focus-within')) expire();
+      };
+      item.onpointerenter = button.onfocus = pause;
+      item.onpointerleave = button.onblur = resume;
+      item.append(button);
     }
-    t.classList.remove('hidden');
-    clearTimeout(t._timer);
-    t._timer = setTimeout(() => {
-      t.classList.add('hidden');
-      t.replaceChildren();
-    }, action ? 5500 : 2200);
+    feedback.set(slot, { item, channel, action: !!run, tone, dismiss });
+    if (alert) host.prepend(item);
+    else host.append(item);
+    host.classList.remove('hidden');
+    expire();
   }
 
   function preferredScrollBehavior() {
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
   }
 
-  return { $, $$, toast, preferredScrollBehavior };
+  return { $, $$, toast, clearToast, preferredScrollBehavior };
 }));
